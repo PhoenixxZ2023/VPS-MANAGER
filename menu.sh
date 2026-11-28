@@ -1221,7 +1221,6 @@ menu_hcr() {
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}1.0)"
         echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}2.0)  ${C_GREEN}${hcr2_ind}${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} HCR 3.0 • SSH HCR"
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
         echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -1229,7 +1228,6 @@ menu_hcr() {
         case $hcr_opt in
             1) clear; wget -qO /tmp/hcr.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr.sh && chmod +x /tmp/hcr.sh && bash /tmp/hcr.sh ;;
             2) menu_hcr_v2 ;;
-            3) bash /etc/vps-manager/core/hcr3/menu.sh ;;
             0) break ;;
             *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
         esac
@@ -2005,7 +2003,7 @@ echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}    🛠️ ${T[GESTOR DE INSTALACIONES Y
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
 echo -e "  ${C_NEON_YELLOW}1.${C_RST} Core Manager • Xray2026"
 echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🌐 ${T[Instalar OpenVPN (Web Perfiles]:-Instalar OpenVPN (Web Perfiles})"
-echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🚀 HCR (1.0 / 2.0 / 3.0)"
+echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🚀 HCR (1.0 / 2.0)"
 echo -e "  ${C_NEON_YELLOW}6.${C_RST} 🎮 ${T[Instalar UDP Custom (Puerto]:-Instalar UDP Custom (Puerto} 25000)"
 echo -e "  ${C_NEON_YELLOW}7.${C_RST} 🛸 ${T[Instalar SlowDNS (DNSTT]:-Instalar SlowDNS (DNSTT})"
 echo -e "  ${C_NEON_YELLOW}8.${C_RST} 🌐 BHTTP (v1 / v2 / DTunnel / TURBOProxy-VPN)"
@@ -2508,7 +2506,7 @@ ST_XRAY=$(chk_svc xray)
 ST_BHTTP=$(chk_svc turboproxy bhttp-dtunnel superflash-bhttp bhttp)
 ST_STUNNEL=$(chk_svc stunnel4)
 ST_WS=$(chk_svc wsproxy)
-ST_HCR=$(chk_svc hcr-server-v3 hcr-server hcr)
+ST_HCR=$(chk_svc hcr-server hcr)
 ST_UDPGW=$(chk_svc badvpn-7300)
 ST_DROPBEAR=$(chk_svc dropbear)
 SUBDOMINIO=$( [ -f /etc/vps-manager/dominio ] && cat /etc/vps-manager/dominio || echo "${T[No Configurado]:-No Configurado}" )

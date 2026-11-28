@@ -154,28 +154,13 @@ if [[ -n "$LOCAL_SOURCE" ]]; then
 fi
 mkdir -p /etc/vps-manager/core/{turboproxy/bin,turbo-multiproxy}
 for component in turboproxy/{install.sh,turboproxy.service,bin/SHA256SUMS,bin/turboproxy-linux-{amd64,arm64}} \
-                 turbo-multiproxy/{install.sh,menu.sh,proxy.py,turbo-multiproxy.service}; do
+                 turbo-multiproxy/{install.sh,menu.sh,proxy.py,turbo-multiproxy.service,ssh-xhttp.example.json}; do
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
 mkdir -p /etc/vps-manager/core/dtunnel
-for component in BHTTP.py dtunnel/menu.sh dtunnel/server.py; do
+for component in BHTTP.py dtunnel/menu.sh dtunnel/server.py dtunnel/haproxy_route.py; do
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
-mkdir -p /etc/vps-manager/core/hcr3/bin
-for component in menu.sh hcr.sh servico.sh haproxy_route.py bin/hcr-server-{amd64,arm64}.sha256; do
-    descargar "$REPO_BASE/core/hcr3/$component" "/etc/vps-manager/core/hcr3/$component" || exit 1
-done
-printf '%s\n' "$REPO_BASE" > /etc/vps-manager/core/hcr3/repo-url
-case $(uname -m) in
-    amd64|x86_64) hcr_arch=amd64 ;;
-    aarch64|arm64) hcr_arch=arm64 ;;
-    *) hcr_arch="" ;;
-esac
-if [[ -n "$LOCAL_SOURCE" && -n "$hcr_arch" ]]; then
-    hcr_bin="hcr-server-$hcr_arch"
-    install -m 0755 "$LOCAL_SOURCE/core/hcr3/bin/$hcr_bin" "/etc/vps-manager/core/hcr3/bin/$hcr_bin" || exit 1
-    (cd /etc/vps-manager/core/hcr3/bin && sha256sum -c "$hcr_bin.sha256") || exit 1
-fi
 mkdir -p /etc/vps-manager/core/xray
 for component in xray_manager.sh xray/{core_manager.sh,botxray.sh,botxray.py,xray_accounts.py,provision,LICENSE}; do
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1

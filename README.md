@@ -1,6 +1,6 @@
 # VPS-MANAGER
 
-Painel de terminal para administrar contas SSH, conexões Xray e serviços de túnel em uma VPS Linux. Esta edição reúne o Core Manager do XRAY2026, o bot do Telegram, HCR 3.0, BHTTP DTunnel, TURBOProxy-VPN e TURBO MULTIPROXY. O comando de acesso ao painel é `menussh`.
+Painel de terminal para administrar contas SSH, conexões Xray e serviços de túnel em uma VPS Linux. Esta edição reúne o Core Manager do XRAY2026, o bot do Telegram, HCR v1 e v2, BHTTP DTunnel, TURBOProxy-VPN e TURBO MULTIPROXY. O comando de acesso ao painel é `menussh`.
 
 ## Instalação na VPS
 
@@ -15,7 +15,7 @@ wget -O install.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/m
 **Opção 2 — Instalação alternativa com curl**
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/installxray.sh)
 ```
 
 O segundo comando usa Bash e chama o mesmo instalador principal. Após a instalação, para abrir o painel em uma nova sessão administrativa, digite:
@@ -31,11 +31,11 @@ A opção **2** do menu principal abre o gerenciador de instalações e protocol
 | Caminho | Recurso | Uso |
 |---|---|---|
 | 2 → 1 | Core Manager do XRAY2026 | Configurar Xray e os transportes para os perfis VLESS. |
-| 2 → 5 | HCR | Selecionar HCR v1, v2 ou v3. Na v3, escolher a porta para o HTTP Custom. |
+| 2 → 5 | HCR | Selecionar HCR v1 ou v2. |
 | 2 → 8 → 1 ou 2 | BHTTP v1 ou v2 | Acessar as versões anteriores do BHTTP. |
 | 2 → 8 → 3 | BHTTP DTunnel | Ativar o servidor BHTTP com encaminhamento ao SSH local. |
 | 2 → 8 → 4 | TURBOProxy-VPN | Instalar o motor BHTTP 2.4.1 e escolher as portas de entrada e do SSH local. |
-| 2 → 18 | TURBO MULTIPROXY | Compartilhar uma porta TCP entre BHTTP e WebSocket HTTP/1.1. |
+| 2 → 18 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
 | 2 → 19 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
 
 ## Contas SSH, Xray e Telegram
@@ -51,22 +51,29 @@ Para configurar Xray e o bot:
 
 ## HCR e BHTTP em portas diretas
 
-Para testar HCR 3.0 no HTTP Custom, abra **2 → 5 → 3**, selecione **Instalar** e escolha uma porta TCP livre. O destino padrão é o SSH local em `127.0.0.1:22`. No aplicativo, selecione SSH HCR, informe a porta pública e use as credenciais do destino. HCR v2 e v3 podem funcionar lado a lado em portas distintas, sem HAProxy.
+Para testar HCR v2 no HTTP Custom, abra **2 → 5 → 2**, configure o serviço e informe a porta pública no aplicativo. Para compartilhar a porta com o TURBO MULTIPROXY, configure o HCR v2 em modo plain em uma porta local separada e informe essa porta no menu **2 → 18**. O binário v2 incluído é Linux x86-64.
 
 Para BHTTP, abra **2 → 8 → 3** (DTunnel) ou **2 → 8 → 4** (TURBOProxy-VPN). Informe separadamente a porta pública BHTTP e a porta local do SSH. Por exemplo, se o BHTTP escuta na 8080 e o SSH na 22, o cliente BHTTP deve usar a **8080**. O pacote TURBOProxy-VPN inclui binários para Linux AMD64 e ARM64.
 
 ## TURBO MULTIPROXY
 
-Ative primeiro um servidor BHTTP e um servidor WebSocket HTTP/1.1 na VPS. Em **2 → 18**, configure uma porta pública livre e os dois destinos locais. O exemplo abaixo permite que os dois aplicativos usem o mesmo endereço e a mesma porta pública.
+Ative os servidores de destino em portas locais distintas. No menu **2 → 18**, informe uma única porta TCP pública (por exemplo, 8080) e os destinos. Configure o mesmo endereço e porta pública em todos os clientes.
 
-| Parâmetro | Exemplo |
-|---|---|
-| Porta pública TCP do multiplexador | 8080 |
-| Servidor BHTTP local | 127.0.0.1:18080 |
-| Servidor WebSocket local | 127.0.0.1:18081 |
-| Caminho configurado no cliente e no servidor WebSocket | /ws |
+| Modo | Exemplo de destino local | Configuração do cliente |
+|---|---|---|
+| BHTTP | 18080 | BHTTP binário, com negociação BHP1 inicial |
+| WebSocket | 18081 | HTTP/1.1, caminho `/ws` |
+| HCR | 18082 | HCR v2 em modo plain |
+| XHTTP | 18083 | Xray XHTTP sobre HTTP/1.1, caminho `/xhttp` |
+| SSH_XHTTP | 18084 | SSH transportado por XHTTP sobre HTTP/1.1, caminho `/ssh-xhttp` |
 
-Libere a porta pública no firewall da VPS e do provedor. Restrinja o acesso externo às portas internas quando forem exclusivas do multiplexador. O módulo atende **BHTTP e WebSocket sem TLS**. Usar a porta 443 por si só não ativa WSS. HCR e XHTTP são configurados separadamente no painel.
+Cada conexão TCP é encaminhada ao serviço local identificado na primeira requisição. Use caminhos separados, inclusive para requisições de upload e download. SSH_XHTTP exige um servidor que termine o transporte XHTTP e entregue o fluxo ao SSH. Informe a porta desse servidor no menu; a porta do sshd puro não interpreta XHTTP. Clientes que usam uma variante diferente de SSH_XHTTP precisam de um destino compatível.
+
+O arquivo `core/turbo-multiproxy/ssh-xhttp.example.json` é um exemplo de destino Xray separado para XHTTP com encaminhamento fixo ao SSH local. Em uma VPS com Xray instalado, valide com `xray run -test -config /etc/vps-manager/core/turbo-multiproxy/ssh-xhttp.example.json`. Para um teste em primeiro plano, execute o mesmo comando sem `-test` e mantenha-o em execução durante o teste do cliente. Ajuste as portas no exemplo conforme a VPS.
+
+O multiplexador escuta em TCP sem TLS, inclusive quando a porta escolhida é 443. Configure HTTP/1.1 nos clientes HTTP desta entrada. HTTP/2, HTTP/3, WSS e HCR sobre TLS exigem outra configuração. Para conexões HCR e BHTTP com prefixos em comum, o multiplexador usa o identificador de sessão anunciado no probe BHP1. Os destinos HCR e XHTTP são opcionais e podem ficar desativados.
+
+Em instalação existente com o novo proxy já instalado, acrescente a `/etc/turbo-multiproxy.conf` as portas `HCR`, `XHTTP`, `SSH_XHTTP` e os caminhos `XHTTP_PATH`, `SSH_XHTTP_PATH`. Aplique com `systemctl restart turbo-multiproxy`. Libere a porta pública no firewall.
 
 ## Diagnóstico e testes
 

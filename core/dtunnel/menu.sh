@@ -4,7 +4,7 @@ manager=/etc/vps-manager
 dest=$manager/dtunnel
 unit=bhttp-dtunnel.service
 unit_path=/etc/systemd/system/$unit
-router=$manager/core/hcr3/haproxy_route.py
+router=$manager/core/dtunnel/haproxy_route.py
 cfg=/etc/haproxy/haproxy.cfg
 valid_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$1 <= 65535 )); }
 
@@ -70,7 +70,7 @@ while true; do
             [[ -f $unit_path && -f $dest/port ]] || { echo 'Serviço não instalado.'; continue; }
             read -rp 'Remover BHTTP DTunnel? [s/N] ' answer || exit
             [[ $answer =~ ^[sS]$ ]] || continue
-            if [[ -f $dest/shared-port ]]; then python3 "$router" "$cfg" remove --live --protocol dtunnel || continue; fi
+            if [[ -f $dest/shared-port ]]; then python3 "$router" "$cfg" remove --live || continue; fi
             systemctl disable --now "$unit" && rm -f "$unit_path" "$dest/port" "$dest/shared-port" && rmdir "$dest" && systemctl daemon-reload ;;
         0) exit 0 ;;
         *) echo 'Opção inválida.' ;;

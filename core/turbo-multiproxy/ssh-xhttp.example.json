@@ -1,0 +1,14 @@
+{
+  "inbounds": [{
+    "listen": "127.0.0.1",
+    "port": 18084,
+    "protocol": "dokodemo-door",
+    "settings": {"address": "127.0.0.1", "port": 22, "network": "tcp"},
+    "streamSettings": {
+      "network": "xhttp",
+      "security": "none",
+      "xhttpSettings": {"path": "/ssh-xhttp", "mode": "auto"}
+    }
+  }],
+  "outbounds": [{"protocol": "freedom", "settings": {}}]
+}

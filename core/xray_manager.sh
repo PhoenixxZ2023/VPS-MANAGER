@@ -750,11 +750,8 @@ generar_haproxy() {
     local nuevo="${HAPROXY_CFG}.engine.new" out
     mkdir -p "$(dirname "$HAPROXY_CFG")" /run/haproxy 2>/dev/null
     eng haproxy-cfg "$CERT_DIR" "$WITH_SS" "${WITH_XHTTP:-1}" > "$nuevo" || return 1
-    if [[ -f "$VPS_DIR/hcr-v3/shared-port" ]]; then
-        python3 "$VPS_DIR/core/hcr3/haproxy_route.py" "$nuevo" "$(<"$VPS_DIR/hcr-v3/shared-port")" || return 1
-    fi
     if [[ -f "$VPS_DIR/dtunnel/shared-port" ]]; then
-        python3 "$VPS_DIR/core/hcr3/haproxy_route.py" "$nuevo" "$(<"$VPS_DIR/dtunnel/shared-port")" --protocol dtunnel || return 1
+        python3 "$VPS_DIR/core/dtunnel/haproxy_route.py" "$nuevo" "$(<"$VPS_DIR/dtunnel/shared-port")" || return 1
     fi
     if ! out=$(haproxy -c -f "$nuevo" 2>&1); then
         echo -e "${C_RED}$(echo "$out" | tail -5)${C_NC}"

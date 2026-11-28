@@ -61,11 +61,6 @@ def connection_info():
     ssh = subprocess.run(["sshd", "-T"], capture_output=True, text=True)
     ports = [line.split()[1] for line in ssh.stdout.splitlines() if line.startswith("port ")]
     lines.append("SSH: " + ", ".join(ports or ["22"]))
-    if running("hcr-server-v3"):
-        port = read(VPS / "hcr3_port", "consulte o serviço")
-        target = read(VPS / "hcr3_target", "127.0.0.1:22")
-        transport = read(VPS / "hcr3_transport", "plain")
-        lines.append(f"HCR 3.0: {port} ({transport}) • destino SSH: {target}")
     if running("hcr-server"):
         target = read(VPS / "hcr_target", "127.0.0.1:22")
         lines.append(f"HCR: {read(VPS / 'hcr_port', 'consulte o serviço')} • destino SSH: {target}")
