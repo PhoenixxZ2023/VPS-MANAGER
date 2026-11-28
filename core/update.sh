@@ -25,18 +25,13 @@ echo -e "${C_GREEN}        ${T[ACTUALIZADOR DE PANEL VPS MANAGER]:-ACTUALIZADOR 
 echo -e "${C_CYAN}================================================${C_NC}"
 
 echo -e "${C_YELLOW}[+] ${T[Buscando actualizaciones en GitHub]:-Buscando actualizaciones en GitHub}...${C_NC}"
-wget -qO /tmp/menu.sh "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/update/menu"
-
-if [ -s /tmp/menu.sh ]; then
-    echo -e "${C_YELLOW}[+] ${T[Descarga Exitosa. Aplicando actualización]:-Descarga Exitosa. Aplicando actualización}...${C_NC}"
-    mv /tmp/menu.sh /usr/local/bin/menussh
-    chmod +x /usr/local/bin/menussh
-    
-    echo -e "${C_GREEN}[✔] ${T[¡Panel actualizado con éxito! Reiniciando]:-¡Panel actualizado con éxito! Reiniciando}...${C_NC}"
-    sleep 2
+panel_tmp=$(mktemp /usr/local/bin/.menussh.XXXXXX) || exit 1
+trap 'rm -f "$panel_tmp"' EXIT
+if wget -qO "$panel_tmp" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/update/menu" &&
+   grep -q '^carregar_modulos()' "$panel_tmp" &&
+   bash -n "$panel_tmp" && bash "$panel_tmp" --preparar-modulos &&
+   chmod 0755 "$panel_tmp" && mv -f "$panel_tmp" /usr/local/bin/menussh; then
     exec /usr/local/bin/menussh
-else
-    echo -e "${C_RED}[!] ${T[Error al descargar la actualización]:-Error al descargar la actualización}.${C_NC}"
-    echo -e "${C_YELLOW}${T[Verifica tu conexión a internet o asegúrate de que el archivo menu existe en el repositorio]:-Verifica tu conexión a internet o asegúrate de que el archivo menu existe en el repositorio}.${C_NC}"
-    sleep 3
 fi
+echo "Falha ao atualizar o painel ou seus módulos." >&2
+exit 1

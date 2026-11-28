@@ -31,12 +31,12 @@ A opção **2** do menu principal abre o gerenciador de instalações e protocol
 | Caminho | Recurso | Uso |
 |---|---|---|
 | 2 → 1 | Core Manager do XRAY2026 | Configurar Xray e os transportes para os perfis VLESS. |
-| 2 → 5 | HCR | Selecionar HCR v1 ou v2. |
-| 2 → 8 → 1 ou 2 | BHTTP v1 ou v2 | Acessar as versões anteriores do BHTTP. |
-| 2 → 8 → 3 | BHTTP DTunnel | Ativar o servidor BHTTP com encaminhamento ao SSH local. |
-| 2 → 8 → 4 | TURBOProxy-VPN | Instalar o motor BHTTP 2.4.1 e escolher as portas de entrada e do SSH local. |
-| 2 → 18 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
-| 2 → 19 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
+| 2 → 3 | HCR | Selecionar HCR v1 ou v2. |
+| 2 → 6 → 1 ou 2 | BHTTP v1 ou v2 | Acessar as versões anteriores do BHTTP. |
+| 2 → 6 → 3 | BHTTP DTunnel | Ativar o servidor BHTTP com encaminhamento ao SSH local. |
+| 2 → 6 → 4 | TURBOProxy-VPN | Instalar o motor BHTTP 2.4.1 e escolher as portas de entrada e do SSH local. |
+| 2 → 16 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
+| 2 → 17 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
 
 ## Contas SSH, Xray e Telegram
 
@@ -51,13 +51,13 @@ Para configurar Xray e o bot:
 
 ## HCR e BHTTP em portas diretas
 
-Para testar HCR v2 no HTTP Custom, abra **2 → 5 → 2**, configure o serviço e informe a porta pública no aplicativo. Para compartilhar a porta com o TURBO MULTIPROXY, configure o HCR v2 em modo plain em uma porta local separada e informe essa porta no menu **2 → 18**. O binário v2 incluído é Linux x86-64.
+Para testar HCR v2 no HTTP Custom, abra **2 → 3 → 2**, configure o serviço e informe a porta pública no aplicativo. Para compartilhar a porta com o TURBO MULTIPROXY, configure o HCR v2 em modo plain em uma porta local separada e informe essa porta no menu **2 → 16**. O binário v2 incluído é Linux x86-64.
 
-Para BHTTP, abra **2 → 8 → 3** (DTunnel) ou **2 → 8 → 4** (TURBOProxy-VPN). Informe separadamente a porta pública BHTTP e a porta local do SSH. Por exemplo, se o BHTTP escuta na 8080 e o SSH na 22, o cliente BHTTP deve usar a **8080**. O pacote TURBOProxy-VPN inclui binários para Linux AMD64 e ARM64.
+Para BHTTP, abra **2 → 6 → 3** (DTunnel) ou **2 → 6 → 4** (TURBOProxy-VPN). Informe separadamente a porta pública BHTTP e a porta local do SSH. Por exemplo, se o BHTTP escuta na 8080 e o SSH na 22, o cliente BHTTP deve usar a **8080**. O pacote TURBOProxy-VPN inclui binários para Linux AMD64 e ARM64.
 
 ## TURBO MULTIPROXY
 
-Ative os servidores de destino em portas locais distintas. No menu **2 → 18**, informe uma única porta TCP pública (por exemplo, 8080) e os destinos. Configure o mesmo endereço e porta pública em todos os clientes.
+Ative os servidores de destino em portas locais distintas. No menu **2 → 16**, informe uma única porta TCP pública (por exemplo, 8080) e os destinos. Configure o mesmo endereço e porta pública em todos os clientes.
 
 | Modo | Exemplo de destino local | Configuração do cliente |
 |---|---|---|
@@ -82,7 +82,7 @@ Em instalação existente com o novo proxy já instalado, acrescente a `/etc/tur
 | O comando menussh não abre o painel | Verifique se a instalação terminou e execute `command -v menussh`. |
 | Porta ocupada ou conexão recusada | Execute `ss -ltnp`, confira qual serviço escuta na porta e revise o firewall. |
 | A conexão abre, mas o SSH recusa o login | Confira a validade da conta, as credenciais e a porta SSH usada pelo serviço. |
-| O BHTTP direto funciona, mas a porta compartilhada falha | Confira o destino local configurado em **2 → 18** e consulte o log do multiplexador. |
+| O BHTTP direto funciona, mas a porta compartilhada falha | Confira o destino local configurado em **2 → 16** e consulte o log do multiplexador. |
 | WebSocket não conecta | Confira a porta pública, o caminho do cliente e se o servidor de destino aceita WS sem TLS. |
 
 Para consultar as últimas mensagens dos serviços TURBO:

@@ -176,8 +176,12 @@ echo -e "\033[1;32m[✔] ${T[Módulos core descargados correctamente]:-Módulos 
 # 8. DESCARGA DEL MENÚ PRINCIPAL
 # ==========================================
 echo -e "\n\033[1;36m[+] ${T[Instalando el Panel Principal]:-Instalando el Panel Principal}...\033[0m"
-descargar "${REPO_BASE}/menu.sh" /usr/local/bin/menussh || exit 1
-chmod +x /usr/local/bin/menussh || exit 1
+panel_tmp=$(mktemp /usr/local/bin/.menussh.XXXXXX) || exit 1
+trap 'rm -f "$panel_tmp"' EXIT
+descargar "${REPO_BASE}/menu.sh" "$panel_tmp" || exit 1
+bash -n "$panel_tmp" && REPO_BASE="$REPO_BASE" bash "$panel_tmp" --preparar-modulos "$LOCAL_SOURCE" || exit 1
+chmod 0755 "$panel_tmp" && mv -f "$panel_tmp" /usr/local/bin/menussh || exit 1
+trap - EXIT
 if [[ -f /usr/local/bin/menu ]] && grep -q '^menu_instaladores()' /usr/local/bin/menu; then
     if [[ -f /root/.bashrc ]]; then
         sed -i -E 's/^[[:space:]]*menu[[:space:]]*$/menussh/' /root/.bashrc || exit 1
