@@ -56,23 +56,38 @@ UNIT
     echo "BHTTP DTunnel ativo na porta $port."
 )
 
+source "$(dirname -- "${BASH_SOURCE[0]}")/../bhttp_menu_ui.sh" || exit 1
+
+remover_dtunnel() {
+    [[ -f $unit_path && -f $dest/port ]] || { echo 'Serviço não instalado.'; return 1; }
+    read -rp 'REMOVER BHTTP DTUNNEL? [s/N] ' answer || exit
+    [[ $answer =~ ^[sS]$ ]] || return
+    if [[ -f $dest/shared-port ]]; then python3 "$router" "$cfg" remove --live || return; fi
+    systemctl disable --now "$unit" && rm -f "$unit_path" "$dest/port" "$dest/shared-port" && rmdir "$dest" && systemctl daemon-reload
+}
+
 while true; do
-    printf '\nBHTTP DTunnel • %s\n' "$(systemctl is-active "$unit" 2>/dev/null)"
-    [[ ! -r $dest/port ]] || printf 'Porta pública: %s\n' "$(<"$dest/port")"
-    printf '%s\n' '1. Instalar' '2. Iniciar ou reiniciar' '3. Parar' '4. Ver logs' '5. Desinstalar' '0. Voltar'
-    read -rp 'Opção: ' choice || exit
+    bhttp_tela 'BHTTP DTUNNEL (SSH)'
+    bhttp_acoes "$unit"
+    [[ ! -r $dest/port ]] || printf '  \033[1mPORTA PÚBLICA: %s\033[0m\n' "$(<"$dest/port")"
+    printf '\n'
+    bhttp_opcao 1 INSTALAR
+    bhttp_opcao 2 'INICIAR OU REINICIAR'
+    bhttp_opcao 3 PARAR
+    bhttp_opcao 4 'VER LOGS'
+    bhttp_opcao 5 DESINSTALAR
+    bhttp_opcao 0 'VOLTAR AO MENU BHTTP'
+    printf '\n\033[1mSELECIONE UMA OPÇÃO: \033[0m'
+    read -r choice || exit 0
+    [[ $choice != 0 ]] || exit 0
+    bhttp_tela 'BHTTP DTUNNEL (SSH)'
     case $choice in
         1) install_dtunnel ;;
         2) systemctl restart "$unit" ;;
         3) systemctl stop "$unit" ;;
         4) journalctl -u "$unit" -n 40 --no-pager ;;
-        5)
-            [[ -f $unit_path && -f $dest/port ]] || { echo 'Serviço não instalado.'; continue; }
-            read -rp 'Remover BHTTP DTunnel? [s/N] ' answer || exit
-            [[ $answer =~ ^[sS]$ ]] || continue
-            if [[ -f $dest/shared-port ]]; then python3 "$router" "$cfg" remove --live || continue; fi
-            systemctl disable --now "$unit" && rm -f "$unit_path" "$dest/port" "$dest/shared-port" && rmdir "$dest" && systemctl daemon-reload ;;
-        0) exit 0 ;;
-        *) echo 'Opção inválida.' ;;
+        5) remover_dtunnel ;;
+        *) echo "OPÇÃO INVÁLIDA." ;;
     esac
+    bhttp_pausa
 done

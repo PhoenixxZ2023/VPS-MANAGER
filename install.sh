@@ -158,7 +158,7 @@ for component in turboproxy/{install.sh,turboproxy.service,bin/SHA256SUMS,bin/tu
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
 mkdir -p /etc/vps-manager/core/dtunnel
-for component in BHTTP.py dtunnel/menu.sh dtunnel/server.py dtunnel/haproxy_route.py; do
+for component in BHTTP.py bhttp_menu_ui.sh dtunnel/menu.sh dtunnel/server.py dtunnel/haproxy_route.py; do
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
 mkdir -p /etc/vps-manager/core/xray
