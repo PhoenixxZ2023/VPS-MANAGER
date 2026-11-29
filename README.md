@@ -4,21 +4,21 @@ Painel de terminal para administrar contas SSH, conexões Xray e serviços de t�
 
 ## Instalação na VPS
 
-Use uma VPS nova baseada em Debian ou Ubuntu, com Bash, apt, systemd e acesso à internet. Entre como root e execute **uma** das opções abaixo no terminal da VPS. Os componentes são baixados diretamente do repositório.
+Use uma VPS nova baseada em Debian ou Ubuntu, com Bash, apt, systemd e acesso à internet. Entre como root e execute o mesmo instalador com **um** dos comandos abaixo no terminal da VPS. Os componentes são baixados diretamente do repositório.
 
-**Opção 1 — Instalação principal com wget**
+**Com wget**
 
 ```bash
 wget -O install.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/install.sh && bash install.sh
 ```
 
-**Opção 2 — Instalação alternativa com curl**
+**Com curl (no Bash)**
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/installxray.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/install.sh)
 ```
 
-O segundo comando usa Bash e chama o mesmo instalador principal. Após a instalação, para abrir o painel em uma nova sessão administrativa, digite:
+Após a instalação, para abrir o painel em uma nova sessão administrativa, digite:
 
 ```bash
 menussh

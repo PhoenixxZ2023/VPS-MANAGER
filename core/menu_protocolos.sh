@@ -11,7 +11,7 @@ clear
 echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
 echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}    🛠️ ${T[GESTOR DE INSTALACIONES Y PROTOCOLOS]:-GESTOR DE INSTALACIONES Y PROTOCOLOS}   ${C_NEON_BLUE} ${C_RST}"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    protocolo_opcao  1 "Core Manager • Xray2026"
+    protocolo_opcao  1 "CORE MANAGER • XRAY2026"
     protocolo_opcao  2 "🌐 ${TP[Instalar OpenVPN (Web Perfiles]:-Instalar OpenVPN (Web Perfiles})"
     protocolo_opcao  3 "🚀 HCR (1.0 / 2.0)"
     protocolo_opcao  4 "🎮 ${TP[Instalar UDP Custom (Puerto]:-Instalar UDP Custom (Puerto} 25000)"

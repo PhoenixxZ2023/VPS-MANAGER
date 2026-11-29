@@ -27,7 +27,7 @@ carregar_modulos() {
 a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-9aa06cc66ccf5c3c04092b3d4e2cc1019181ca4cc7b6939e56fe1611ae96e494 menu_protocolos.sh
+b0bced275707e87437bea2e71bcebb37319c6aee9167521a28e2f2accfd34640 menu_protocolos.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -686,8 +686,8 @@ menu_bhttp() {
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar BHTTP  (v]:-Instalar BHTTP  (v}1.0)"
         echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar BHTTP  (v2.0 Nuevo]:-Instalar BHTTP  (v2.0 Nuevo})"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} BHTTP DTunnel (SSH)"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} TURBOProxy-VPN"
+        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🚀 \033[1mBHTTP DTUNNEL (SSH)${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🚀 \033[1mTURBOPROXY-VPN${C_RST}"
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
         echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
