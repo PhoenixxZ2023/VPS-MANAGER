@@ -213,13 +213,13 @@ UNIT
     terminal_interativo() { [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; }
 
     ver_sha() {
-        local entrada destino
+        local entrada destino modo=${1:-principal}
         if ! instalacao_propria || ! systemctl is-active --quiet "$service" 2>/dev/null; then
             aviso 'INICIE O BTUN PARA VER O SHA256 DO SSH.'
             return 1
         fi
         read -r entrada destino < <(portas_atuais) || { aviso 'PORTA SSH NÃO IDENTIFICADA.'; return 1; }
-        vps_ssh_fingerprint 127.0.0.1 "$destino"
+        vps_ssh_fingerprint 127.0.0.1 "$destino" "$modo"
     }
 
     painel() {
@@ -280,6 +280,7 @@ UNIT
         linha 'REINICIAR' "$claro" '6. '
         linha 'PARAR' "$claro" '7. '
         linha 'VER SHA256 DO SSH' "$claro" '9. '
+        linha 'VER OUTRAS CHAVES' "$claro" '10. '
         divisoria
         linha 'DESINSTALAR BTUN' "$vermelho" '8. '
         linha 'VOLTAR PARA PROTOCOLOS' "$claro" '0. '
@@ -309,6 +310,7 @@ UNIT
             7) alterar acao stop ;;
             8) alterar remover ;;
             9) ver_sha ;;
+            10) ver_sha outras ;;
             0) return 0 ;;
             *) aviso 'Opção inválida.' ;;
         esac

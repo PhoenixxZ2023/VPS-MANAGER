@@ -28,8 +28,8 @@ a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.s
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
 f821e6fab3a012c0f18eff5043dbc3ae03d5e495c6105f7732dc0aac8ad9900b menu_protocolos.sh
-f284c462861a8b93a195842898539aedc23f4d74856252e6bb85befcf1b52a23 menu_ssh_fingerprint.sh
-6a7aa505e27684ba95871791bad21b416939faa11103d3c5d6ad70671c99241f btun-bhttp2.sh
+cdd3c7c75418f5a0ab5533d0658947a06c75dd590baf89580da96cfe9b6624c4 menu_ssh_fingerprint.sh
+d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -688,6 +688,7 @@ menu_bhttp() {
         echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🚀 \033[1mBHTTP DTUNNEL (SSH)${C_RST}"
         echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🚀 \033[1mTURBOPROXY-VPN${C_RST}"
         echo -e "  ${C_NEON_YELLOW}5.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}6.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
         echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -705,6 +706,7 @@ menu_bhttp() {
             3) bash /etc/vps-manager/core/dtunnel/menu.sh ;;
             4) bash /etc/vps-manager/core/turbo-multiproxy/menu.sh vpn ;;
             5) vps_ssh_fingerprint_menu BHTTP ;;
+            6) vps_ssh_fingerprint_menu BHTTP outras ;;
             0) break ;;
             *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
         esac
@@ -1051,6 +1053,7 @@ menu_hcr() {
         echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}1.0)"
         echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}2.0)  ${C_GREEN}${hcr2_ind}${C_RST}"
         echo -e "  ${C_NEON_YELLOW}3.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
         echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
         echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -1059,6 +1062,7 @@ menu_hcr() {
             1) clear; wget -qO /tmp/hcr.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr.sh && chmod +x /tmp/hcr.sh && bash /tmp/hcr.sh ;;
             2) menu_hcr_v2 ;;
             3) vps_ssh_fingerprint_menu HCR ;;
+            4) vps_ssh_fingerprint_menu HCR outras ;;
             0) break ;;
             *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
         esac
