@@ -133,8 +133,11 @@ WantedBy=multi-user.target
 UNIT
         [[ ! -f $unit ]] || cp -p -- "$unit" "$work/old-unit" || return 1
         [[ $modo == portas || ! -f $bin ]] || cp -p -- "$bin" "$work/old-bin" || return 1
-        systemctl is-active --quiet "$service" && anterior_ativo=1
-        systemctl is-enabled --quiet "$service" && anterior_habilitado=1
+        # Na primeira instalação a unidade ainda não existe no systemd.
+        if [[ -f $unit ]]; then
+            systemctl is-active --quiet "$service" 2>/dev/null && anterior_ativo=1
+            systemctl is-enabled --quiet "$service" 2>/dev/null && anterior_habilitado=1
+        fi
         if { [[ $modo == portas ]] || install -m 0755 "$work/server" "$bin"; } &&
            install -m 0644 "$work/unit" "$unit" &&
            systemctl daemon-reload &&
@@ -147,6 +150,9 @@ UNIT
                 aviso "BTUN ativo na porta TCP $entrada, usando o SSH local na $destino."
             fi
             aviso 'Se houver firewall, permita essa porta TCP apenas das redes autorizadas.'
+            if [[ $modo == instalar ]]; then
+                vps_ssh_fingerprint 127.0.0.1 "$destino" || :
+            fi
             return 0
         fi
         aviso 'Não foi possível aplicar a configuração do BTUN. Restaurando a configuração anterior.'
@@ -206,6 +212,16 @@ UNIT
 
     terminal_interativo() { [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; }
 
+    ver_sha() {
+        local entrada destino
+        if ! instalacao_propria || ! systemctl is-active --quiet "$service" 2>/dev/null; then
+            aviso 'INICIE O BTUN PARA VER O SHA256 DO SSH.'
+            return 1
+        fi
+        read -r entrada destino < <(portas_atuais) || { aviso 'PORTA SSH NÃO IDENTIFICADA.'; return 1; }
+        vps_ssh_fingerprint 127.0.0.1 "$destino"
+    }
+
     painel() {
         local estado='NÃO INSTALADO' entrada='' destino='' porta_txt=— ssh_txt=—
         local ouro='' claro='' contorno='' verde='' vermelho='' reset='' cor=''
@@ -263,6 +279,7 @@ UNIT
         linha 'INICIAR' "$claro" '5. '
         linha 'REINICIAR' "$claro" '6. '
         linha 'PARAR' "$claro" '7. '
+        linha 'VER SHA256 DO SSH' "$claro" '9. '
         divisoria
         linha 'DESINSTALAR BTUN' "$vermelho" '8. '
         linha 'VOLTAR PARA PROTOCOLOS' "$claro" '0. '
@@ -291,6 +308,7 @@ UNIT
             6) alterar acao restart ;;
             7) alterar acao stop ;;
             8) alterar remover ;;
+            9) ver_sha ;;
             0) return 0 ;;
             *) aviso 'Opção inválida.' ;;
         esac

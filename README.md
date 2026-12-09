@@ -64,6 +64,7 @@ Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois 
 - Se houver firewall na VPS ou na nuvem, permita a porta TCP escolhida somente para as redes autorizadas. O script não modifica firewall, OpenSSH, HCR, BHTTP antigo, BadVPN ou HAProxy.
 - No Painel LumeX, crie um perfil **SSH BHTTP v2** com o endereço da VPS, a porta pública escolhida e o fingerprint SHA-256 da chave do OpenSSH. Use LumeX 5.0.33 ou posterior. O perfil **SSH BHTTP** anterior permanece disponível e não é o mesmo modo.
 - Use **2. Alterar portas** para trocar a porta TCP de entrada ou a porta SSH local, sem precisar do ZIP novamente. O menu mostra as portas e o estado. Se o serviço estiver ativo, só o BTUN reinicia; se estiver parado, continua parado. Ajuste o perfil LumeX e o firewall se mudar a porta pública.
+- Para copiar a chave do servidor no LumeX, use **VER SHA256 DO SSH**: **2 → 18 → 9** (BTUN), **2 → 6 → 5** (BHTTP legado) ou **2 → 3 → 3** (HCR). O menu mostra os fingerprints completos por algoritmo para o SSH local usado pelo serviço ativo. O instalador BTUN também mostra os fingerprints assim que o serviço fica ativo; o SHA256 do ZIP é outra coisa.
 - O submenu também permite consultar o estado e os logs, iniciar, reiniciar, parar ou remover apenas o BTUN. Uma atualização do menu não ativa o serviço automaticamente.
 
 
