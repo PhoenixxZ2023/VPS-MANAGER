@@ -88,7 +88,7 @@ esac
         start = entry.index("menu_bhttp() {")
         body = entry[start:entry.index("\n}\n", start)+3]
         env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
-                   TERM="xterm" if terminal else "dumb", STATE=str(self.state), ENABLED=str(self.enabled),
+                   TERM="xterm" if terminal else "dumb", NO_COLOR="", STATE=str(self.state), ENABLED=str(self.enabled),
                    UNIT=str(self.unit), LOG=str(self.log), **flags)
         cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; ' +
                body + "\nmenu_instaladores", "test", self.script, protocols]
@@ -96,7 +96,7 @@ esac
             cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
         run = subprocess.run(cmd, input=keys, text=True, capture_output=True, env=env, timeout=8)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("BHTTP v2 NATIVO (BTUN)", run.stdout)
+        self.assertIn("BHTTP V2 NATIVO (BTUN)", run.stdout)
         return run
 
     def test_btun_has_separate_entry_from_legacy_bhttp(self):
@@ -104,14 +104,18 @@ esac
         legacy = out.split("INSTALAR BHTTP PROXY", 1)[1].split("GERENCIADOR", 1)[0]
         self.assertNotIn("NATIVO (BTUN)", legacy.split("TURBOPROXY-VPN", 1)[1].split("Volver al Menú Anterior", 1)[0])
         self.assertIn("18. ", out)
-        self.assertIn("Voltar para Protocolos", out)
+        self.assertIn("VOLTAR PARA PROTOCOLOS", out)
 
     @unittest.skipUnless(shutil.which("script"), "util-linux script is required")
     def test_terminal_clears_and_keeps_action_result_until_enter(self):
         out = self.run_menu("update/menu", "18\n3\n\n0\n0\n", terminal=True).stdout
         before_action, after_action = out.split("BTUN não instalado por este menu.", 1)
         self.assertIn("\x1b[H\x1b[2J", before_action)
-        self.assertIn("Enter para voltar ao menu BTUN", after_action)
+        self.assertIn("\x1b[1;93mBHTTP V2 NATIVO (BTUN)", before_action)
+        self.assertIn("\x1b[1;97mALTERAR PORTAS", before_action)
+        self.assertIn("\x1b[1;91mDESINSTALAR BTUN", before_action)
+        self.assertIn("\x1b[1mESCOLHA UMA OPÇÃO:", before_action)
+        self.assertIn("ENTER PARA VOLTAR AO MENU BTUN", after_action)
         self.assertIn("\x1b[H\x1b[2J", after_action)
 
     def test_install_update_rollback_and_remove(self):
@@ -139,7 +143,7 @@ esac
         self.archive.unlink()
         before = self.bin.stat()
         run = self.run_menu("update/menu", "18\n2\n7081\n2222\n0\n0\n")
-        self.assertIn("2. Alterar portas", run.stdout)
+        self.assertIn("2. ALTERAR PORTAS", run.stdout)
         self.assertIn("7081/TCP", run.stdout)
         self.assertIn("127.0.0.1:2222", run.stdout)
         self.assertEqual(self.state.read_text(), "7081")
@@ -150,7 +154,7 @@ esac
         self.assertEqual(self.state.read_text(), "7081")
         stopped = self.run_menu("update/menu", "18\n7\n2\n7083\n\n0\n0\n")
         self.assertIn("continua parado", stopped.stderr)
-        self.assertIn("Parado", stopped.stdout)
+        self.assertIn("PARADO", stopped.stdout)
         self.assertIn("0.0.0.0:7083", self.unit.read_text())
         self.assertFalse(self.state.exists())
         self.assertTrue(self.enabled.exists())
