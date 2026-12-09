@@ -31,6 +31,8 @@ class BtunInstaller(unittest.TestCase):
         data = b"#!/bin/bash\nexit 0\n"
         with zipfile.ZipFile(self.archive, "w") as z:
             z.writestr("bilola-server-linux-amd64", data)
+        self.download = self.root / "remote.zip"
+        self.download.write_bytes(self.archive.read_bytes())
         script = MODULE.read_text()
         script = re.sub(r'(?<=pacote_sha=)[a-f0-9]{64}', hashlib.sha256(self.archive.read_bytes()).hexdigest(), script)
         script = re.sub(r'(?<=arch=amd64; digest=)[a-f0-9]{64}', hashlib.sha256(data).hexdigest(), script)
@@ -72,6 +74,18 @@ case $1 in
 esac
 """)
         self.mock("journalctl", "exit 0")
+        self.mock("curl", """
+[[ "$*" == *https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun/1.0.44/* ]] || exit 2
+[[ "${DOWNLOAD_FAIL:-}" != yes ]] || exit 22
+while (( $# )); do
+    if [[ $1 == --output ]]; then
+        cp -- "$MOCK_DOWNLOAD" "$2"
+        exit $?
+    fi
+    shift
+done
+exit 2
+""")
 
     def mock(self, name, body):
         tool = self.mocks / name
@@ -89,7 +103,7 @@ esac
         body = entry[start:entry.index("\n}\n", start)+3]
         env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
                    TERM="xterm" if terminal else "dumb", NO_COLOR="", STATE=str(self.state), ENABLED=str(self.enabled),
-                   UNIT=str(self.unit), LOG=str(self.log), **flags)
+                   UNIT=str(self.unit), LOG=str(self.log), MOCK_DOWNLOAD=str(self.download), **flags)
         cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; ' +
                body + "\nmenu_instaladores", "test", self.script, protocols]
         if terminal:
@@ -180,9 +194,35 @@ esac
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
 
+    def test_installs_by_default_from_download_without_local_archive(self):
+        self.archive.unlink()
+        run = self.run_menu("update/menu", "18\n1\n\n\n\n0\n0\n")
+        self.assertIn("Baixando BTUN", run.stderr)
+        self.assertEqual(self.state.read_text(), "7080")
+        self.assertTrue(os.access(self.bin, os.X_OK))
+
+    def test_failed_download_preserves_running_install(self):
+        self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
+        self.archive.unlink()
+        previous_unit = self.unit.read_bytes()
+        actions_before = len(self.log.read_text().splitlines())
+        run = self.run_menu("update/menu", "18\n1\n7090\n\n\n0\n0\n", DOWNLOAD_FAIL="yes")
+        self.assertIn("Não foi possível baixar o ZIP", run.stderr)
+        self.assertEqual(self.unit.read_bytes(), previous_unit)
+        self.assertEqual(self.state.read_text(), "7080")
+        self.assertFalse(any(x.startswith("restart") for x in self.log.read_text().splitlines()[actions_before:]))
+
+    def test_rejects_unverified_download(self):
+        self.archive.unlink()
+        self.download.write_bytes(b"corrupted")
+        run = self.run_menu("update/menu", "18\n1\n\n\n\n0\n0\n")
+        self.assertIn("ZIP ou binário não confere", run.stderr)
+        self.assertFalse(self.unit.exists())
+        self.assertFalse(self.bin.exists())
+
     def test_rejects_unverified_package(self):
         self.archive.write_bytes(b"corrupted")
-        run = self.run_menu("update/menu", "18\n1\n\n\n\n0\n0\n")
+        run = self.run_menu("update/menu", f"18\n1\n\n\n{self.archive}\n0\n0\n")
         self.assertIn("ZIP ou binário não confere", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())

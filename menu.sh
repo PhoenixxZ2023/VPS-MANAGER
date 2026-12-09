@@ -28,7 +28,7 @@ a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.s
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
 f821e6fab3a012c0f18eff5043dbc3ae03d5e495c6105f7732dc0aac8ad9900b menu_protocolos.sh
-3a01a4f792fa23396a40a09d8bab2377fce9f8dddece6b688428e5eb7a8cb697 btun-bhttp2.sh
+2599a3c54f62b565b858e6e482a9361d73fc1ff70cc5091ab736d1c9df20dc88 btun-bhttp2.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
