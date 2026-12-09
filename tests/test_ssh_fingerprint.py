@@ -35,12 +35,12 @@ cut -d ' ' -f1,2 "$PUBLIC_KEY"
         self.expected = subprocess.check_output(["ssh-keygen", "-E", "sha256", "-lf", self.pub], text=True).split()[1]
         self.scan_log = self.d / "scans"
 
-    def menu(self, mode, unit, argv):
+    def menu(self, mode, unit, argv, modo="principal"):
         (self.proc / "cmdline").write_bytes(("\0".join(argv) + "\0").encode())
         env = dict(os.environ, PATH=f"{self.d}:{os.environ['PATH']}", ACTIVE_UNIT=unit,
                    SCAN_LOG=str(self.scan_log), PUBLIC_KEY=str(self.pub))
-        return subprocess.check_output(["bash", "-c", 'source "$1"; vps_ssh_fingerprint_menu "$2"', "_",
-                                        self.d / "fp.sh", mode], env=env, text=True)
+        return subprocess.check_output(["bash", "-c", 'source "$1"; vps_ssh_fingerprint_menu "$2" "$3"', "_",
+                                        self.d / "fp.sh", mode, modo], env=env, text=True)
 
     def test_hcr_uses_active_ssh_port_and_full_fingerprint(self):
         out = self.menu("HCR", "hcr-server.service", ["/bin/hcr", "--target", "127.0.0.1:2222"])
@@ -54,6 +54,24 @@ cut -d ' ' -f1,2 "$PUBLIC_KEY"
         self.assertIn("SUPERFLASH BHTTP", out)
         self.assertIn(self.expected, out)
         self.assertIn("-p 2201", self.scan_log.read_text())
+
+    def test_ecdsa_recommendation_and_separate_alternatives(self):
+        ecdsa = self.d / "ecdsa"
+        subprocess.run(["ssh-keygen", "-q", "-N", "", "-t", "ecdsa", "-f", str(ecdsa)], check=True)
+        ec_public = ecdsa.with_suffix(".pub")
+        ec_fingerprint = subprocess.check_output(
+            ["ssh-keygen", "-E", "sha256", "-lf", ec_public], text=True).split()[1]
+        scanner = self.d / "ssh-keyscan"
+        with scanner.open("a") as f:
+            f.write(f"printf 'localhost '; cut -d ' ' -f1,2 '{ec_public}'\n")
+        args = ("HCR", "hcr-server.service", ["/bin/hcr", "--target", "127.0.0.1:2222"])
+        recommended = self.menu(*args)
+        self.assertIn(ec_fingerprint, recommended)
+        self.assertNotIn(self.expected, recommended)
+        self.assertIn("COPIE O SHA256 RECOMENDADO", recommended)
+        alternatives = self.menu(*args, modo="outras")
+        self.assertIn(self.expected, alternatives)
+        self.assertNotIn(ec_fingerprint, alternatives)
 
     def test_remote_target_is_not_queried_or_mistaken_for_local(self):
         out = self.menu("HCR", "hcr-server.service", ["/bin/hcr", "--target", "ssh.example.test:22"])

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mostra apenas fingerprints de chaves públicas oferecidas pelo SSH local.
 vps_ssh_fingerprint() {
-    local host=$1 port=$2 chaves= impressao=
+    local host=$1 port=$2 modo=${3:-principal} chaves= impressao=
     if ! [[ $host =~ ^[A-Za-z0-9._:-]+$ && $port =~ ^[0-9]+$ ]]; then
         printf '  O DESTINO SSH NÃO PÔDE SER VALIDADO.\n'
         return 1
@@ -27,12 +27,32 @@ vps_ssh_fingerprint() {
         printf '  NENHUMA CHAVE SSH RECEBIDA. CONFIRA SE O SSH LOCAL ESTÁ ATIVO.\n'
         return 1
     fi
-    printf '  COPIE O SHA256 COMPLETO DA CHAVE NEGOCIADA PELO APP:\n'
-    awk '$2 ~ /^SHA256:[A-Za-z0-9+\/]+$/ {printf "  %s  %s\n", $NF, $2}' <<<"$impressao"
+    # Prioridade de compatibilidade para o LumeX, não uma alteração na negociação SSH.
+    # O Android pode escolher outra chave. Mostra as alternativas só sob demanda.
+    awk -v modo="$modo" '
+        BEGIN { rank["(ECDSA)"]=1; rank["(ED25519)"]=2; rank["(RSA)"]=3 }
+        $2 ~ /^SHA256:[A-Za-z0-9+\/]+$/ && ($NF in rank) && !seen[$2]++ {
+            n++
+            algo[n]=$NF
+            chave[n]=$2
+            if (!best || rank[$NF] < rank[algo[best]]) best=n
+        }
+        END {
+            if (!best) { print "  NENHUM FINGERPRINT SSH RECONHECIDO."; exit 1 }
+            if (modo == "outras") {
+                if (n == 1) { print "  ESTE SSH NÃO OFERECE OUTRAS CHAVES."; exit }
+                for (i=1; i<=n; i++) if (i != best) printf "  %s  %s\n", algo[i], chave[i]
+            } else {
+                print "  COPIE O SHA256 RECOMENDADO PARA O PERFIL NO LUMEX:"
+                printf "  %s  %s\n", algo[best], chave[best]
+                if (n > 1) print "  SE HOUVER ERRO DE IDENTIDADE, CONSULTE VER OUTRAS CHAVES."
+            }
+        }
+    ' <<<"$impressao"
 }
 
 vps_ssh_service_fingerprint() {
-    local unit=$1 label=$2 pid= host= port= target= i
+    local unit=$1 label=$2 modo=${3:-principal} pid= host= port= target= i
     local -a argv=()
     systemctl is-active --quiet "$unit" 2>/dev/null || return 1
     printf '\n  %s\n' "$label"
@@ -84,26 +104,30 @@ vps_ssh_service_fingerprint() {
     if [[ -z $host || -z $port ]]; then
         printf '  NÃO FOI POSSÍVEL CONFIRMAR O DESTINO SSH DESTE SERVIÇO.\n'
     else
-        vps_ssh_fingerprint "$host" "$port" || :
+        vps_ssh_fingerprint "$host" "$port" "$modo" || :
     fi
     # Sucesso aqui significa que o serviço está ativo, mesmo sem chave disponível.
     return 0
 }
 
 vps_ssh_fingerprint_menu() {
-    local grupo=$1 encontrado=0 unit remainder
-    printf '\n  FINGERPRINT SHA256 DO SSH · %s\n' "$grupo"
-    if [[ $grupo == HCR ]]; then
-        vps_ssh_service_fingerprint hcr.service 'HCR 1.0' && encontrado=1
-        vps_ssh_service_fingerprint hcr-server.service 'HCR 2.0' && encontrado=1
+    local grupo=$1 modo=${2:-principal} encontrado=0 unit remainder
+    if [[ $modo == outras ]]; then
+        printf '\n  OUTRAS CHAVES DO SSH · %s\n' "$grupo"
     else
-        vps_ssh_service_fingerprint bhttp.service 'BHTTP 1.0' && encontrado=1
-        vps_ssh_service_fingerprint superflash-bhttp.service 'SUPERFLASH BHTTP' && encontrado=1
-        vps_ssh_service_fingerprint bhttp-dtunnel.service 'BHTTP DTUNNEL' && encontrado=1
-        vps_ssh_service_fingerprint turboproxy.service 'TURBOPROXY-VPN' && encontrado=1
+        printf '\n  FINGERPRINT SHA256 DO SSH · %s\n' "$grupo"
+    fi
+    if [[ $grupo == HCR ]]; then
+        vps_ssh_service_fingerprint hcr.service 'HCR 1.0' "$modo" && encontrado=1
+        vps_ssh_service_fingerprint hcr-server.service 'HCR 2.0' "$modo" && encontrado=1
+    else
+        vps_ssh_service_fingerprint bhttp.service 'BHTTP 1.0' "$modo" && encontrado=1
+        vps_ssh_service_fingerprint superflash-bhttp.service 'SUPERFLASH BHTTP' "$modo" && encontrado=1
+        vps_ssh_service_fingerprint bhttp-dtunnel.service 'BHTTP DTUNNEL' "$modo" && encontrado=1
+        vps_ssh_service_fingerprint turboproxy.service 'TURBOPROXY-VPN' "$modo" && encontrado=1
         while read -r unit remainder; do
             [[ $unit =~ ^superflash-bhttp-port-[0-9]+\.service$ ]] || continue
-            vps_ssh_service_fingerprint "$unit" "$unit" && encontrado=1
+            vps_ssh_service_fingerprint "$unit" "$unit" "$modo" && encontrado=1
         done < <(systemctl list-units --type=service --state=active --no-legend --plain 'superflash-bhttp-port-*.service' 2>/dev/null)
     fi
     if (( ! encontrado )); then printf '  NENHUM SERVIÇO %s ATIVO.\n' "$grupo"; fi
