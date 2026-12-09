@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# Carregado pelo menussh. Não executa ações ao importar.
+btun_bhttp2_menu() (
+    local service=btun-bhttp2.service
+    local bin=/usr/local/bin/btun-bhttp2
+    local unit=/etc/systemd/system/btun-bhttp2.service
+    local pacote_padrao=/root/Servidor-BHTTP-v2-BTUN-Linux.zip
+    local pacote_sha=d2761b00bceae4d19b1bc2c408c7dd6a662ed0e5cb9c0d0d55ba59c3160b48c3
+    local work=
+    trap '[[ -z $work ]] || rm -rf -- "$work"' EXIT
+
+    aviso() { printf '  %s\n' "$*" >&2; }
+    porta_valida() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 )); }
+    instalacao_propria() {
+        [[ -f $unit && ! -L $unit && ! -L $bin ]] && grep -Fxq '# Gerenciado pelo VPS-MANAGER: BTUN BHTTP v2' "$unit"
+    }
+    escuta() { ss -H -ltnp "sport = :$1"; }
+    escuta_propria() {
+        local pid
+        pid=$(systemctl show --property=MainPID --value "$service") || return 1
+        [[ $pid =~ ^[1-9][0-9]*$ ]] && [[ $1 == *"pid=$pid,"* ]]
+    }
+    limpar() { if [[ -n $work ]]; then rm -rf -- "$work"; work=; fi; }
+
+    instalar() {
+        local arch digest pacote entrada destino conexoes atual_entrada atual_destino cap=
+        local anterior_ativo=0 anterior_habilitado=0 n
+        for n in unzip sha256sum ss timeout systemctl; do
+            command -v "$n" >/dev/null || { aviso "Comando necessário: $n."; return 1; }
+        done
+        if [[ -e $unit || -e $bin || -L $unit || -L $bin ]] && ! instalacao_propria; then
+            aviso "Já existem arquivos com o nome do BTUN que não pertencem a este instalador."
+            return 1
+        fi
+        case $(uname -m) in
+            x86_64|amd64) arch=amd64; digest=42e44845b94d8f8aa7402641c85284e42741744b21899d78071101b7dccfc3e1 ;;
+            aarch64|arm64) arch=arm64; digest=81b1bd1895cbed1324f260e827048cf6a5520cc59db34414e732532ffb3f818d ;;
+            *) aviso 'Arquitetura não suportada. Use Linux AMD64 ou ARM64.'; return 1 ;;
+        esac
+        if instalacao_propria; then
+            read -r atual_entrada atual_destino < <(sed -nE 's/^ExecStart=.* -listen 0\.0\.0\.0:([0-9]+) -target 127\.0\.0\.1:([0-9]+)$/\1 \2/p' "$unit") || :
+        fi
+        read -r -p "Porta TCP pública do BTUN [${atual_entrada:-7080}]: " entrada || return 1
+        read -r -p "Porta do SSH local [${atual_destino:-22}]: " destino || return 1
+        entrada=${entrada:-${atual_entrada:-7080}}
+        destino=${destino:-${atual_destino:-22}}
+        if ! porta_valida "$entrada" || ! porta_valida "$destino" || [[ $entrada == "$destino" ]]; then
+            aviso 'Use duas portas diferentes, de 1 a 65535.'
+            return 1
+        fi
+        conexoes=$(escuta "$entrada") || { aviso 'Não foi possível verificar a porta TCP.'; return 1; }
+        if [[ -n $conexoes ]] && ! { [[ $entrada == "${atual_entrada:-}" ]] && escuta_propria "$conexoes"; }; then
+            aviso "Porta TCP $entrada ocupada. Nenhum serviço foi alterado."
+            return 1
+        fi
+        # Exige um destino SSH de verdade; nunca encaminha para um host externo.
+        if ! timeout 4 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1" && IFS= read -r banner <&3 && [[ $banner == SSH-* ]]' _ "$destino" 2>/dev/null; then
+            aviso "Sem resposta SSH em 127.0.0.1:$destino. Confira a porta local."
+            return 1
+        fi
+        read -r -p "Caminho do ZIP [$pacote_padrao]: " pacote || return 1
+        pacote=${pacote:-$pacote_padrao}
+        if [[ ! -f $pacote || ! -r $pacote ]]; then
+            aviso "ZIP não encontrado: $pacote"
+            return 1
+        fi
+        work=$(mktemp -d) || return 1
+        # Confere o ZIP antes de abrir e extrai apenas o membro correto, sem escrever seus caminhos.
+        if ! cp -- "$pacote" "$work/servidor.zip" ||
+           ! printf '%s  %s\n' "$pacote_sha" "$work/servidor.zip" | sha256sum --status -c - ||
+           ! unzip -p "$work/servidor.zip" "bilola-server-linux-$arch" >"$work/server" ||
+           ! printf '%s  %s\n' "$digest" "$work/server" | sha256sum --status -c -; then
+            aviso 'ZIP ou binário não confere com o pacote BTUN esperado. Nada foi instalado.'
+            return 1
+        fi
+        if (( entrada < 1024 )); then cap=CAP_NET_BIND_SERVICE; fi
+        cat >"$work/unit" <<UNIT
+# Gerenciado pelo VPS-MANAGER: BTUN BHTTP v2
+[Unit]
+Description=BTUN BHTTP v2 para SSH local
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=$bin -listen 0.0.0.0:$entrada -target 127.0.0.1:$destino
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=$cap
+AmbientCapabilities=$cap
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        [[ ! -f $unit ]] || cp -p -- "$unit" "$work/old-unit" || return 1
+        [[ ! -f $bin ]] || cp -p -- "$bin" "$work/old-bin" || return 1
+        systemctl is-active --quiet "$service" && anterior_ativo=1
+        systemctl is-enabled --quiet "$service" && anterior_habilitado=1
+        if install -m 0755 "$work/server" "$bin" &&
+           install -m 0644 "$work/unit" "$unit" &&
+           systemctl daemon-reload &&
+           systemctl restart "$service" &&
+           aguardar_escuta "$entrada" &&
+           systemctl enable "$service"; then
+            aviso "BTUN ativo na porta TCP $entrada, usando o SSH local na $destino."
+            aviso 'Se houver firewall, permita essa porta TCP apenas das redes autorizadas.'
+            return 0
+        fi
+        aviso 'Não foi possível iniciar o BTUN. Restaurando a configuração anterior.'
+        systemctl stop "$service" || aviso 'Não foi possível parar o serviço BTUN.'
+        if (( ! anterior_habilitado )); then systemctl disable "$service" 2>/dev/null || :; fi
+        if [[ -f $work/old-unit ]]; then
+            cp -p -- "$work/old-unit" "$unit" || aviso 'Falha restaurando a unidade anterior.'
+        else
+            rm -f -- "$unit"
+        fi
+        if [[ -f $work/old-bin ]]; then
+            cp -p -- "$work/old-bin" "$bin" || aviso 'Falha restaurando o binário anterior.'
+        else
+            rm -f -- "$bin"
+        fi
+        systemctl daemon-reload || aviso 'Não foi possível recarregar o systemd.'
+        if (( anterior_ativo )); then systemctl start "$service" || aviso 'A instância anterior não voltou a iniciar.'; fi
+        return 1
+    }
+    aguardar_escuta() {
+        local i conexoes
+        for ((i=0; i<15; i++)); do
+            conexoes=$(escuta "$1") || return 1
+            if [[ -n $conexoes ]] && escuta_propria "$conexoes"; then return 0; fi
+            sleep .2
+        done
+        journalctl --no-pager -u "$service" -n 12 >&2 || :
+        return 1
+    }
+    remover() {
+        local resposta
+        instalacao_propria || { aviso 'BTUN não instalado por este menu.'; return 1; }
+        read -r -p 'Desinstalar somente o BTUN BHTTP v2? [s/N]: ' resposta || return 1
+        [[ $resposta == [sS] ]] || return 0
+        systemctl disable --now "$service" &&
+            rm -f -- "$unit" "$bin" &&
+            systemctl daemon-reload || { aviso 'Não foi possível concluir a remoção.'; return 1; }
+        aviso 'BTUN removido. Os demais serviços não foram alterados.'
+    }
+    alterar() {
+        local lock_fd
+        command -v flock >/dev/null || { aviso 'Comando necessário: flock.'; return 1; }
+        exec {lock_fd}>/etc/vps-manager/core/.btun-bhttp2.lock || return 1
+        if ! flock -n "$lock_fd"; then
+            aviso 'Já existe uma alteração do BTUN em andamento.'
+        else
+            "$@"
+        fi
+        exec {lock_fd}>&-
+    }
+    acao() {
+        instalacao_propria || { aviso 'BTUN não instalado por este menu.'; return 1; }
+        systemctl --no-pager "$1" "$service"
+    }
+
+    if (( EUID != 0 )); then aviso 'Abra o menussh como root.'; return 1; fi
+    local opcao
+    while true; do
+        printf '\n\033[1;36m🚀 BHTTP v2 NATIVO (BTUN)\033[0m\n'
+        printf '%s\n' '  1. Instalar / atualizar / configurar portas' '  2. Ver status' '  3. Ver últimos logs' \
+            '  4. Iniciar' '  5. Reiniciar' '  6. Parar' '  7. Desinstalar' '  0. Voltar'
+        read -r -p 'Opção: ' opcao || return 0
+        case $opcao in
+            1) alterar instalar; limpar ;;
+            2) acao status ;;
+            3) if instalacao_propria; then journalctl --no-pager -u "$service" -n 40; else aviso 'BTUN não instalado por este menu.'; fi ;;
+            4) alterar acao start ;;
+            5) alterar acao restart ;;
+            6) alterar acao stop ;;
+            7) alterar remover ;;
+            0) return 0 ;;
+            *) aviso 'Opção inválida.' ;;
+        esac
+    done
+)

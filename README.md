@@ -35,6 +35,7 @@ A opção **2** do menu principal abre o gerenciador de instalações e protocol
 | 2 → 6 → 1 ou 2 | BHTTP v1 ou v2 | Acessar as versões anteriores do BHTTP. |
 | 2 → 6 → 3 | BHTTP DTunnel | Ativar o servidor BHTTP com encaminhamento ao SSH local. |
 | 2 → 6 → 4 | TURBOProxy-VPN | Instalar o motor BHTTP 2.4.1 e escolher as portas de entrada e do SSH local. |
+| 2 → 6 → 5 | BHTTP v2 nativo (BTUN) | Instalar e gerenciar o servidor compatível com o perfil SSH BHTTP v2 do LumeX. |
 | 2 → 16 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
 | 2 → 17 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
 
@@ -54,6 +55,16 @@ Para configurar Xray e o bot:
 Para testar HCR v2 no HTTP Custom, abra **2 → 3 → 2**, configure o serviço e informe a porta pública no aplicativo. Para compartilhar a porta com o TURBO MULTIPROXY, configure o HCR v2 em modo plain em uma porta local separada e informe essa porta no menu **2 → 16**. O binário v2 incluído é Linux x86-64.
 
 Para BHTTP, abra **2 → 6 → 3** (DTunnel) ou **2 → 6 → 4** (TURBOProxy-VPN). Informe separadamente a porta pública BHTTP e a porta local do SSH. Por exemplo, se o BHTTP escuta na 8080 e o SSH na 22, o cliente BHTTP deve usar a **8080**. O pacote TURBOProxy-VPN inclui binários para Linux AMD64 e ARM64.
+
+### BHTTP v2 nativo (BTUN)
+
+Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 6 → 5** e selecione **1. Instalar / atualizar / configurar portas**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
+
+- O instalador verifica o SHA-256 do ZIP e do executável BTUN 1.0.44, seleciona AMD64 ou ARM64 e cria o serviço `btun-bhttp2.service`. A porta de entrada padrão é **7080/TCP**; o destino padrão é o SSH da própria VPS, em **127.0.0.1:22**. Se a porta estiver em uso ou o destino não responder como SSH, a instalação para sem alterar outros serviços.
+- Se houver firewall na VPS ou na nuvem, permita a porta TCP escolhida somente para as redes autorizadas. O script não modifica firewall, OpenSSH, HCR, BHTTP antigo, BadVPN ou HAProxy.
+- No Painel LumeX, crie um perfil **SSH BHTTP v2** com o endereço da VPS, a porta pública escolhida e o fingerprint SHA-256 da chave do OpenSSH. Use LumeX 5.0.33 ou posterior. O perfil **SSH BHTTP** anterior permanece disponível e não é o mesmo modo.
+- O submenu também permite consultar o estado e os logs, iniciar, reiniciar, parar ou remover apenas o BTUN. Uma atualização do menu não ativa o serviço automaticamente.
+
 
 ## TURBO MULTIPROXY
 
