@@ -28,6 +28,7 @@ echo -e "${C_NEON_BLUE}╠══════════════════
     protocolo_opcao 15 "🌐 ${TP[Instalar WSProxy (WebSocket Proxy]:-Instalar WSProxy (WebSocket Proxy})"
     protocolo_opcao 16 "TURBO MULTIPROXY"
     protocolo_opcao 17 "🧩 ${TP[Motor unificado HAProxy + Xray (avanzado)]:-Motor unificado HAProxy + Xray (avanzado)}"
+    protocolo_opcao 18 "🚀 BHTTP v2 NATIVO (BTUN)"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -56,6 +57,7 @@ case $hopt in
 15) menu_wsproxy ;;
 16) bash /etc/vps-manager/core/turbo-multiproxy/menu.sh ;;
 17) bash /etc/vps-manager/core/xray_manager.sh ;;
+18) btun_bhttp2_menu ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;

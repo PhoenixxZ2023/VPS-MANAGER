@@ -3,6 +3,8 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -76,87 +78,107 @@ esac
         tool.write_text("#!/bin/bash\n" + body + "\n")
         tool.chmod(0o755)
 
-    def run_menu(self, menu, keys, **flags):
+    def run_menu(self, menu, keys, terminal=False, **flags):
         entry = (ROOT / menu).read_text()
         module_hash = hashlib.sha256(MODULE.read_bytes()).hexdigest()
         self.assertIn(f"{module_hash} btun-bhttp2.sh", entry)
-        # Run the exact BHTTP entry point, without initializing unrelated VPS services.
+        protocols = ROOT / "core/menu_protocolos.sh"
+        self.assertIn(f"{hashlib.sha256(protocols.read_bytes()).hexdigest()} menu_protocolos.sh", entry)
+        # Run the actual protocol menu and legacy BHTTP submenu without VPS initialization.
         start = entry.index("menu_bhttp() {")
         body = entry[start:entry.index("\n}\n", start)+3]
         env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
-                   TERM="dumb", STATE=str(self.state), ENABLED=str(self.enabled),
+                   TERM="xterm" if terminal else "dumb", STATE=str(self.state), ENABLED=str(self.enabled),
                    UNIT=str(self.unit), LOG=str(self.log), **flags)
-        run = subprocess.run(["bash", "-c", 'declare -A T=(); source "$1"; ' + body + "\nmenu_bhttp", "test", self.script],
-                             input=keys, text=True, capture_output=True, env=env, timeout=8)
+        cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; ' +
+               body + "\nmenu_instaladores", "test", self.script, protocols]
+        if terminal:
+            cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
+        run = subprocess.run(cmd, input=keys, text=True, capture_output=True, env=env, timeout=8)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("BHTTP v2 NATIVO (BTUN)", run.stdout)
         return run
 
+    def test_btun_has_separate_entry_from_legacy_bhttp(self):
+        out = self.run_menu("update/menu", "6\n0\n18\n0\n0\n").stdout
+        legacy = out.split("INSTALAR BHTTP PROXY", 1)[1].split("GERENCIADOR", 1)[0]
+        self.assertNotIn("NATIVO (BTUN)", legacy.split("TURBOPROXY-VPN", 1)[1].split("Volver al Menú Anterior", 1)[0])
+        self.assertIn("18. ", out)
+        self.assertIn("Voltar para Protocolos", out)
+
+    @unittest.skipUnless(shutil.which("script"), "util-linux script is required")
+    def test_terminal_clears_and_keeps_action_result_until_enter(self):
+        out = self.run_menu("update/menu", "18\n3\n\n0\n0\n", terminal=True).stdout
+        before_action, after_action = out.split("BTUN não instalado por este menu.", 1)
+        self.assertIn("\x1b[H\x1b[2J", before_action)
+        self.assertIn("Enter para voltar ao menu BTUN", after_action)
+        self.assertIn("\x1b[H\x1b[2J", after_action)
+
     def test_install_update_rollback_and_remove(self):
-        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
         self.assertEqual(self.state.read_text(), "7080")
         self.assertIn("-listen 0.0.0.0:7080 -target 127.0.0.1:22", self.unit.read_text())
         self.assertIn("DynamicUser=yes", self.unit.read_text())
         self.assertTrue(self.enabled.exists())
         self.assertTrue(os.access(self.bin, os.X_OK))
-        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
         self.assertEqual(self.state.read_text(), "7080")
-        output = self.run_menu("update/menu", "5\n1\n7443\n22\n\n0\n0\n", BROKEN="7443")
+        output = self.run_menu("update/menu", "18\n1\n7443\n22\n\n0\n0\n", BROKEN="7443")
         self.assertIn("Restaurando", output.stderr)
         self.assertEqual(self.state.read_text(), "7080")
         self.assertIn("0.0.0.0:7080", self.unit.read_text())
-        self.run_menu("update/menu", "5\n8\nn\n0\n0\n")
+        self.run_menu("update/menu", "18\n8\nn\n0\n0\n")
         self.assertTrue(self.unit.exists())
-        self.run_menu("update/menu", "5\n8\ns\n0\n0\n")
+        self.run_menu("update/menu", "18\n8\ns\n0\n0\n")
         self.assertFalse(any(x.exists() for x in (self.bin, self.unit, self.state, self.enabled)))
         for action in self.log.read_text().splitlines():
             self.assertTrue(action == "daemon-reload" or action.endswith("btun-bhttp2.service"), action)
 
     def test_change_ports_without_zip_and_keep_stopped_state(self):
-        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
         self.archive.unlink()
         before = self.bin.stat()
-        run = self.run_menu("update/menu", "5\n2\n7081\n2222\n0\n0\n")
+        run = self.run_menu("update/menu", "18\n2\n7081\n2222\n0\n0\n")
         self.assertIn("2. Alterar portas", run.stdout)
         self.assertIn("7081/TCP", run.stdout)
         self.assertIn("127.0.0.1:2222", run.stdout)
         self.assertEqual(self.state.read_text(), "7081")
         self.assertEqual(before.st_ino, self.bin.stat().st_ino)
         self.assertEqual(before.st_mtime_ns, self.bin.stat().st_mtime_ns)
-        failed = self.run_menu("update/menu", "5\n2\n7082\n\n0\n0\n", BROKEN="7082")
+        failed = self.run_menu("update/menu", "18\n2\n7082\n\n0\n0\n", BROKEN="7082")
         self.assertIn("Restaurando", failed.stderr)
         self.assertEqual(self.state.read_text(), "7081")
-        stopped = self.run_menu("update/menu", "5\n7\n2\n7083\n\n0\n0\n")
+        stopped = self.run_menu("update/menu", "18\n7\n2\n7083\n\n0\n0\n")
         self.assertIn("continua parado", stopped.stderr)
         self.assertIn("Parado", stopped.stdout)
         self.assertIn("0.0.0.0:7083", self.unit.read_text())
         self.assertFalse(self.state.exists())
         self.assertTrue(self.enabled.exists())
-        self.run_menu("update/menu", "5\n5\n0\n0\n")
+        self.run_menu("update/menu", "18\n5\n0\n0\n")
         self.assertEqual(self.state.read_text(), "7083")
 
     def test_change_ports_rejects_modified_binary(self):
-        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
         self.bin.write_bytes(b"invalid")
-        run = self.run_menu("update/menu", "5\n2\n7081\n\n0\n0\n")
+        run = self.run_menu("update/menu", "18\n2\n7081\n\n0\n0\n")
         self.assertIn("Binário instalado ausente ou inválido", run.stderr)
         self.assertEqual(self.state.read_text(), "7080")
 
     def test_rejects_occupied_port_without_changes(self):
-        run = self.run_menu("menu.sh", "5\n1\n\n\n0\n0\n", OCCUPIED="7080")
+        run = self.run_menu("menu.sh", "18\n1\n\n\n0\n0\n", OCCUPIED="7080")
         self.assertIn("7080 ocupada", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
 
     def test_rejects_non_ssh_backend(self):
-        run = self.run_menu("update/menu", "5\n1\n\n\n0\n0\n", SSH_UNAVAILABLE="1")
+        run = self.run_menu("update/menu", "18\n1\n\n\n0\n0\n", SSH_UNAVAILABLE="1")
         self.assertIn("Sem resposta SSH", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
 
     def test_rejects_unverified_package(self):
         self.archive.write_bytes(b"corrupted")
-        run = self.run_menu("update/menu", "5\n1\n\n\n\n0\n0\n")
+        run = self.run_menu("update/menu", "18\n1\n\n\n\n0\n0\n")
         self.assertIn("ZIP ou binário não confere", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
