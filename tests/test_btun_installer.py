@@ -101,13 +101,13 @@ esac
         self.assertTrue(os.access(self.bin, os.X_OK))
         self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
         self.assertEqual(self.state.read_text(), "7080")
-        output = self.run_menu("menu.sh", "5\n1\n7443\n22\n\n0\n0\n", BROKEN="7443")
+        output = self.run_menu("update/menu", "5\n1\n7443\n22\n\n0\n0\n", BROKEN="7443")
         self.assertIn("Restaurando", output.stderr)
         self.assertEqual(self.state.read_text(), "7080")
         self.assertIn("0.0.0.0:7080", self.unit.read_text())
-        self.run_menu("menu.sh", "5\n7\nn\n0\n0\n")
+        self.run_menu("update/menu", "5\n7\nn\n0\n0\n")
         self.assertTrue(self.unit.exists())
-        self.run_menu("menu.sh", "5\n7\ns\n0\n0\n")
+        self.run_menu("update/menu", "5\n7\ns\n0\n0\n")
         self.assertFalse(any(x.exists() for x in (self.bin, self.unit, self.state, self.enabled)))
         for action in self.log.read_text().splitlines():
             self.assertTrue(action == "daemon-reload" or action.endswith("btun-bhttp2.service"), action)
@@ -119,14 +119,14 @@ esac
         self.assertFalse(self.log.exists())
 
     def test_rejects_non_ssh_backend(self):
-        run = self.run_menu("menu.sh", "5\n1\n\n\n0\n0\n", SSH_UNAVAILABLE="1")
+        run = self.run_menu("update/menu", "5\n1\n\n\n0\n0\n", SSH_UNAVAILABLE="1")
         self.assertIn("Sem resposta SSH", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
 
     def test_rejects_unverified_package(self):
         self.archive.write_bytes(b"corrupted")
-        run = self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        run = self.run_menu("update/menu", "5\n1\n\n\n\n0\n0\n")
         self.assertIn("ZIP ou binário não confere", run.stderr)
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.log.exists())
