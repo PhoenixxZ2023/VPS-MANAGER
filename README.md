@@ -58,7 +58,7 @@ Para BHTTP, abra **2 → 6 → 3** (DTunnel) ou **2 → 6 → 4** (TURBOProxy-VP
 
 ### BHTTP v2 nativo (BTUN)
 
-Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 18** e selecione **1. Instalar / atualizar**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
+Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 18** e selecione **1. Instalar / atualizar**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Quando pedir o ZIP, pressione **Enter** para baixar automaticamente o pacote do próprio repositório. Não é necessário FTP. Se preferir instalar sem download, informe o caminho completo de uma cópia local do mesmo ZIP. O instalador usa `curl` para baixar e `unzip` para extrair.
 
 - O instalador verifica o SHA-256 do ZIP e do executável BTUN 1.0.44, seleciona AMD64 ou ARM64 e cria o serviço `btun-bhttp2.service`. A porta de entrada padrão é **7080/TCP**; o destino padrão é o SSH da própria VPS, em **127.0.0.1:22**. Se a porta estiver em uso ou o destino não responder como SSH, a instalação para sem alterar outros serviços.
 - Se houver firewall na VPS ou na nuvem, permita a porta TCP escolhida somente para as redes autorizadas. O script não modifica firewall, OpenSSH, HCR, BHTTP antigo, BadVPN ou HAProxy.

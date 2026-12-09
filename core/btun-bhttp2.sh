@@ -5,6 +5,7 @@ btun_bhttp2_menu() (
     local bin=/usr/local/bin/btun-bhttp2
     local unit=/etc/systemd/system/btun-bhttp2.service
     local pacote_padrao=/root/Servidor-BHTTP-v2-BTUN-Linux.zip
+    local pacote_url='https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun/1.0.44/Servidor-BHTTP-v2-BTUN-Linux.zip'
     local pacote_sha=d2761b00bceae4d19b1bc2c408c7dd6a662ed0e5cb9c0d0d55ba59c3160b48c3
     local work=
     trap '[[ -z $work ]] || rm -rf -- "$work"' EXIT
@@ -77,15 +78,28 @@ btun_bhttp2_menu() (
                 return 1
             fi
         else
-            read -r -p "Caminho do ZIP [$pacote_padrao]: " pacote || return 1
-            pacote=${pacote:-$pacote_padrao}
-            if [[ ! -f $pacote || ! -r $pacote ]]; then
-                aviso "ZIP não encontrado: $pacote"
-                return 1
+            read -r -p 'ZIP local (opcional; Enter baixa automaticamente): ' pacote || return 1
+            if [[ -z $pacote && -r $pacote_padrao && -f $pacote_padrao ]] &&
+               printf '%s  %s\n' "$pacote_sha" "$pacote_padrao" | sha256sum --status -c -; then
+                pacote=$pacote_padrao
             fi
-            # Confere o ZIP antes de abrir e extrai apenas o membro correto, sem escrever seus caminhos.
-            if ! cp -- "$pacote" "$work/servidor.zip" ||
-               ! printf '%s  %s\n' "$pacote_sha" "$work/servidor.zip" | sha256sum --status -c - ||
+            if [[ -n $pacote ]]; then
+                if [[ ! -f $pacote || ! -r $pacote ]] || ! cp -- "$pacote" "$work/servidor.zip"; then
+                    aviso "Não foi possível ler o ZIP local: $pacote"
+                    return 1
+                fi
+            else
+                command -v curl >/dev/null || { aviso 'Instale o curl ou informe o caminho de um ZIP local.'; return 1; }
+                aviso 'Baixando BTUN 1.0.44 do VPS-MANAGER...'
+                if ! curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                    --connect-timeout 10 --max-time 45 --retry 2 --retry-max-time 90 \
+                    --max-filesize 5242880 --output "$work/servidor.zip" "$pacote_url"; then
+                    aviso 'Não foi possível baixar o ZIP. Nenhum serviço foi alterado.'
+                    return 1
+                fi
+            fi
+            # Confere o ZIP antes de abrir e extrai apenas o membro da arquitetura.
+            if ! printf '%s  %s\n' "$pacote_sha" "$work/servidor.zip" | sha256sum --status -c - ||
                ! unzip -p "$work/servidor.zip" "bilola-server-linux-$arch" >"$work/server" ||
                ! printf '%s  %s\n' "$digest" "$work/server" | sha256sum --status -c -; then
                 aviso 'ZIP ou binário não confere com o pacote BTUN esperado. Nada foi instalado.'
