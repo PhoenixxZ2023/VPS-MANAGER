@@ -1,0 +1,136 @@
+"""Exercise the real menu and installer against an isolated service fixture."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "core/btun-bhttp2.sh"
+
+
+class BtunInstaller(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.bin = self.root / "btun-bhttp2"
+        self.unit = self.root / "btun-bhttp2.service"
+        self.archive = self.root / "server.zip"
+        self.state = self.root / "active"
+        self.enabled = self.root / "enabled"
+        self.log = self.root / "actions"
+        self.mocks = self.root / "commands"
+        self.mocks.mkdir()
+        data = b"#!/bin/bash\nexit 0\n"
+        with zipfile.ZipFile(self.archive, "w") as z:
+            z.writestr("bilola-server-linux-amd64", data)
+        script = MODULE.read_text()
+        script = re.sub(r'(?<=pacote_sha=)[a-f0-9]{64}', hashlib.sha256(self.archive.read_bytes()).hexdigest(), script)
+        script = re.sub(r'(?<=arch=amd64; digest=)[a-f0-9]{64}', hashlib.sha256(data).hexdigest(), script)
+        for old, new in [
+            ("/usr/local/bin/btun-bhttp2", self.bin),
+            ("/etc/systemd/system/btun-bhttp2.service", self.unit),
+            ("/etc/vps-manager/core/.btun-bhttp2.lock", self.root / "lock"),
+            ("/root/Servidor-BHTTP-v2-BTUN-Linux.zip", self.archive),
+            ("EUID != 0", "0 != 0"),
+        ]:
+            script = script.replace(old, str(new))
+        self.script = self.root / "module.sh"
+        self.script.write_text(script)
+        self.mock("uname", "echo x86_64")
+        self.mock("timeout", '[[ "$SSH_UNAVAILABLE" != 1 ]]')
+        self.mock("ss", """
+if [[ "$*" == *":$OCCUPIED" && -n "$OCCUPIED" ]]; then
+    echo 'LISTEN users:(("other",pid=8222,fd=3))'
+elif [[ -f "$STATE" && "$*" == *":$(cat "$STATE")" ]]; then
+    echo 'LISTEN users:(("btun",pid=5555,fd=3))'
+fi
+""")
+        self.mock("systemctl", """
+[[ $1 != --no-pager ]] || shift
+printf '%s\\n' "$*" >>"$LOG"
+case $1 in
+   is-active) [[ -f "$STATE" ]] ;;
+   is-enabled) [[ -f "$ENABLED" ]] ;;
+   show) echo 5555 ;;
+   start|restart)
+       port=$(sed -nE 's/.* -listen 0\\.0\\.0\\.0:([0-9]+) .*/\\1/p' "$UNIT")
+       [[ -n "$port" && "$port" != "$BROKEN" ]] || exit 1
+       printf '%s' "$port" >"$STATE" ;;
+   stop) rm -f "$STATE" ;;
+   enable) touch "$ENABLED" ;;
+   disable) rm -f "$ENABLED"; [[ "$*" != *--now* ]] || rm -f "$STATE" ;;
+   daemon-reload|status) ;;
+   *) exit 7 ;;
+esac
+""")
+        self.mock("journalctl", "exit 0")
+
+    def mock(self, name, body):
+        tool = self.mocks / name
+        tool.write_text("#!/bin/bash\n" + body + "\n")
+        tool.chmod(0o755)
+
+    def run_menu(self, menu, keys, **flags):
+        entry = (ROOT / menu).read_text()
+        module_hash = hashlib.sha256(MODULE.read_bytes()).hexdigest()
+        self.assertIn(f"{module_hash} btun-bhttp2.sh", entry)
+        # Run the exact BHTTP entry point, without initializing unrelated VPS services.
+        start = entry.index("menu_bhttp() {")
+        body = entry[start:entry.index("\n}\n", start)+3]
+        env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
+                   TERM="dumb", STATE=str(self.state), ENABLED=str(self.enabled),
+                   UNIT=str(self.unit), LOG=str(self.log), **flags)
+        run = subprocess.run(["bash", "-c", 'declare -A T=(); source "$1"; ' + body + "\nmenu_bhttp", "test", self.script],
+                             input=keys, text=True, capture_output=True, env=env, timeout=8)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("BHTTP v2 NATIVO (BTUN)", run.stdout)
+        return run
+
+    def test_install_update_rollback_and_remove(self):
+        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.assertEqual(self.state.read_text(), "7080")
+        self.assertIn("-listen 0.0.0.0:7080 -target 127.0.0.1:22", self.unit.read_text())
+        self.assertIn("DynamicUser=yes", self.unit.read_text())
+        self.assertTrue(self.enabled.exists())
+        self.assertTrue(os.access(self.bin, os.X_OK))
+        self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.assertEqual(self.state.read_text(), "7080")
+        output = self.run_menu("menu.sh", "5\n1\n7443\n22\n\n0\n0\n", BROKEN="7443")
+        self.assertIn("Restaurando", output.stderr)
+        self.assertEqual(self.state.read_text(), "7080")
+        self.assertIn("0.0.0.0:7080", self.unit.read_text())
+        self.run_menu("menu.sh", "5\n7\nn\n0\n0\n")
+        self.assertTrue(self.unit.exists())
+        self.run_menu("menu.sh", "5\n7\ns\n0\n0\n")
+        self.assertFalse(any(x.exists() for x in (self.bin, self.unit, self.state, self.enabled)))
+        for action in self.log.read_text().splitlines():
+            self.assertTrue(action == "daemon-reload" or action.endswith("btun-bhttp2.service"), action)
+
+    def test_rejects_occupied_port_without_changes(self):
+        run = self.run_menu("menu.sh", "5\n1\n\n\n0\n0\n", OCCUPIED="7080")
+        self.assertIn("7080 ocupada", run.stderr)
+        self.assertFalse(self.unit.exists())
+        self.assertFalse(self.log.exists())
+
+    def test_rejects_non_ssh_backend(self):
+        run = self.run_menu("menu.sh", "5\n1\n\n\n0\n0\n", SSH_UNAVAILABLE="1")
+        self.assertIn("Sem resposta SSH", run.stderr)
+        self.assertFalse(self.unit.exists())
+        self.assertFalse(self.log.exists())
+
+    def test_rejects_unverified_package(self):
+        self.archive.write_bytes(b"corrupted")
+        run = self.run_menu("menu.sh", "5\n1\n\n\n\n0\n0\n")
+        self.assertIn("ZIP ou binário não confere", run.stderr)
+        self.assertFalse(self.unit.exists())
+        self.assertFalse(self.log.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
