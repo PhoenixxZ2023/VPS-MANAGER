@@ -190,12 +190,14 @@ UNIT
         systemctl --no-pager "$1" "$service"
     }
 
+    terminal_interativo() { [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; }
+
     painel() {
         local estado='Não instalado' entrada='' destino='' cor porta_txt=— ssh_txt=—
-        local ciano='' verde='' amarelo='' vermelho='' negrito='' reset=''
-        if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+        local ciano='' verde='' amarelo='' vermelho='' negrito='' reset='' cinza=''
+        if terminal_interativo && [[ -z ${NO_COLOR:-} ]]; then
             ciano=$'\033[1;36m'; verde=$'\033[1;32m'; amarelo=$'\033[1;33m'
-            vermelho=$'\033[1;31m'; negrito=$'\033[1m'; reset=$'\033[0m'
+            vermelho=$'\033[1;31m'; negrito=$'\033[1m'; reset=$'\033[0m'; cinza=$'\033[90m'
         fi
         cor=$amarelo
         if instalacao_propria; then
@@ -210,18 +212,35 @@ UNIT
         fi
         if [[ -n $entrada ]]; then porta_txt="$entrada/TCP"; fi
         if [[ -n $destino ]]; then ssh_txt="127.0.0.1:$destino"; fi
-        printf '\n%s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$ciano" "$reset"
-        printf '  %sVPS-MANAGER  /  PROTOCOLOS%s\n' "$ciano" "$reset"
-        printf '  %sBHTTP v2 NATIVO (BTUN)%s\n\n' "$negrito" "$reset"
-        printf '  Serviço      %s%s%s\n' "$cor" "$estado" "$reset"
-        printf '  Porta BTUN   %s\n' "$porta_txt"
-        printf '  SSH local    %s\n' "$ssh_txt"
-        printf '%s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$ciano" "$reset"
-        printf '  %sCONFIGURAÇÃO%s\n' "$negrito" "$reset"
-        printf '  %s\n' '1. Instalar / atualizar' '2. Alterar portas'
-        printf '\n  %sSERVIÇO%s\n' "$negrito" "$reset"
-        printf '  %s\n' '3. Ver status' '4. Ver últimos logs' '5. Iniciar' '6. Reiniciar' '7. Parar'
-        printf '\n  %s8. Desinstalar BTUN%s\n  0. Voltar\n\n' "$vermelho" "$reset"
+        # Limpa só a tela visível. Não apaga o histórico do terminal.
+        if terminal_interativo; then printf '\033[H\033[2J'; fi
+        printf '%s╭────────────────────────────────╮%s\n' "$ciano" "$reset"
+        printf '%s│%s  %s%-29s%s %s│%s\n' "$ciano" "$reset" "$cinza" 'VPS-MANAGER / PROTOCOLOS' "$reset" "$ciano" "$reset"
+        printf '%s│%s  %s%-29s%s %s│%s\n' "$ciano" "$reset" "$negrito" 'BHTTP v2 NATIVO (BTUN)' "$reset" "$ciano" "$reset"
+        printf '%s├────────────────────────────────┤%s\n' "$ciano" "$reset"
+        # As etiquetas com acento são fixas para alinhar por colunas no terminal.
+        local status_txt
+        case $estado in
+            'Não instalado') status_txt='Não instalado     ' ;;
+            'Em execução') status_txt='Em execução       ' ;;
+            *) printf -v status_txt '%-18s' "$estado" ;;
+        esac
+        printf '%s│%s  Estado     %s%s%s %s│%s\n' "$ciano" "$reset" "$cor" "$status_txt" "$reset" "$ciano" "$reset"
+        if [[ $porta_txt == — ]]; then printf '%s│%s  Porta TCP  —                  %s│%s\n' "$ciano" "$reset" "$ciano" "$reset"
+        else printf '%s│%s  Porta TCP  %-18s %s│%s\n' "$ciano" "$reset" "$porta_txt" "$ciano" "$reset"; fi
+        if [[ $ssh_txt == — ]]; then printf '%s│%s  SSH local  —                  %s│%s\n' "$ciano" "$reset" "$ciano" "$reset"
+        else printf '%s│%s  SSH local  %-18s %s│%s\n' "$ciano" "$reset" "$ssh_txt" "$ciano" "$reset"; fi
+        printf '%s╰────────────────────────────────╯%s\n' "$ciano" "$reset"
+
+        printf '\n  %sCONFIGURAÇÃO%s\n' "$ciano" "$reset"
+        printf '  %s1.%s Instalar / atualizar\n  %s2.%s Alterar portas\n' "$amarelo" "$reset" "$amarelo" "$reset"
+        printf '\n  %sSERVIÇO%s\n' "$ciano" "$reset"
+        local n=3 label
+        for label in 'Ver status' 'Ver últimos logs' 'Iniciar' 'Reiniciar' 'Parar'; do
+            printf '  %s%d.%s %s\n' "$amarelo" "$n" "$reset" "$label"
+            n=$((n + 1))
+        done
+        printf '\n  %s8. Desinstalar BTUN%s\n  0. Voltar para Protocolos\n\n' "$vermelho" "$reset"
     }
 
     if (( EUID != 0 )); then aviso 'Abra o menussh como root.'; return 1; fi
@@ -241,5 +260,8 @@ UNIT
             0) return 0 ;;
             *) aviso 'Opção inválida.' ;;
         esac
+        if terminal_interativo; then
+            read -r -p 'Enter para voltar ao menu BTUN... ' _ || return 0
+        fi
     done
 )

@@ -35,9 +35,9 @@ A opção **2** do menu principal abre o gerenciador de instalações e protocol
 | 2 → 6 → 1 ou 2 | BHTTP v1 ou v2 | Acessar as versões anteriores do BHTTP. |
 | 2 → 6 → 3 | BHTTP DTunnel | Ativar o servidor BHTTP com encaminhamento ao SSH local. |
 | 2 → 6 → 4 | TURBOProxy-VPN | Instalar o motor BHTTP 2.4.1 e escolher as portas de entrada e do SSH local. |
-| 2 → 6 → 5 | BHTTP v2 nativo (BTUN) | Instalar e gerenciar o servidor compatível com o perfil SSH BHTTP v2 do LumeX. |
 | 2 → 16 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
 | 2 → 17 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
+| 2 → 18 | BHTTP v2 nativo (BTUN) | Instalar e gerenciar o servidor compatível com o perfil SSH BHTTP v2 do LumeX. |
 
 ## Contas SSH, Xray e Telegram
 
@@ -58,7 +58,7 @@ Para BHTTP, abra **2 → 6 → 3** (DTunnel) ou **2 → 6 → 4** (TURBOProxy-VP
 
 ### BHTTP v2 nativo (BTUN)
 
-Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 6 → 5** e selecione **1. Instalar / atualizar**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
+Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 18** e selecione **1. Instalar / atualizar**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
 
 - O instalador verifica o SHA-256 do ZIP e do executável BTUN 1.0.44, seleciona AMD64 ou ARM64 e cria o serviço `btun-bhttp2.service`. A porta de entrada padrão é **7080/TCP**; o destino padrão é o SSH da própria VPS, em **127.0.0.1:22**. Se a porta estiver em uso ou o destino não responder como SSH, a instalação para sem alterar outros serviços.
 - Se houver firewall na VPS ou na nuvem, permita a porta TCP escolhida somente para as redes autorizadas. O script não modifica firewall, OpenSSH, HCR, BHTTP antigo, BadVPN ou HAProxy.
