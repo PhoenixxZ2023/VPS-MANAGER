@@ -58,11 +58,12 @@ Para BHTTP, abra **2 → 6 → 3** (DTunnel) ou **2 → 6 → 4** (TURBOProxy-VP
 
 ### BHTTP v2 nativo (BTUN)
 
-Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 6 → 5** e selecione **1. Instalar / atualizar / configurar portas**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
+Em uma instalação existente, use **6. Atualizar Script** no `menussh`. Depois abra **2 → 6 → 5** e selecione **1. Instalar / atualizar**. Não é preciso reinstalar o VPS-MANAGER ou o LumeX. Envie o pacote privado `Servidor-BHTTP-v2-BTUN-Linux.zip` para `/root/Servidor-BHTTP-v2-BTUN-Linux.zip` (ou informe outro caminho no menu). Não descompacte o arquivo; o instalador precisa do `unzip` na VPS.
 
 - O instalador verifica o SHA-256 do ZIP e do executável BTUN 1.0.44, seleciona AMD64 ou ARM64 e cria o serviço `btun-bhttp2.service`. A porta de entrada padrão é **7080/TCP**; o destino padrão é o SSH da própria VPS, em **127.0.0.1:22**. Se a porta estiver em uso ou o destino não responder como SSH, a instalação para sem alterar outros serviços.
 - Se houver firewall na VPS ou na nuvem, permita a porta TCP escolhida somente para as redes autorizadas. O script não modifica firewall, OpenSSH, HCR, BHTTP antigo, BadVPN ou HAProxy.
 - No Painel LumeX, crie um perfil **SSH BHTTP v2** com o endereço da VPS, a porta pública escolhida e o fingerprint SHA-256 da chave do OpenSSH. Use LumeX 5.0.33 ou posterior. O perfil **SSH BHTTP** anterior permanece disponível e não é o mesmo modo.
+- Use **2. Alterar portas** para trocar a porta TCP de entrada ou a porta SSH local, sem precisar do ZIP novamente. O menu mostra as portas e o estado. Se o serviço estiver ativo, só o BTUN reinicia; se estiver parado, continua parado. Ajuste o perfil LumeX e o firewall se mudar a porta pública.
 - O submenu também permite consultar o estado e os logs, iniciar, reiniciar, parar ou remover apenas o BTUN. Uma atualização do menu não ativa o serviço automaticamente.
 
 

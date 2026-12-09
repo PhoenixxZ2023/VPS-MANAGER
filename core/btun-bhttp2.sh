@@ -22,15 +22,25 @@ btun_bhttp2_menu() (
     }
     limpar() { if [[ -n $work ]]; then rm -rf -- "$work"; work=; fi; }
 
-    instalar() {
+    portas_atuais() {
+        sed -nE 's/^ExecStart=.* -listen 0\.0\.0\.0:([0-9]+) -target 127\.0\.0\.1:([0-9]+)$/\1 \2/p' "$unit"
+    }
+
+    configurar() {
+        local modo=$1
         local arch digest pacote entrada destino conexoes atual_entrada atual_destino cap=
         local anterior_ativo=0 anterior_habilitado=0 n
-        for n in unzip sha256sum ss timeout systemctl; do
+        for n in sha256sum ss timeout systemctl; do
             command -v "$n" >/dev/null || { aviso "Comando necessário: $n."; return 1; }
         done
         if [[ -e $unit || -e $bin || -L $unit || -L $bin ]] && ! instalacao_propria; then
             aviso "Já existem arquivos com o nome do BTUN que não pertencem a este instalador."
             return 1
+        fi
+        if [[ $modo == portas ]]; then
+            instalacao_propria || { aviso 'Instale o BTUN pela opção 1 primeiro.'; return 1; }
+        else
+            command -v unzip >/dev/null || { aviso 'Comando necessário: unzip.'; return 1; }
         fi
         case $(uname -m) in
             x86_64|amd64) arch=amd64; digest=42e44845b94d8f8aa7402641c85284e42741744b21899d78071101b7dccfc3e1 ;;
@@ -38,7 +48,7 @@ btun_bhttp2_menu() (
             *) aviso 'Arquitetura não suportada. Use Linux AMD64 ou ARM64.'; return 1 ;;
         esac
         if instalacao_propria; then
-            read -r atual_entrada atual_destino < <(sed -nE 's/^ExecStart=.* -listen 0\.0\.0\.0:([0-9]+) -target 127\.0\.0\.1:([0-9]+)$/\1 \2/p' "$unit") || :
+            read -r atual_entrada atual_destino < <(portas_atuais) || :
         fi
         read -r -p "Porta TCP pública do BTUN [${atual_entrada:-7080}]: " entrada || return 1
         read -r -p "Porta do SSH local [${atual_destino:-22}]: " destino || return 1
@@ -58,20 +68,29 @@ btun_bhttp2_menu() (
             aviso "Sem resposta SSH em 127.0.0.1:$destino. Confira a porta local."
             return 1
         fi
-        read -r -p "Caminho do ZIP [$pacote_padrao]: " pacote || return 1
-        pacote=${pacote:-$pacote_padrao}
-        if [[ ! -f $pacote || ! -r $pacote ]]; then
-            aviso "ZIP não encontrado: $pacote"
-            return 1
-        fi
         work=$(mktemp -d) || return 1
-        # Confere o ZIP antes de abrir e extrai apenas o membro correto, sem escrever seus caminhos.
-        if ! cp -- "$pacote" "$work/servidor.zip" ||
-           ! printf '%s  %s\n' "$pacote_sha" "$work/servidor.zip" | sha256sum --status -c - ||
-           ! unzip -p "$work/servidor.zip" "bilola-server-linux-$arch" >"$work/server" ||
-           ! printf '%s  %s\n' "$digest" "$work/server" | sha256sum --status -c -; then
-            aviso 'ZIP ou binário não confere com o pacote BTUN esperado. Nada foi instalado.'
-            return 1
+        if [[ $modo == portas ]]; then
+            # Reutiliza somente o binário oficial instalado; não pede outro ZIP.
+            if [[ ! -x $bin ]] ||
+               ! printf '%s  %s\n' "$digest" "$bin" | sha256sum --status -c -; then
+                aviso 'Binário instalado ausente ou inválido. Use a opção 1 para reinstalar.'
+                return 1
+            fi
+        else
+            read -r -p "Caminho do ZIP [$pacote_padrao]: " pacote || return 1
+            pacote=${pacote:-$pacote_padrao}
+            if [[ ! -f $pacote || ! -r $pacote ]]; then
+                aviso "ZIP não encontrado: $pacote"
+                return 1
+            fi
+            # Confere o ZIP antes de abrir e extrai apenas o membro correto, sem escrever seus caminhos.
+            if ! cp -- "$pacote" "$work/servidor.zip" ||
+               ! printf '%s  %s\n' "$pacote_sha" "$work/servidor.zip" | sha256sum --status -c - ||
+               ! unzip -p "$work/servidor.zip" "bilola-server-linux-$arch" >"$work/server" ||
+               ! printf '%s  %s\n' "$digest" "$work/server" | sha256sum --status -c -; then
+                aviso 'ZIP ou binário não confere com o pacote BTUN esperado. Nada foi instalado.'
+                return 1
+            fi
         fi
         if (( entrada < 1024 )); then cap=CAP_NET_BIND_SERVICE; fi
         cat >"$work/unit" <<UNIT
@@ -99,20 +118,24 @@ RestartSec=2s
 WantedBy=multi-user.target
 UNIT
         [[ ! -f $unit ]] || cp -p -- "$unit" "$work/old-unit" || return 1
-        [[ ! -f $bin ]] || cp -p -- "$bin" "$work/old-bin" || return 1
+        [[ $modo == portas || ! -f $bin ]] || cp -p -- "$bin" "$work/old-bin" || return 1
         systemctl is-active --quiet "$service" && anterior_ativo=1
         systemctl is-enabled --quiet "$service" && anterior_habilitado=1
-        if install -m 0755 "$work/server" "$bin" &&
+        if { [[ $modo == portas ]] || install -m 0755 "$work/server" "$bin"; } &&
            install -m 0644 "$work/unit" "$unit" &&
            systemctl daemon-reload &&
-           systemctl restart "$service" &&
-           aguardar_escuta "$entrada" &&
-           systemctl enable "$service"; then
-            aviso "BTUN ativo na porta TCP $entrada, usando o SSH local na $destino."
+           { { [[ $modo == portas ]] && (( ! anterior_ativo )); } ||
+             { systemctl restart "$service" && aguardar_escuta "$entrada"; }; } &&
+           { [[ $modo == portas ]] || systemctl enable "$service"; }; then
+            if [[ $modo == portas ]] && (( ! anterior_ativo )); then
+                aviso "Portas salvas: BTUN $entrada/TCP e SSH local $destino. O serviço continua parado."
+            else
+                aviso "BTUN ativo na porta TCP $entrada, usando o SSH local na $destino."
+            fi
             aviso 'Se houver firewall, permita essa porta TCP apenas das redes autorizadas.'
             return 0
         fi
-        aviso 'Não foi possível iniciar o BTUN. Restaurando a configuração anterior.'
+        aviso 'Não foi possível aplicar a configuração do BTUN. Restaurando a configuração anterior.'
         systemctl stop "$service" || aviso 'Não foi possível parar o serviço BTUN.'
         if (( ! anterior_habilitado )); then systemctl disable "$service" 2>/dev/null || :; fi
         if [[ -f $work/old-unit ]]; then
@@ -120,10 +143,12 @@ UNIT
         else
             rm -f -- "$unit"
         fi
-        if [[ -f $work/old-bin ]]; then
-            cp -p -- "$work/old-bin" "$bin" || aviso 'Falha restaurando o binário anterior.'
-        else
-            rm -f -- "$bin"
+        if [[ $modo != portas ]]; then
+            if [[ -f $work/old-bin ]]; then
+                cp -p -- "$work/old-bin" "$bin" || aviso 'Falha restaurando o binário anterior.'
+            else
+                rm -f -- "$bin"
+            fi
         fi
         systemctl daemon-reload || aviso 'Não foi possível recarregar o systemd.'
         if (( anterior_ativo )); then systemctl start "$service" || aviso 'A instância anterior não voltou a iniciar.'; fi
@@ -165,21 +190,54 @@ UNIT
         systemctl --no-pager "$1" "$service"
     }
 
+    painel() {
+        local estado='Não instalado' entrada='' destino='' cor porta_txt=— ssh_txt=—
+        local ciano='' verde='' amarelo='' vermelho='' negrito='' reset=''
+        if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+            ciano=$'\033[1;36m'; verde=$'\033[1;32m'; amarelo=$'\033[1;33m'
+            vermelho=$'\033[1;31m'; negrito=$'\033[1m'; reset=$'\033[0m'
+        fi
+        cor=$amarelo
+        if instalacao_propria; then
+            read -r entrada destino < <(portas_atuais) || :
+            if systemctl is-active --quiet "$service"; then
+                estado='Em execução'; cor=$verde
+            elif systemctl is-failed --quiet "$service"; then
+                estado='Falhou'; cor=$vermelho
+            else
+                estado='Parado'
+            fi
+        fi
+        if [[ -n $entrada ]]; then porta_txt="$entrada/TCP"; fi
+        if [[ -n $destino ]]; then ssh_txt="127.0.0.1:$destino"; fi
+        printf '\n%s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$ciano" "$reset"
+        printf '  %sVPS-MANAGER  /  PROTOCOLOS%s\n' "$ciano" "$reset"
+        printf '  %sBHTTP v2 NATIVO (BTUN)%s\n\n' "$negrito" "$reset"
+        printf '  Serviço      %s%s%s\n' "$cor" "$estado" "$reset"
+        printf '  Porta BTUN   %s\n' "$porta_txt"
+        printf '  SSH local    %s\n' "$ssh_txt"
+        printf '%s━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$ciano" "$reset"
+        printf '  %sCONFIGURAÇÃO%s\n' "$negrito" "$reset"
+        printf '  %s\n' '1. Instalar / atualizar' '2. Alterar portas'
+        printf '\n  %sSERVIÇO%s\n' "$negrito" "$reset"
+        printf '  %s\n' '3. Ver status' '4. Ver últimos logs' '5. Iniciar' '6. Reiniciar' '7. Parar'
+        printf '\n  %s8. Desinstalar BTUN%s\n  0. Voltar\n\n' "$vermelho" "$reset"
+    }
+
     if (( EUID != 0 )); then aviso 'Abra o menussh como root.'; return 1; fi
     local opcao
     while true; do
-        printf '\n\033[1;36m🚀 BHTTP v2 NATIVO (BTUN)\033[0m\n'
-        printf '%s\n' '  1. Instalar / atualizar / configurar portas' '  2. Ver status' '  3. Ver últimos logs' \
-            '  4. Iniciar' '  5. Reiniciar' '  6. Parar' '  7. Desinstalar' '  0. Voltar'
-        read -r -p 'Opção: ' opcao || return 0
+        painel
+        read -r -p 'Escolha uma opção: ' opcao || return 0
         case $opcao in
-            1) alterar instalar; limpar ;;
-            2) acao status ;;
-            3) if instalacao_propria; then journalctl --no-pager -u "$service" -n 40; else aviso 'BTUN não instalado por este menu.'; fi ;;
-            4) alterar acao start ;;
-            5) alterar acao restart ;;
-            6) alterar acao stop ;;
-            7) alterar remover ;;
+            1) alterar configurar instalar; limpar ;;
+            2) alterar configurar portas; limpar ;;
+            3) acao status ;;
+            4) if instalacao_propria; then journalctl --no-pager -u "$service" -n 40; else aviso 'BTUN não instalado por este menu.'; fi ;;
+            5) alterar acao start ;;
+            6) alterar acao restart ;;
+            7) alterar acao stop ;;
+            8) alterar remover ;;
             0) return 0 ;;
             *) aviso 'Opção inválida.' ;;
         esac
