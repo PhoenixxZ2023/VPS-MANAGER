@@ -27,8 +27,8 @@ carregar_modulos() {
 a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-d089b99d699735b01c5c298fcc1d237aeef5f0fa713b9cb77623c40162c00f0f menu_protocolos.sh
-df2f85d997917e2aaa62ce5ddd9198afe4f7fd1098ce1a8d0db3f551a9cac8ce btun-bhttp2.sh
+f821e6fab3a012c0f18eff5043dbc3ae03d5e495c6105f7732dc0aac8ad9900b menu_protocolos.sh
+3a01a4f792fa23396a40a09d8bab2377fce9f8dddece6b688428e5eb7a8cb697 btun-bhttp2.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
