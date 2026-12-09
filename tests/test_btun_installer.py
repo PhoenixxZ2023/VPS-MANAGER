@@ -60,7 +60,9 @@ fi
 printf '%s\\n' "$*" >>"$LOG"
 case $1 in
    is-active) [[ -f "$STATE" ]] ;;
-   is-enabled) [[ -f "$ENABLED" ]] ;;
+   is-enabled)
+       [[ -f "$UNIT" ]] || { echo 'No such file or directory' >&2; exit 1; }
+       [[ -f "$ENABLED" ]] ;;
    show) echo 5555 ;;
    start|restart)
        port=$(sed -nE 's/.* -listen 0\\.0\\.0\\.0:([0-9]+) .*/\\1/p' "$UNIT")
@@ -74,6 +76,8 @@ case $1 in
 esac
 """)
         self.mock("journalctl", "exit 0")
+        self.mock("ssh-keyscan", "echo 'localhost ssh-ed25519 sample-key'")
+        self.mock("ssh-keygen", "echo '256 SHA256:ABcd0123456789+/AbCdEfGhIjKlMnOpQrStUvWxYz9 localhost (ED25519)'")
         self.mock("curl", """
 [[ "$*" == *https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun/1.0.44/* ]] || exit 2
 [[ "${DOWNLOAD_FAIL:-}" != yes ]] || exit 22
@@ -97,6 +101,8 @@ exit 2
         module_hash = hashlib.sha256(MODULE.read_bytes()).hexdigest()
         self.assertIn(f"{module_hash} btun-bhttp2.sh", entry)
         protocols = ROOT / "core/menu_protocolos.sh"
+        fingerprints = ROOT / "core/menu_ssh_fingerprint.sh"
+        self.assertIn(f"{hashlib.sha256(fingerprints.read_bytes()).hexdigest()} menu_ssh_fingerprint.sh", entry)
         self.assertIn(f"{hashlib.sha256(protocols.read_bytes()).hexdigest()} menu_protocolos.sh", entry)
         # Run the actual protocol menu and legacy BHTTP submenu without VPS initialization.
         start = entry.index("menu_bhttp() {")
@@ -104,8 +110,8 @@ exit 2
         env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
                    TERM="xterm" if terminal else "dumb", NO_COLOR="", STATE=str(self.state), ENABLED=str(self.enabled),
                    UNIT=str(self.unit), LOG=str(self.log), MOCK_DOWNLOAD=str(self.download), **flags)
-        cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; ' +
-               body + "\nmenu_instaladores", "test", self.script, protocols]
+        cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; source "$3"; ' +
+               body + "\nmenu_instaladores", "test", self.script, protocols, fingerprints]
         if terminal:
             cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
         run = subprocess.run(cmd, input=keys, text=True, capture_output=True, env=env, timeout=8)
@@ -131,6 +137,14 @@ exit 2
         self.assertIn("\x1b[1mESCOLHA UMA OPÇÃO:", before_action)
         self.assertIn("ENTER PARA VOLTAR AO MENU BTUN", after_action)
         self.assertIn("\x1b[H\x1b[2J", after_action)
+
+    def test_fresh_install_no_unit_warning_and_full_fingerprint(self):
+        run = self.run_menu("update/menu", "18\n1\n\n2222\n\n9\n0\n0\n")
+        self.assertNotIn("No such file or directory", run.stderr)
+        self.assertNotIn("is-enabled", self.log.read_text())
+        self.assertIn("SSH DE DESTINO: 127.0.0.1:2222", run.stdout)
+        expected = "(ED25519)  SHA256:ABcd0123456789+/AbCdEfGhIjKlMnOpQrStUvWxYz9"
+        self.assertEqual(run.stdout.count(expected), 2)
 
     def test_install_update_rollback_and_remove(self):
         self.run_menu("menu.sh", "18\n1\n\n\n\n0\n0\n")
