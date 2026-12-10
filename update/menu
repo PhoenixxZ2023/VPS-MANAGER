@@ -1071,7 +1071,7 @@ menu_hcr() {
 
 # Carpeta de HCR v2 (install.sh + hcr-server). Debe ser de root y sin espacios.
 HCR2_DIR="/etc/vps-manager/hcr-v2"
-HCR2_BASE="https://raw.githubusercontent.com/rogellevi/VPS-MANAGER/main/core"
+HCR2_BASE="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core"
 HCR2_INSTALLER_URL="$HCR2_BASE/hcrv2"
 HCR2_BIN_URL="$HCR2_BASE/hcr-server-v2"
 
