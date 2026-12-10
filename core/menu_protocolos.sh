@@ -29,6 +29,7 @@ echo -e "${C_NEON_BLUE}╠══════════════════
     protocolo_opcao 16 "TURBO MULTIPROXY"
     protocolo_opcao 17 "🧩 ${TP[Motor unificado HAProxy + Xray (avanzado)]:-Motor unificado HAProxy + Xray (avanzado)}"
     protocolo_opcao 18 "🚀 BHTTP V2 NATIVO (BTUN)"
+    protocolo_opcao 19 "🚀 HCR TURBO (LABORATÓRIO LOCAL)"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -58,9 +59,59 @@ case $hopt in
 16) bash /etc/vps-manager/core/turbo-multiproxy/menu.sh ;;
 17) bash /etc/vps-manager/core/xray_manager.sh ;;
 18) btun_bhttp2_menu ;;
+19) hcr_turbo_lab_menu || : ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
 esac
 done
 }
+
+# Edição local de laboratório: não instala unidade nem executa o arquivo do ZIP.
+hcr_turbo_lab_menu() (
+    set -o pipefail
+    local dest=/etc/vps-manager/hcr-turbo-lab
+    local pinned=953cebf4d5af138cf258f2021f3577e565c00f51d971f84902f9d271f8955329
+    local choice zip tmp arch got
+    echo 'HCR TURBO • LABORATÓRIO LOCAL'
+    [[ -f $dest/hcr-turbo ]] && echo 'BINÁRIO LOCAL INSTALADO.'
+    echo '1. INSTALAR VIA ZIP LOCAL'
+    echo '0. VOLTAR'
+    IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
+    [[ $choice == 1 ]] || return 0
+    if [[ -e $dest || -L $dest ]]; then
+        echo 'DESTINO JÁ EXISTE. NADA FOI SOBRESCRITO.'
+        read -r -p 'ENTER PARA VOLTAR...' choice || :
+        return 1
+    fi
+    case "$(uname -m)" in
+        x86_64) arch=amd64 ;;
+        aarch64|arm64) arch=arm64 ;;
+        *) echo 'ARQUITETURA NÃO SUPORTADA.'; return 1 ;;
+    esac
+    IFS= read -r -p 'CAMINHO DO ZIP HCR-TURBO-0.1.0-lab-Linux.zip: ' zip || return 1
+    if [[ ! -f $zip ]] || ! command -v unzip >/dev/null || ! command -v sha256sum >/dev/null; then
+        echo 'ZIP NÃO ENCONTRADO OU FALTA UNZIP/SHA256SUM.'
+        read -r -p 'ENTER PARA VOLTAR...' choice || :
+        return 1
+    fi
+    tmp=$(mktemp -d) || return 1
+    trap 'rm -f -- "$tmp/pacote.zip" "$tmp/hcr-turbo"; rmdir -- "$tmp"' EXIT
+    cp -- "$zip" "$tmp/pacote.zip" || return 1
+    got=$(sha256sum < "$tmp/pacote.zip") || return 1
+    if [[ $got != "$pinned  -" ]]; then
+        echo 'SHA-256 DO ZIP NÃO CONFERE. NADA FOI INSTALADO.'
+        read -r -p 'ENTER PARA VOLTAR...' choice || :
+        return 1
+    fi
+    unzip -p "$tmp/pacote.zip" "HCR-TURBO-Linux/bin/hcr-turbo-linux-$arch" > "$tmp/hcr-turbo" || return 1
+    [[ -s $tmp/hcr-turbo ]] || return 1
+    mkdir -m 0755 -- "$dest" || return 1
+    if ! install -m 0755 -- "$tmp/hcr-turbo" "$dest/hcr-turbo"; then
+        rm -f -- "$dest/hcr-turbo"
+        rmdir -- "$dest"
+        return 1
+    fi
+    printf 'INSTALADO EM %s/hcr-turbo\nNENHUM SERVIÇO FOI INICIADO. EDIÇÃO DE LOOPBACK.\n' "$dest"
+    read -r -p 'ENTER PARA VOLTAR...' choice || :
+)
