@@ -32,6 +32,19 @@ hcr_turbo_validate_port() {
     [[ $1 =~ ^[1-9][0-9]{3,4}$ ]] && (( $1 >= 1024 && $1 <= 65535 ))
 }
 
+hcr_turbo_port_free() {
+    local port="$1" listeners
+    hcr_turbo_validate_port "$port" || return 1
+    if ! listeners=$(ss -H -ltnp "sport = :$port"); then
+        echo 'NÃO FOI POSSÍVEL CONFERIR A PORTA. VERIFIQUE SE IPROUTE2 ESTÁ INSTALADO.' >&2
+        return 1
+    fi
+    if [[ -n $listeners ]]; then
+        printf 'PORTA %s JÁ ESTÁ EM USO. ESCOLHA OUTRA PORTA.\n%s\n' "$port" "$listeners" >&2
+        return 1
+    fi
+}
+
 hcr_turbo_managed_port() {
     local unit=/etc/systemd/system/hcr-turbo.service port
     [[ -f $unit && ! -L $unit ]] || return 1
@@ -50,6 +63,7 @@ hcr_turbo_change_port() (
     current=$(hcr_turbo_managed_port) || { echo 'UNIDADE AUSENTE OU MODIFICADA.' >&2; return 1; }
     hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
     [[ $port != "$current" ]] || { echo 'PORTA JÁ CONFIGURADA.'; return 0; }
+    hcr_turbo_port_free "$port" || return 1
     if systemctl is-active --quiet hcr-turbo.service; then active=true; fi
     tmp=$(mktemp -d /etc/systemd/system/.hcr-turbo.XXXXXX) || return 1
     trap 'rm -f -- "$tmp/old" "$tmp/new"; rmdir -- "$tmp"' EXIT
@@ -105,6 +119,7 @@ hcr_turbo_install() (
     if [[ "$(systemctl show -p LoadState --value hcr-turbo.service)" != not-found ]]; then
         echo 'O NOME HCR-TURBO.SERVICE JÁ ESTÁ EM USO.' >&2; return 1
     fi
+    hcr_turbo_port_free "$port" || return 1
     if [[ -f $dest/hcr-turbo && ! -L $dest && ! -L $dest/hcr-turbo ]] &&
        printf '%s  %s\n' "$binhash" "$dest/hcr-turbo" | sha256sum --status -c -; then
         matched=true
