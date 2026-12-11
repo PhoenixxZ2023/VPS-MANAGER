@@ -43,6 +43,7 @@ d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 39f844665c3e46f20995dab1286865477564f4227bd54d4e1cdd4e67431afa48 menu_hcr.sh
 0064dc3b64fc477cfe5974806b3ef2ab798d350b33fd82f66a89cb69c069f964 webpanel.sh
 b010b195a3945e9e50411169ea55126cfde6930c4009d6a002b271935fef3a4d firewall.sh
+5f7253b31dd143e2ed112718cdb63f724d88d40c5e456d342b3e536c47d711de menu_ssh_create.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -235,7 +236,7 @@ esac
 }
 
 # ==========================================
-# GESTIÓN DE SSH (CON LÓGICA DE TOKEN HWID)
+# GESTIÓN DE SSH
 # ==========================================
 menu_ssh() {
 while true; do
@@ -243,7 +244,7 @@ clear
 echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
 echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🛰️ ${T[GESTION DE USUARIOS (SSH]:-GESTION DE USUARIOS (SSH})         ${C_NEON_BLUE} ${C_RST}"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1${C_RST} ➔ ${T[Crear Usuario (Normal / HWID]:-Crear Usuario (Normal / HWID})"
+echo -e "  ${C_NEON_YELLOW}1${C_RST} ➔ ${T[Crear Usuario SSH]:-Criar usuário SSH}"
 echo -e "  ${C_NEON_YELLOW}2${C_RST} ➔ ${T[Eliminar Usuario]:-Eliminar Usuario}"
 echo -e "  ${C_NEON_YELLOW}3${C_RST} ➔ ${T[Renovar Usuario]:-Renovar Usuario}"
 echo -e "  ${C_NEON_YELLOW}4${C_RST} ➔ ${T[Lista de Usuario y Vencimiento]:-Lista de Usuario y Vencimiento}"
@@ -257,63 +258,7 @@ echo -e "  ${C_RED}0${C_RST} ➔ ${T[Volver al Menú Principal]:-Volver al Menú
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt
 case $opt in
-1)
-clear; echo -e "${C_NEON_BLUE}================================================${C_RST}
-${C_YELLOW}      CREAR USUARIO SSH / HWID PROTECTION       ${C_RST}
-${C_NEON_BLUE}================================================${C_RST}"
-echo -e " [${C_GREEN}1${C_RST}] ${T[Usuario Normal]:-Usuario Normal}"
-echo -e " [${C_GREEN}2${C_RST}] ${T[Usuario HWID]:-Usuario HWID}"
-read -p "${T[Opción]:-Opción}: " tipo_creacion
-
-read -p "${T[Usuario]:-Usuario}: " user
-
-# Lógica de Token para HWID
-if [ "$tipo_creacion" == "2" ]; then
-    if [ ! -f /etc/vps-manager/token ]; then
-        echo -e "${C_YELLOW}[+] ${T[Generando contraseña global (Token) para HWID]:-Generando contraseña global (Token) para HWID}...${C_RST}"
-        # Genera una contraseña aleatoria segura de 12 caracteres alfanuméricos
-        tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 12 > /etc/vps-manager/token
-        chmod 600 /etc/vps-manager/token
-    fi
-    pass=$(cat /etc/vps-manager/token)
-    echo -e "${C_CYAN}🔑 ${T[Contraseña HWID (Global]:-Contraseña HWID (Global}): ${C_YELLOW}$pass${C_RST}"
-else
-    IFS= read -rs -p "${T[Contraseña]:-Contraseña}: " pass; echo
-fi
-
-read -p "${T[Días]:-Días}: " dias
-read -p "${T[Límite Conexiones]:-Límite Conexiones}: " limite
-[ -z "$limite" ] && limite=1
-
-if ! summary=$(printf '%s\n' "$user" "$pass" "$dias" "$limite" |
-    python3 -c 'import json,sys; print(json.dumps(["ssh", *sys.stdin.read().splitlines()]))' |
-    /etc/vps-manager/core/xray/provision); then
-    printf '%s\n' "$summary"; read -rp "Enter..."; continue
-fi
-EXP_DATE=$(date -d "+$dias days" +"%Y-%m-%d")
-
-if [ "$tipo_creacion" == "2" ]; then 
-    touch "/etc/vps-manager/hwid_${user}"
-    HWID_MSG="✅ (${T[Bloqueado al Login]:-Bloqueado al Login})"
-else 
-    rm -f "/etc/vps-manager/hwid_${user}"
-    HWID_MSG="❌ (Libre)"
-fi
-
-generar_banner_usuario "$user" "$EXP_DATE" "$dias" "$limite"
-systemctl restart ssh 2>/dev/null
-if [[ $(printf '["active"]' | /etc/vps-manager/core/xray/provision) == sim ]]; then
-    read -rp "Deseja criar também o acesso Xray? [s/N] " resposta
-    if [[ "$resposta" =~ ^[sS]([iI][mM])?$ ]]; then
-        xinfo=$(printf '%s\n' "$user" "$dias" |
-            python3 -c 'import json,sys; print(json.dumps(["xray", *sys.stdin.read().splitlines()]))' |
-            /etc/vps-manager/core/xray/provision)
-        summary+=$'\n'"$xinfo"
-    fi
-fi
-clear
-printf 'HWID: %s\n%s\n' "$HWID_MSG" "$summary"
-read -p "${T[Copia los datos y presiona Enter]:-Copia los datos y presiona Enter}..." ;;
+1) vps_ssh_create || : ;;
 2) read -p "${T[Usuario a eliminar]:-Usuario a eliminar}: " user; userdel -f $user 2>/dev/null; rm -f /etc/vps-manager/banner_${user}.net /etc/vps-manager/limite_${user} /etc/vps-manager/hwid_${user}; sed -i "/Match User $user/,+1d" /etc/ssh/sshd_config; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Eliminado]:-Eliminado}.${C_RST}"; sleep 2 ;;
 3) read -p "${T[Usuario a renovar]:-Usuario a renovar}: " user; read -p "${T[Nuevos días]:-Nuevos días}: " dias; EXP_DATE=$(date -d "+$dias days" +"%Y-%m-%d"); chage -E $EXP_DATE $user; limite=$(cat /etc/vps-manager/limite_${user} 2>/dev/null || echo "1"); generar_banner_usuario "$user" "$EXP_DATE" "$dias" "$limite"; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Renovado]:-Renovado}.${C_RST}"; sleep 2 ;;
 4) clear; echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗
@@ -912,7 +857,7 @@ M_USR="👥 Users     "
 M_CREATED="Created"
 M_ONLINE="Online"
 M_CAT1="[ ACCOUNT MANAGEMENT ]"
-M_OPT1="👤 User Management (SSH - TOKENID)"
+M_OPT1="👤 User Management (SSH)"
 M_CAT2="[ TOOLS & SYSTEM ]"
 M_OPT2="🛠️ Installers & Protocols Manager"
 M_OPT3="🎨 Configure HTML Banner"
@@ -938,7 +883,7 @@ M_USR="👥 ${PT_B}USUÁRIOS${PT_N} "
 M_CREATED="${PT_B}CRIADOS${PT_N}"
 M_ONLINE="${PT_B}ONLINE${PT_N}"
 M_CAT1="[ ${PT_B}GESTÃO DE CONTAS${PT_N} ]"
-M_OPT1="👤 ${PT_B}GESTÃO DE USUÁRIOS (SSH - TOKENID)${PT_N}"
+M_OPT1="👤 ${PT_B}GESTÃO DE USUÁRIOS (SSH)${PT_N}"
 M_CAT2="[ ${PT_B}FERRAMENTAS E SISTEMA${PT_N} ]"
 M_OPT2="🛠️ ${PT_B}GERENCIADOR DE INSTALAÇÕES E PROTOCOLOS${PT_N}"
 M_OPT3="🎨 ${PT_B}CONFIGURAR BANNER HTML${PT_N}"
@@ -964,7 +909,7 @@ M_USR="👥 Usuarios "
 M_CREATED="Creados"
 M_ONLINE="En Línea"
 M_CAT1="[ GESTIÓN DE CUENTAS ]"
-M_OPT1="👤 Gestión de Usuarios (SSH - TOKENID)"
+M_OPT1="👤 Gestión de Usuarios (SSH)"
 M_CAT2="[ HERRAMIENTAS Y SISTEMA ]"
 M_OPT2="🛠️ Gestor de Instalaciones y Protocolos"
 M_OPT3="🎨 Configurar Banner HTML"
