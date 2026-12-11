@@ -85,7 +85,7 @@ vps_ssh_create() (
     command -v clear >/dev/null && clear
     printf '\n%s\n' '╭─ 👤 CRIAR USUÁRIO SSH ─────────────'
     IFS= read -r -p '👤 Usuário: ' user || return 1
-    IFS= read -rs -p '🔑 Senha: ' senha || return 1; printf '\n'
+    IFS= read -r -p '🔑 Senha (visível): ' senha || return 1
     IFS= read -r -p '📅 Validade em dias: ' dias || return 1
     IFS= read -r -p '👥 Limite de conexões [1]: ' limite || return 1
     limite=${limite:-1}
@@ -102,6 +102,7 @@ vps_ssh_create() (
         IFS= read -r -p 'Enter para voltar...' reply
         return 1
     fi
+    unset senha
     local actual
     actual=$(sed -nE 's/^Vencimento: ([0-9]{4}-[0-9]{2}-[0-9]{2})$/\1/p' <<< "$result" | head -n1)
     expiry=${actual:-$expiry}
@@ -119,15 +120,14 @@ vps_ssh_create() (
     rows=$(vps_ssh_active_rows)
     command -v clear >/dev/null && clear
     printf '\n%s\n' '╭─ ✅ USUÁRIO SSH CRIADO ─────────────'
-    printf '│ 👤 Usuário      %s\n│ 🔑 Senha        %s\n│ 📅 Vencimento   %s (%s dias)\n│ 👥 Limite SSH   %s conexões\n' \
-        "$user" "$senha" "$expiry" "$dias" "$limite"
+    printf '│ 👤 Usuário      %s\n│ 📅 Vencimento   %s (%s dias)\n│ 👥 Limite SSH   %s conexões\n' \
+        "$user" "$expiry" "$dias" "$limite"
     printf '%s\n' '╰───────────────────────────────────'
     printf '\n%s\n' '🔌 CONEXÕES ATIVAS QUE USAM O SSH LOCAL'
     if [[ -n $rows ]]; then printf '%s\n' "$rows"; else echo '  Nenhuma escuta compatível confirmada.'; fi
     echo 'ℹ️  Escuta ativa não confirma acesso de fora da VPS.'
     if [[ -n $xray_info ]]; then printf '\n🧩 XRAY · ACESSO SEPARADO (UUID)\n%s\n' "$xray_info"; fi
     if [[ -n $banner_notice ]]; then printf '\n⚠️  %s\n' "$banner_notice"; fi
-    unset senha
     printf '\n'
-    IFS= read -r -p 'Copie os dados com cuidado e pressione Enter...' reply || :
+    IFS= read -r -p 'Pressione Enter para voltar...' reply || :
 )
