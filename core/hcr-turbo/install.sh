@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# VPS-MANAGER: HCR TURBO 0.1.0 para teste local.
+# VPS-MANAGER: HCR FORJADO, executável original com acesso local.
 hcr_turbo_unit() {
     local port="${1:-18880}"
     hcr_turbo_validate_port "$port" || return 1
     sed "s/:18880 /:$port /" <<'UNIT'
 [Unit]
-Description=HCR TURBO (laboratório local)
+Description=HCR FORJADO (acesso local)
 After=network.target
 
 [Service]
@@ -36,7 +36,11 @@ hcr_turbo_managed_port() {
     local unit=/etc/systemd/system/hcr-turbo.service port
     [[ -f $unit && ! -L $unit ]] || return 1
     port=$(sed -nE 's@^ExecStart=/etc/vps-manager/hcr-turbo-lab/hcr-turbo --listen 127[.]0[.]0[.]1:([0-9]+) --target 127[.]0[.]0[.]1:22 --transport plain$@\1@p' "$unit")
-    hcr_turbo_validate_port "$port" && cmp -s -- "$unit" <(hcr_turbo_unit "$port") || return 1
+    hcr_turbo_validate_port "$port" || return 1
+    if ! cmp -s -- "$unit" <(hcr_turbo_unit "$port") &&
+       ! cmp -s -- "$unit" <(hcr_turbo_unit "$port" | sed 's/^Description=HCR FORJADO (acesso local)$/Description=HCR TURBO (laboratório local)/'); then
+        return 1
+    fi
     printf '%s\n' "$port"
 }
 
@@ -82,31 +86,19 @@ hcr_turbo_install() (
     set -o pipefail
     local dest=/etc/vps-manager/hcr-turbo-lab
     local unit=/etc/systemd/system/hcr-turbo.service
-    local source="${1:-}" port="${2:-18880}" edition="${3:-turbo}" tmp unit_tmp='' arch binhash matched
-    local ziphash=953cebf4d5af138cf258f2021f3577e565c00f51d971f84902f9d271f8955329
+    local source="${1:-}" port="${2:-18880}" tmp unit_tmp='' arch binhash matched
+    local ziphash=8690708429a1570d3c78f1c19268aad8d5c08b63c94e4fc170ca6686c8fe032c
     local url=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/bin
     hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
     if (( EUID != 0 )) || [[ ! -d /run/systemd/system ]]; then
         echo 'EXECUTE COMO ROOT EM UM SISTEMA COM SYSTEMD ATIVO.' >&2; return 1
     fi
     case "$(uname -m)" in
-        x86_64) arch=amd64; binhash=b4a65015d27e7a11986031f6ca1f4bd7391e2fb629eeda10dad4af3b177fae62 ;;
-        aarch64|arm64) arch=arm64; binhash=99d90d156683661d1bc578535b1b05bf7e151b129eaf2a15eca949dd3791c4f7 ;;
+        x86_64) arch=amd64; binhash=799154d100aa48c65230bd3f9f7f53a2bface5c001d0e7c13ff8dde23a51b486 ;;
+        aarch64|arm64) arch=arm64; binhash=0c23253815c092b22e4c8e19578d2b96ea7e7633627229fa5e865b11c57b9a1e ;;
         *) echo 'ARQUITETURA NÃO SUPORTADA.' >&2; return 1 ;;
     esac
-    local member="HCR-TURBO-Linux/bin/hcr-turbo-linux-$arch"
-    case "$edition" in
-        turbo) ;;
-        forjado)
-            [[ -n $source ]] || { echo 'INFORME O ZIP ORIGINAL DO FORJADO.' >&2; return 1; }
-            ziphash=8690708429a1570d3c78f1c19268aad8d5c08b63c94e4fc170ca6686c8fe032c
-            member="hcr-forjado/bin/hcr-server-linux-$arch"
-            case $arch in
-                amd64) binhash=799154d100aa48c65230bd3f9f7f53a2bface5c001d0e7c13ff8dde23a51b486 ;;
-                arm64) binhash=0c23253815c092b22e4c8e19578d2b96ea7e7633627229fa5e865b11c57b9a1e ;;
-            esac ;;
-        *) return 2 ;;
-    esac
+    local member="hcr-forjado/bin/hcr-server-linux-$arch"
     if [[ -e $unit || -L $unit ]]; then
         echo 'A UNIDADE HCR TURBO JÁ EXISTE. NADA FOI SOBRESCRITO.' >&2; return 1
     fi
@@ -131,8 +123,8 @@ hcr_turbo_install() (
             fi
             unzip -p "$tmp/pacote.zip" "$member" > "$tmp/hcr-turbo" || return 1
         else
-            printf 'BAIXANDO HCR TURBO 0.1.0 (%s) DO VPS-MANAGER...\n' "$arch"
-            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url/hcr-turbo-linux-$arch" || return 1
+            printf 'BAIXANDO O BINÁRIO ORIGINAL DO HCR FORJADO (%s)...\n' "$arch"
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url/hcr-server-linux-$arch" || return 1
         fi
         printf '%s  %s\n' "$binhash" "$tmp/hcr-turbo" | sha256sum --status -c - || return 1
         mkdir -m0755 -- "$dest" || return 1
@@ -149,9 +141,7 @@ hcr_turbo_install() (
         echo 'UNIDADE NÃO REGISTRADA; O BINÁRIO VERIFICADO FOI PRESERVADO.' >&2
         return 1
     fi
-    if [[ $edition == forjado ]]; then
-        printf 'BINÁRIO ORIGINAL DO FORJADO (%s) INSTALADO NO SERVIÇO ISOLADO.\n' "$arch"
-    fi
+    printf 'BINÁRIO ORIGINAL DO FORJADO (%s) INSTALADO.\n' "$arch"
     echo 'INSTALADO. O SERVIÇO NÃO FOI INICIADO NEM HABILITADO.'
 )
 

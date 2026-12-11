@@ -1,13 +1,7 @@
-# HCR TURBO 0.1.0 — laboratório
+# HCR FORJADO no VPS-MANAGER
 
-Instalação no VPS-MANAGER: menussh → 2 (Protocolos) → 19 → 1. O pacote é baixado deste repositório e validado antes da instalação. O ZIP contém fonte Go, executáveis Linux AMD64/ARM64 e checksums. Há também instalação via ZIP local.
+Opção 19 → 1 instala o executável original do Forjado, AMD64 ou ARM64, com SHA-256 verificado. A opção 6 aceita o ZIP original para uso offline. Nenhum APK de terceiros é distribuído.
 
-O serviço separado `hcr-turbo.service` usa a interface de loopback: escuta em 127.0.0.1:18880 e encaminha para 127.0.0.1:22. Não substitui o HCR 2.0, não muda SSH/PAM/BadVPN ou firewall e não inicia automaticamente. Só use em ambiente autorizado de teste.
+O serviço continua separado como `hcr-turbo.service`, com escuta local e início manual. O HCR 2.0 não é alterado. Uma unidade da versão anterior permanece gerenciável pelo menu, sem substituição automática do binário instalado.
 
-O perfil Android correspondente é experimental e exige um APK de laboratório. HCR TURBO não é um fallback de HCR 2.0.
-
-Na opção 19, escolha a porta local na instalação ou altere depois na opção 7. Parar (3) libera a porta. Desinstalar (8) pede confirmação e remove apenas a unidade e o binário HCR TURBO.
-
-Estrutura: `install.sh` instala; `menu.sh` abre o submenu; `bin/` contém binários e SHA-256 por arquitetura; `source/` contém os arquivos Go; `compilar.sh` compila para AMD64 e ARM64. A opção automática baixa apenas o binário da arquitetura detectada e verifica seu SHA-256. O ZIP original permanece disponível para instalação manual.
-
-A opção 9 aceita o ZIP original do Forjado validado por SHA-256, seleciona e confere o executável exato da arquitetura. Não distribui o ZIP de terceiros, não executa o instalador original e não usa o nome de serviço do HCR 2.0. Uma instalação existente não é sobrescrita. A unidade continua restrita ao loopback.
+As entradas antigas `hcr-turbo-linux-*`, código Go e ZIP do TURBO ficam no repositório para preservar compatibilidade de menus e builds anteriores. Elas não são fonte dos executáveis originais do Forjado usados na opção 1.
