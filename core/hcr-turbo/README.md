@@ -5,3 +5,5 @@ Instalação no VPS-MANAGER: menussh → 2 (Protocolos) → 19 → 1. O pacote �
 O serviço separado `hcr-turbo.service` usa a interface de loopback: escuta em 127.0.0.1:18880 e encaminha para 127.0.0.1:22. Não substitui o HCR 2.0, não muda SSH/PAM/BadVPN ou firewall e não inicia automaticamente. Só use em ambiente autorizado de teste.
 
 O perfil Android correspondente é experimental e exige um APK de laboratório. HCR TURBO não é um fallback de HCR 2.0.
+
+Na opção 19, escolha a porta local na instalação ou altere depois na opção 7. Parar (3) libera a porta. Desinstalar (8) pede confirmação e remove apenas a unidade e o binário HCR TURBO.
