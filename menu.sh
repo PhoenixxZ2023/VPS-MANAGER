@@ -41,6 +41,8 @@ d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 433f90150e46a8d837422af841190f76e642b29e768782fc8470ce63de2588fd menu_fail2ban.sh
 68d2f10da7c55ad96f5af9705fe0a0434dc7df18ebe8a2453d84b960a78e2dcf menu_torrents.sh
 39f844665c3e46f20995dab1286865477564f4227bd54d4e1cdd4e67431afa48 menu_hcr.sh
+0064dc3b64fc477cfe5974806b3ef2ab798d350b33fd82f66a89cb69c069f964 webpanel.sh
+b010b195a3945e9e50411169ea55126cfde6930c4009d6a002b271935fef3a4d firewall.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -434,75 +436,6 @@ EOF
 # ==========================================
 
 
-menu_webpanel_gestion() {
-while true; do
-clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[GESTIÓN DEL PANEL WEB (Dashboard]:-GESTIÓN DEL PANEL WEB (Dashboard})   ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar Panel Web (Nuevo]:-Instalar Panel Web (Nuevo})"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⚙️ ${T[Cambiar Puerto del Panel]:-Cambiar Puerto del Panel}"
-echo -e "  ${C_NEON_YELLOW}3.${C_RST} ⏹️ ${T[Detener Panel Web]:-Detener Panel Web}"
-echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🔁 ${T[Reiniciar Panel Web]:-Reiniciar Panel Web}"
-echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🔄 ${T[Actualizar Panel Web (app.py]:-Actualizar Panel Web (app.py})"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " wopt
-case $wopt in
-5)
-echo -e "${C_YELLOW}[+] ${T[Descargando actualización del Panel Web]:-Descargando actualización del Panel Web}...${C_RST}"
-mkdir -p /etc/vps-manager/webpanel
-wget -qO /tmp/app.py https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/update/panel.py
-if [ -f /tmp/app.py ]; then
-mv /tmp/app.py /etc/vps-manager/webpanel/app.py
-chmod +x /etc/vps-manager/webpanel/app.py
-echo -e "${C_GREEN}[✔] ${T[Archivo app.py actualizado correctamente]:-Archivo app.py actualizado correctamente}.${C_RST}"
-echo -e "${C_YELLOW}[+] ${T[Reiniciando servicio vps-webpanel para aplicar cambios]:-Reiniciando servicio vps-webpanel para aplicar cambios}...${C_RST}"
-systemctl restart vps-webpanel.service 2>/dev/null || echo -e "${C_RED}[!] ${T[No se pudo reiniciar el servicio automáticamente]:-No se pudo reiniciar el servicio automáticamente}.${C_RST}"
-else
-echo -e "${C_RED}[!] ${T[Error al descargar el archivo de actualización]:-Error al descargar el archivo de actualización}.${C_RST}"
-fi
-read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-;;
-2)
-read -p "${T[Ingrese el nuevo puerto para el Panel Web]:-Ingrese el nuevo puerto para el Panel Web} (1024-65535): " new_port
-if [[ "$new_port" =~ ^[0-9]+$ ]] && [ "$new_port" -ge 1024 ] && [ "$new_port" -le 65535 ]; then
-echo "$new_port" > /etc/vps-manager/webpanel_port
-echo -e "${C_GREEN}[✔] ${T[Puerto cambiado a]:-Puerto cambiado a} $new_port. (${T[Reinicie el panel para aplicar cambios]:-Reinicie el panel para aplicar cambios}).${C_RST}"
-else
-echo -e "${C_RED}[!] ${T[Puerto inválido. Debe ser un número entre 1024 y]:-Puerto inválido. Debe ser un número entre 1024 y} 65535.${C_RST}"
-fi
-read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-;;
-3)
-echo -e "${C_YELLOW}[+] ${T[Deteniendo Panel Web]:-Deteniendo Panel Web}...${C_RST}"
-systemctl stop vps-webpanel.service 2>/dev/null || pkill -f "app.py" 2>/dev/null
-echo -e "${C_GREEN}[✔] ${T[Panel Web detenido]:-Panel Web detenido}.${C_RST}"
-read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-;;
-4)
-echo -e "${C_YELLOW}[+] ${T[Reiniciando Panel Web]:-Reiniciando Panel Web}...${C_RST}"
-systemctl restart vps-webpanel.service 2>/dev/null || (pkill -f "app.py" 2>/dev/null; sleep 1; nohup python3 /etc/vps-manager/webpanel/app.py >/dev/null 2>&1 &)
-echo -e "${C_GREEN}[✔] ${T[Panel Web reiniciado]:-Panel Web reiniciado}.${C_RST}"
-read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-;;
-1)
-echo -e "${C_YELLOW}[+] ${T[Preparando Instalación del Panel Web]:-Preparando Instalación del Panel Web}...${C_RST}"
-wget -qO /tmp/webpanel.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/webpanel.sh && chmod +x /tmp/webpanel.sh && bash /tmp/webpanel.sh
-read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-;;
-0)
-break
-;;
-*)
-echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"
-sleep 1
-;;
-esac
-done
-}
-
 menu_onlineapp() {
 clear
 local is_running=0
@@ -691,7 +624,7 @@ read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
 menu_bot() { bash /etc/vps-manager/core/xray/botxray.sh; }
 menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; wget -qO /tmp/domain.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/domain.sh && chmod +x /tmp/domain.sh && bash /tmp/domain.sh; }
 menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
-menu_firewall() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Firewall]:-Iniciando Firewall}...${C_RST}"; wget -qO /tmp/firewall.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/firewall.sh && chmod +x /tmp/firewall.sh && bash /tmp/firewall.sh; }
+menu_firewall() { vps_firewall_menu; }
 menu_swap() { clear; echo -e "${C_YELLOW}[+] ${T[Descargando Gestor de Memoria Virtual]:-Descargando Gestor de Memoria Virtual}...${C_RST}"; if wget -qO /tmp/swapmemory.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/swapmemory.sh && [ -s /tmp/swapmemory.sh ]; then bash /tmp/swapmemory.sh; else echo -e "${C_RED}[!] ${T[No se pudo descargar swapmemory.sh. Revisa tu conexión o la ruta en GitHub]:-No se pudo descargar swapmemory.sh. Revisa tu conexión o la ruta en GitHub}.${C_RST}"; sleep 3; fi; rm -f /tmp/swapmemory.sh; }
 menu_autostart() { clear; grep -qxE '[[:space:]]*menussh[[:space:]]*' /root/.bashrc && echo -e "${C_GREEN}[✔] Ya activo.${C_RST}" || (echo -e "
 menussh" >> /root/.bashrc; echo -e "${C_GREEN}[✔] ${T[Activado]:-Activado}.${C_RST}"); read -p "Enter..." ;}

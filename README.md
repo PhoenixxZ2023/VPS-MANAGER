@@ -24,6 +24,29 @@ Após a instalação, para abrir o painel em uma nova sessão administrativa, di
 menussh
 ```
 
+## Painel web local e firewall
+
+O painel web do **VPS-MANAGER** (não o Painel LumeX) agora escuta apenas em
+`127.0.0.1`. Para uma instalação nova, use `menussh → 5 → 1`. Para migrar
+um painel existente, use `menussh → 6` e depois `5 → 5`. A migração pede
+confirmação, preserva o hash válido da senha, invalida sessões antigas e não
+abre portas. Acesse do computador por túnel SSH, substituindo usuário, IP e
+porta local se necessário:
+
+```bash
+ssh -N -L 8181:127.0.0.1:8181 USUARIO@IP_DA_VPS
+```
+
+Abra `http://127.0.0.1:8181` no navegador. Acesso direto por IP público não
+faz parte dessa configuração. Se a migração falhar após parar o serviço,
+restaura os arquivos anteriores sem reabrir o painel legado ao público.
+Regras antigas de firewall não são apagadas automaticamente.
+
+Em `menussh → 8 → 6` o firewall permite uma porta TCP/UDP por vez, de uma
+origem explícita, com confirmação e somente se o UFW já estiver ativo.
+O menu não ativa o UFW, não limpa regras existentes e não muda as políticas
+padrão. O bloqueio de torrents é opcional, e a opção 3 só consulta regras.
+
 ## Guia do menu
 
 A opção **2** do menu principal abre o gerenciador de instalações e protocolos.

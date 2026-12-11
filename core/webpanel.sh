@@ -1,421 +1,207 @@
-#!/bin/bash
-# ── i18n (es / en / pt-BR): os textos usam T/TP; com idioma "pt" mostram a tradução, senão o texto original ──
-declare -A T=() TP=()
-PT_B=$'\033[1m'; PT_N=$'\033[22m'
-load_lang() {
-    SYS_LANG=$(cat /etc/vps-manager/lang 2>/dev/null || echo "pt")
-    [ "$SYS_LANG" = "${_T_LOADED:-}" ] && return 0
-    T=(); TP=(); _T_LOADED="$SYS_LANG"
-    [ "$SYS_LANG" = "pt" ] && [ -r /etc/vps-manager/i18n/pt-BR.tsv ] || return 0
-    local k v
-    while IFS=$'\t' read -r k v; do
-        [ -n "$k" ] || continue
-        T["$k"]="${PT_B}${v}${PT_N}"; TP["$k"]="$v"
-    done < /etc/vps-manager/i18n/pt-BR.tsv
+#!/usr/bin/env bash
+# The current web panel is fetched by pinned commit and checked before activation.
+vps_wp_fetch() {
+    local dest=$1
+    curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 45 \
+        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/0b7c1a4d9bf1597a94a0bc297456154a39d598e0/update/panel.py &&
+    printf '%s  %s\n' '5457f4161406c53498998f55d7097beee34bcf25aeb0171f6c224aca94b0f062' "$dest" |
+        sha256sum --status -c - &&
+    python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' "$dest"
 }
-load_lang
-# ==========================================
-# Módulo: Panel Web Ultra PRO (Admin + Creador)
-# Instala panel viejo + prepara auth hasheada para panel.py
-# ==========================================
-C_RED='\033[1;31m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'; C_CYAN='\033[1;36m'; C_NC='\033[0m'
-WEB_DIR="/etc/vps-manager/webpanel"
-AUTH_FILE="/etc/vps-manager/panel_auth.json"
-ENV_FILE="/etc/vps-manager/panel.env"
 
-clear
-echo -e "${C_CYAN}================================================${C_NC}"
-echo -e "${C_GREEN}    ${T[INSTALADOR WEB PANEL PRO (DARK UI]:-INSTALADOR WEB PANEL PRO (DARK UI})          ${C_NC}"
-echo -e "${C_CYAN}================================================${C_NC}"
-
-read -p "${T[Crea un Usuario Admin para el Web]:-Crea un Usuario Admin para el Web}: " WEB_USER
-read -s -p "${T[Crea una Contraseña Admin para el Web]:-Crea una Contraseña Admin para el Web}: " WEB_PASS; echo
-read -s -p "${T[Repite la Contraseña]:-Repite la Contraseña}: " WEB_PASS2; echo
-
-if [ "$WEB_PASS" != "$WEB_PASS2" ]; then
-    echo -e "${C_RED}[✗] ${T[Las contraseñas no coinciden]:-Las contraseñas no coinciden}.${C_NC}"
-    exit 1
-fi
-if [ ${#WEB_PASS} -lt 8 ]; then
-    echo -e "${C_RED}[✗] ${T[La contraseña debe tener al menos 8 caracteres]:-La contraseña debe tener al menos 8 caracteres}.${C_NC}"
-    exit 1
-fi
-
-apt update -y >/dev/null 2>&1
-apt install -y python3 python3-pip python3-venv uuid-runtime curl iptables >/dev/null 2>&1
-
-# ── Crear panel_auth.json con hash PBKDF2 (lo usará panel.py al actualizar) ──
-mkdir -p /etc/vps-manager
-WEB_USER="$WEB_USER" WEB_PASS="$WEB_PASS" AUTH_FILE="$AUTH_FILE" \
-python3 - <<'PY'
-import os, json, base64, hashlib, secrets
-u, p = os.environ["WEB_USER"], os.environ["WEB_PASS"]
-iters = 200_000
-salt = secrets.token_bytes(16)
-dk = hashlib.pbkdf2_hmac("sha256", p.encode(), salt, iters)
-payload = {
-    "user": u,
-    "hash": "pbkdf2_sha256$%d$%s$%s" % (
-        iters,
-        base64.b64encode(salt).decode(),
-        base64.b64encode(dk).decode(),
-    ),
-}
-path = os.environ["AUTH_FILE"]
-fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w") as f:
-    json.dump(payload, f, indent=2)
-PY
-chmod 600 "$AUTH_FILE"
-
-# ── PANEL_SECRET persistente (para que las sesiones de panel.py sobrevivan reinicios) ──
-if [ ! -s "$ENV_FILE" ] || ! grep -q '^PANEL_SECRET=' "$ENV_FILE"; then
-    umask 077
-    {
-        echo "PANEL_SECRET=$(python3 -c 'import secrets;print(secrets.token_hex(32))')"
-        echo "PANEL_PORT=8181"
-        echo "PANEL_HOST=0.0.0.0"
-    } > "$ENV_FILE"
-    chmod 600 "$ENV_FILE"
-fi
-
-mkdir -p "$WEB_DIR"
-cd "$WEB_DIR"
-rm -rf venv
-python3 -m venv venv
-source venv/bin/activate
-pip install Flask >/dev/null 2>&1
-
-# ==========================================
-# CÓDIGO PYTHON / FLASK Y DISEÑO HTML
-# ==========================================
-cat << 'EOF' > "$WEB_DIR/app.py"
-from flask import Flask, render_template_string, request, Response, redirect, url_for
-import subprocess
-import os
-import uuid
-import base64
-
-# ── i18n pt-BR (somente exibição; catálogo: /etc/vps-manager/i18n/pt-BR.py.tsv) ──
-import re as _pt_re, os as _pt_os
-_PT_STATE = {'k': None, 'd': {}, 'rx': None}
-def _pt_ready():
-    try:
-        lm = _pt_os.stat('/etc/vps-manager/lang').st_mtime
-        tm = _pt_os.stat('/etc/vps-manager/i18n/pt-BR.py.tsv').st_mtime
-    except OSError:
-        _PT_STATE.update(k=None, d={}, rx=None)
-        return False
-    if _PT_STATE['k'] != (lm, tm):
-        d = {}
-        try:
-            if open('/etc/vps-manager/lang').read().strip() == 'pt':
-                for ln in open('/etc/vps-manager/i18n/pt-BR.py.tsv', encoding='utf-8'):
-                    k, _, v = ln.rstrip('\n').partition('\t')
-                    if k and v:
-                        d[k] = v
-        except Exception:
-            d = {}
-        pats = [(r'(?<!\w)' if k[0].isalnum() else '') + _pt_re.escape(k) + (r'(?!\w)' if k[-1].isalnum() else '')
-                for k in sorted(d, key=len, reverse=True)]
-        _PT_STATE.update(k=(lm, tm), d=d, rx=(_pt_re.compile('|'.join(pats)) if pats else None))
-    return bool(_PT_STATE['rx'])
-def pt_text(s, mode='plain'):
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    d = _PT_STATE['d']
-    if mode == 'ansi':
-        f = lambda m: '\033[1m' + d[m.group(0)] + '\033[22m'
-    elif mode == 'bold':
-        f = lambda m: '<b>' + d[m.group(0)] + '</b>'
-    else:
-        f = lambda m: d[m.group(0)]
-    return _PT_STATE['rx'].sub(f, s)
-def pt_tg(s):
-    """Telegram (HTML): traduz só o texto fora de <code>/<pre>/<a>; negrito sem aninhar <b>."""
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    out, skip, bold = [], 0, 0
-    for p in _pt_re.split(r'(<[^>]+>)', s):
-        if p.startswith('<'):
-            m = _pt_re.match(r'<(/?)(code|pre|a)\b', p, _pt_re.I)
-            if m:
-                skip += -1 if m.group(1) else 1
-            m = _pt_re.match(r'<(/?)(b|strong)\b', p, _pt_re.I)
-            if m:
-                bold += -1 if m.group(1) else 1
-            out.append(p)
-        elif skip > 0 or not p:
-            out.append(p)
-        else:
-            out.append(pt_text(p, 'plain' if bold > 0 else 'bold'))
-    return ''.join(out)
-def pt_html(s):
-    """Painel web: texto, atributos (placeholder/title/alt/aria-label/onclick) e literais de string do JS; negrito via CSS."""
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    js = lambda t: _pt_re.sub(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`[^`]*`", lambda m: pt_text(m.group(0)), t)
-    attrs = lambda t: _pt_re.sub(r'\b(placeholder|title|alt|aria-label|onclick)=("[^"]*"|\'[^\']*\')', lambda m: m.group(1) + '=' + pt_text(m.group(2)), t)
-    out = []
-    for p in _pt_re.split(r'(<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>|<[^>]+>)', s, flags=_pt_re.S | _pt_re.I):
-        if not p:
-            continue
-        if p[0] == '<':
-            m = _pt_re.match(r'(<script\b[^>]*>)(.*?)(</script>)$', p, _pt_re.S | _pt_re.I)
-            if m:
-                out.append(m.group(1) + js(m.group(2)) + m.group(3))
-            elif p[:6].lower() == '<style':
-                out.append(p)
-            else:
-                out.append(attrs(p))
-        else:
-            out.append(pt_text(p))
-    r = ''.join(out)
-    return r.replace('</head>', '<style>body,input,button,select,textarea{font-weight:700}</style></head>', 1)
-app = Flask(__name__)
-
-@app.after_request
-def _pt_after(resp):
-    try:
-        if resp.mimetype == 'text/html' and not resp.direct_passthrough and _pt_ready():
-            resp.set_data(pt_html(resp.get_data(as_text=True)))
-    except Exception:
-        pass
-    return resp
-
-USER = "REPLACE_USER"
-PASS = "REPLACE_PASS"
-BOT_DIR = "/etc/vps-manager/telegram_bot"
-
-def check_auth(username, password):
-    return username == USER and password == PASS
-
-def authenticate():
-    return Response(
-    '<html><body style="background:#0a0e17;color:white;text-align:center;font-family:sans-serif;margin-top:50px;">'
-    '<h2>Acceso Denegado</h2><p>Debes iniciar sesión con las credenciales de Admin.</p></body></html>', 401,
-    {'WWW-Authenticate': 'Basic realm="GOLBERT VPS PANEL"'})
-
-def requires_auth(f):
-    def decorated(*args, **kwargs):
-        auth = request.authorization
-        if not auth or not check_auth(auth.username, auth.password):
-            return authenticate()
-        return f(*args, **kwargs)
-    decorated.__name__ = f.__name__
-    return decorated
-
-@app.route('/')
-@requires_auth
-def index():
-    # Obtener usuarios SSH
-    users_raw = subprocess.getoutput("awk -F: '$3 >= 1000 && $1 != \"nobody\" {print $1}' /etc/passwd").split('\n')
-    total_users = 0
-    online_count = 0
-    blocked_count = 0
-    expirados_count = 0
-    user_cards = ""
-    
-    for u in users_raw:
-        if not u.strip(): continue
-        total_users += 1
-        exp_date = subprocess.getoutput(f"chage -l {u} | grep 'Account expires' | awk -F': ' '{{print $2}}'")
-        if "never" in exp_date.lower() or not exp_date.strip():
-            dias_restantes = "Ilimitado"; badge = "CLIENTE"; badge_color = "#28a745"
-        else:
-            sec_exp = int(subprocess.getoutput(f"date -d '{exp_date}' +%s 2>/dev/null || echo 0"))
-            sec_now = int(subprocess.getoutput("date +%s"))
-            dias = int((sec_exp - sec_now) / 86400)
-            if dias <= 0:
-                dias_restantes = "Expirado"; expirados_count += 1; badge = "EXPIRADO"; badge_color = "#dc3545"
-            elif dias <= 2:
-                dias_restantes = f"{dias} Días"; badge = "DEMO"; badge_color = "#fd7e14"
-            else:
-                dias_restantes = f"{dias} Días"; badge = "CLIENTE"; badge_color = "#28a745"
-
-        is_locked = "!" in subprocess.getoutput(f"grep '^{u}:' /etc/shadow | cut -d: -f2")
-        if is_locked:
-            status_text = "BLOCKED"; status_color = "#dc3545"; blocked_count += 1
-            action_btn = f'<a href="/action/unlock/{u}" class="btn btn-warning">🔓 Desbloq.</a>'
-        else:
-            conns = int(subprocess.getoutput(f"ps -ef | grep sshd | grep '{u}' | grep -v root | grep -v grep | wc -l"))
-            if conns > 0: status_text = "ONLINE"; status_color = "#28a745"; online_count += 1
-            else: status_text = "OFFLINE"; status_color = "#6c757d"
-            action_btn = f'<a href="/action/lock/{u}" class="btn btn-danger">🚫 Bloquear</a>'
-
-        user_cards += f"""
-        <div class="user-card">
-            <div class="user-header"><h2>{u}</h2><span class="badge" style="color: {badge_color}">{badge}</span></div>
-            <p>Estado: <strong style="color:{status_color}">{status_text}</strong></p>
-            <p>Tiempo restante: <strong>{dias_restantes}</strong></p>
-            <div class="card-actions">
-                <a href="/action/renew/{u}" class="btn btn-primary">⏱ +30d</a>
-                {action_btn}
-                <a href="/action/delete/{u}" class="btn btn-dark" onclick="return confirm('¿Eliminar?')">🗑 Eliminar</a>
-            </div>
-        </div>
-        """
-
-    # Obtener Revendedores
-    reseller_cards = ""
-    res_file = os.path.join(BOT_DIR, "resellers.txt")
-    if os.path.exists(res_file):
-        with open(res_file, "r") as f:
-            for line in f:
-                if ":" in line:
-                    r_id, creds = line.strip().split(":")
-                    reseller_cards += f"""
-                    <div class="user-card" style="border: 1px solid #fd7e14;">
-                        <div class="user-header"><h2>ID: {r_id}</h2><span class="badge" style="color: #fd7e14">RESELLER</span></div>
-                        <p>Créditos Disponibles: <strong style="font-size: 18px; color: #60efff;">{creds}</strong></p>
-                    </div>
-                    """
-
-    html = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>GOLBERT PANEL PRO</title>
-        <style>
-            body {{ background-color: #0a0e17; color: #ffffff; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 15px; }}
-            .header-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }}
-            .logo-title {{ font-size: 20px; font-weight: bold; color: #4facfe; }}
-            .dashboard-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }}
-            .stat-box {{ background: #131b2f; padding: 15px 10px; border-radius: 12px; text-align: center; border: 1px solid #1f2d4a; }}
-            .stat-box h4 {{ margin: 0; font-size: 12px; color: #8c9baf; }}
-            .stat-box h2 {{ margin: 5px 0 0 0; font-size: 22px; }}
-            .section-title {{ font-size: 18px; margin-top: 25px; margin-bottom: 15px; border-bottom: 1px solid #1f2d4a; padding-bottom: 5px; color: #60efff; }}
-            .user-card {{ background: #131b2f; border-radius: 15px; padding: 20px; margin-bottom: 15px; border: 1px solid #1f2d4a; }}
-            .user-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }}
-            .user-header h2 {{ margin: 0; font-size: 20px; }}
-            .badge {{ font-weight: bold; font-size: 13px; }}
-            .user-card p {{ margin: 5px 0; font-size: 14px; color: #d0d7e1; }}
-            .card-actions {{ display: flex; gap: 8px; margin-top: 15px; }}
-            .btn {{ flex: 1; text-align: center; padding: 10px 5px; border-radius: 8px; text-decoration: none; font-size: 13px; font-weight: bold; color: white; border:none; cursor: pointer; }}
-            .btn-primary {{ background: #0047b3; }} .btn-danger {{ background: #900a22; }} .btn-warning {{ background: #b07d00; }} .btn-dark {{ background: #2c313c; }} .btn-success {{ background: #28a745; }}
-            input[type="text"], input[type="password"], input[type="number"] {{ width: 100%; padding: 10px; margin: 5px 0 15px 0; border-radius: 5px; border: 1px solid #1f2d4a; background: #0a0e17; color: white; box-sizing: border-box; }}
-            .form-container {{ background: #131b2f; padding: 15px; border-radius: 15px; border: 1px solid #1f2d4a; margin-bottom: 15px; }}
-        </style>
-    </head>
-    <body>
-        <div class="header-top"><div class="logo-title">🛡️ GOLBERT PANEL ADMIN</div></div>
-
-        <div class="dashboard-grid">
-            <div class="stat-box" style="border-top: 3px solid #28a745;"><h4>🟢 En línea</h4><h2>{online_count}</h2></div>
-            <div class="stat-box" style="border-top: 3px solid #fd7e14;"><h4>⏳ Expirados</h4><h2>{expirados_count}</h2></div>
-            <div class="stat-box" style="border-top: 3px solid #dc3545;"><h4>🚫 Bloqueados</h4><h2>{blocked_count}</h2></div>
-        </div>
-
-        <div class="section-title">➕ Crear Cuentas</div>
-        <div class="form-container">
-            <form action="/create_ssh" method="POST">
-                <h3 style="margin-top:0;">👤 Crear SSH</h3>
-                <input type="text" name="user" placeholder="Usuario" required>
-                <input type="password" name="pass" placeholder="Contraseña" required>
-                <input type="number" name="days" placeholder="Días de duración" required>
-                <input type="number" name="limit" placeholder="Límite de Conexiones (ej: 1)" required>
-                <button type="submit" class="btn btn-success" style="width:100%; font-size:15px;">Crear SSH</button>
-            </form>
-        </div>
-
-        <div class="form-container">
-            <form action="/create_v2ray" method="POST">
-                <h3 style="margin-top:0;">🛡️ Crear V2Ray (VMess)</h3>
-                <input type="text" name="user" placeholder="Nombre descriptivo (ej: carlos)" required>
-                <button type="submit" class="btn btn-primary" style="width:100%; font-size:15px;">Generar Enlace Vmess</button>
-            </form>
-        </div>
-
-        <div class="section-title">👥 Revendedores (Bot Telegram)</div>
-        {reseller_cards if reseller_cards else '<p style="color:#8c9baf;">No hay revendedores registrados.</p>'}
-
-        <div class="section-title">📋 Usuarios SSH ({total_users})</div>
-        {user_cards if user_cards else '<p style="color:#8c9baf;">No hay usuarios creados.</p>'}
-    </body>
-    </html>
-    """
-    return html
-
-@app.route('/create_ssh', methods=['POST'])
-@requires_auth
-def create_ssh():
-    u = request.form.get('user').strip()
-    p = request.form.get('pass').strip()
-    d = request.form.get('days').strip()
-    l = request.form.get('limit').strip()
-    
-    exp_date = subprocess.getoutput(f"date -d '+{d} days' +'%Y-%m-%d'")
-    subprocess.getoutput(f"useradd -e {exp_date} -s /bin/false -M {u} && echo '{u}:{p}' | chpasswd")
-    subprocess.getoutput(f"echo '{l}' > /etc/vps-manager/limite_{u}")
-    
-    # Inyectar Banner
-    subprocess.getoutput(f"cat /etc/issue.net > /etc/vps-manager/banner_{u}.net && echo \"<br><font color='cyan'>=======================</font><br><font color='yellow'>👤 Usuario:</font> <font color='white'>{u}</font><br><font color='yellow'>📅 Expira:</font> <font color='white'>{exp_date} ({d} Días)</font><br><font color='yellow'>🔒 Límite:</font> <font color='white'>{l} Conexiones</font><br><font color='cyan'>=======================</font><br>\" >> /etc/vps-manager/banner_{u}.net && sed -i '/Match User {u}/d' /etc/ssh/sshd_config && echo -e '\\nMatch User {u}\\nBanner /etc/vps-manager/banner_{u}.net' >> /etc/ssh/sshd_config && systemctl restart ssh")
-    
-    return redirect(url_for('index'))
-
-@app.route('/create_v2ray', methods=['POST'])
-@requires_auth
-def create_v2ray():
-    u = request.form.get('user').strip()
-    v_uuid = str(uuid.uuid4())
-    ip = subprocess.getoutput("curl -s ipv4.icanhazip.com")
-    dom = subprocess.getoutput("[ -f /etc/vps-manager/dominio ] && cat /etc/vps-manager/dominio || echo '" + ip + "'")
-    
-    vmess_json = f'{{"v":"2","ps":"{u}","add":"{dom}","port":"443","id":"{v_uuid}","aid":"0","scy":"auto","net":"ws","type":"none","host":"{dom}","path":"/vmess","tls":"tls","sni":"{dom}","alpn":""}}'
-    vmess_base64 = base64.b64encode(vmess_json.encode('utf-8')).decode('utf-8')
-    vmess_link = f"vmess://{vmess_base64}"
-    
-    return f"<html><body style='background:#0a0e17;color:white;padding:20px;font-family:sans-serif;'><h2>✅ V2Ray Creado</h2><p>Usuario: {u}</p><p>UUID: {v_uuid}</p><textarea style='width:100%;height:100px;background:#131b2f;color:#60efff;border:1px solid #1f2d4a;padding:10px;'>{vmess_link}</textarea><br><br><a href='/' style='color:white;text-decoration:none;background:#0047b3;padding:10px;border-radius:5px;'>Volver al Panel</a></body></html>"
-
-@app.route('/action/<cmd>/<user>')
-@requires_auth
-def action(cmd, user):
-    if not subprocess.getoutput(f"id -u {user} 2>/dev/null"): return redirect(url_for('index'))
-    if cmd == "lock":
-        subprocess.getoutput(f"usermod -L {user}"); subprocess.getoutput(f"pkill -u {user}")
-    elif cmd == "unlock":
-        subprocess.getoutput(f"usermod -U {user}")
-    elif cmd == "delete":
-        subprocess.getoutput(f"userdel -f {user}"); subprocess.getoutput(f"rm -f /etc/vps-manager/banner_{user}.net /etc/vps-manager/limite_{user}"); subprocess.getoutput(f"sed -i '/Match User {user}/,+1d' /etc/ssh/sshd_config"); subprocess.getoutput("systemctl restart ssh")
-    elif cmd == "renew":
-        subprocess.getoutput(f"chage -E $(date -d '+30 days' +'%Y-%m-%d') {user}")
-    return redirect(url_for('index'))
-
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=8181)
-EOF
-
-sed -i "s/REPLACE_USER/$WEB_USER/g" "$WEB_DIR/app.py"
-sed -i "s/REPLACE_PASS/$WEB_PASS/g" "$WEB_DIR/app.py"
-
-iptables -I INPUT -p tcp --dport 8181 -j ACCEPT 2>/dev/null
-iptables-save > /etc/iptables.up.rules 2>/dev/null
-
-cat << EOF > /etc/systemd/system/vps-webpanel.service
+vps_wp_unit() {
+    cat <<'UNIT'
+# vps-manager: painel local
 [Unit]
-Description=Golbert VPS Web Panel PRO
+Description=VPS-MANAGER Painel Web Local
 After=network.target
 
 [Service]
-User=root
-WorkingDirectory=$WEB_DIR
-EnvironmentFile=$ENV_FILE
-ExecStart=$WEB_DIR/venv/bin/python $WEB_DIR/app.py
-Restart=always
+Type=simple
+WorkingDirectory=/etc/vps-manager/webpanel
+EnvironmentFile=/etc/vps-manager/webpanel/panel-local.env
+ExecStart=/usr/bin/env PANEL_HOST=127.0.0.1 PANEL_USER= PANEL_PASS= /usr/bin/python3 /etc/vps-manager/webpanel/app.py
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
-EOF
+UNIT
+}
 
-systemctl daemon-reload
-systemctl enable vps-webpanel >/dev/null 2>&1
-systemctl restart vps-webpanel
+vps_wp_local() {
+    local dropins
+    dropins=$(systemctl show -p DropInPaths --value vps-webpanel.service 2>/dev/null) || return 1
+    [[ -z $dropins ]] && grep -Fxq '# vps-manager: painel local' /etc/systemd/system/vps-webpanel.service &&
+        grep -Fqx 'ExecStart=/usr/bin/env PANEL_HOST=127.0.0.1 PANEL_USER= PANEL_PASS= /usr/bin/python3 /etc/vps-manager/webpanel/app.py' /etc/systemd/system/vps-webpanel.service
+}
 
-IP_VPS=$(curl -s ipv4.icanhazip.com)
-clear
-echo -e "${C_GREEN}[✔] ${T[¡Panel Web PRO Instalado]:-¡Panel Web PRO Instalado}!${C_NC}\nURL: ${C_YELLOW}http://$IP_VPS:8181${C_NC}"
-echo -e "${T[User]:-User}: ${C_YELLOW}$WEB_USER${C_NC}  (${T[auth hasheada en]:-auth hasheada en} $AUTH_FILE)"
-echo -e "${T[Nota: cuando actualices con panel.py, podrás entrar con este mismo usuario/contraseña]:-Nota: cuando actualices con panel.py, podrás entrar con este mismo usuario/contraseña}."
-read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
+vps_wp_hash_valid() {
+    python3 -c '
+import base64, json, sys
+try:
+    d=json.load(open(sys.argv[1],encoding="utf-8"))
+    assert isinstance(d["user"],str) and d["user"].strip()
+    k,n,s,h=d["hash"].split("$")
+    assert k=="pbkdf2_sha256" and 200_000 <= int(n) <= 2_000_000
+    assert len(base64.b64decode(s,validate=True))>=16 and len(base64.b64decode(h,validate=True))==32
+except (AssertionError, ValueError, TypeError, KeyError, OSError, AttributeError):
+    raise SystemExit(1)
+' "$1"
+}
+
+vps_wp_new_auth() {
+    local dest=$1 user pass confirm
+    IFS= read -r -p 'Usuário administrador: ' user || return 1
+    IFS= read -rs -p 'Nova senha (mín. 12 caracteres): ' pass || return 1; echo
+    IFS= read -rs -p 'Repita a senha: ' confirm || return 1; echo
+    [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ && ${#pass} -ge 12 && ${#pass} -le 256 && $pass == "$confirm" ]] || {
+        echo 'Usuário ou senha inválidos, ou senhas diferentes.'; return 1;
+    }
+    printf '%s\n%s' "$user" "$pass" | python3 -c '
+import base64, hashlib, json, secrets, sys
+u, p=sys.stdin.read().split("\n",1)
+salt=secrets.token_bytes(16)
+iters=600_000
+key=hashlib.pbkdf2_hmac("sha256",p.encode(),salt,iters)
+enc=lambda b: base64.b64encode(b).decode()
+with open(sys.argv[1],"x",encoding="utf-8") as f:
+    json.dump({"user":u,"hash":f"pbkdf2_sha256${iters}${enc(salt)}${enc(key)}"},f)
+' "$dest"
+}
+
+vps_wp_healthy() {
+    local port=$1 n
+    for n in {1..10}; do
+        if systemctl is-active --quiet vps-webpanel.service &&
+           curl --disable --noproxy '*' -fs --max-time 2 "http://127.0.0.1:$port/login" >/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+vps_wp_deps() {
+    /usr/bin/python3 -c 'import flask' >/dev/null 2>&1 ||
+        { apt-get install -y python3-flask && /usr/bin/python3 -c 'import flask'; }
+}
+
+vps_wp_replace() {
+    local src=$1 dest=$2 mode=$3 tmp
+    tmp=$(mktemp "${dest%/*}/.panel.XXXXXXXX") || return 1
+    if ! install -m "$mode" "$src" "$tmp" || ! mv -fT "$tmp" "$dest"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+}
+
+vps_wp_apply() (
+    local mode=$1 port=${2:-} stage unit=/etc/systemd/system/vps-webpanel.service
+    local base=/etc/vps-manager dir=/etc/vps-manager/webpanel answer generation legacy=0 was_active=0
+    local committed=1 i fd dropins
+    (( EUID == 0 )) || { echo 'Execute como root.'; return 1; }
+    umask 077
+    [[ ! -L $base && ! -L $dir && ! -L $unit && ! -L $base/panel_auth.json ]] || {
+        echo 'Caminho inesperado (link simbólico); nenhuma configuração alterada.'; return 1;
+    }
+    install -d -m 0700 "$dir" || return 1
+    [[ ! -L $dir/.migration.lock ]] || return 1
+    exec {fd}>"$dir/.migration.lock" || return 1
+    flock -n "$fd" || { echo 'Já há outra atualização do painel em curso.'; return 1; }
+    dropins=$(systemctl show -p DropInPaths --value vps-webpanel.service 2>/dev/null) || dropins=
+    [[ -z $dropins ]] || { echo 'A unidade tem ajustes externos. Revise-os antes de migrar.'; return 1; }
+    [[ -f $unit ]] && ! vps_wp_local && legacy=1
+    systemctl is-active --quiet vps-webpanel.service && was_active=1
+    if (( legacy )); then
+        echo 'Painel legado: esta migração encerra o acesso público direto. Use um túnel SSH para acessar depois.'
+    fi
+    if [[ $mode == port && ! -f $unit ]]; then echo 'Instale o painel primeiro.'; return 1; fi
+    if [[ -z $port ]]; then
+        port=$(sed -nE 's/^PANEL_PORT=([0-9]{4,5})$/\1/p' "$dir/panel-local.env" 2>/dev/null) || port=
+        [[ -n $port ]] || port=8181
+    fi
+    [[ $port =~ ^[1-9][0-9]{3,4}$ && $port -ge 1024 && $port -le 65535 ]] ||
+        { echo 'Porta inválida: use 1024 a 65535.'; return 1; }
+    printf 'Ativar painel apenas em 127.0.0.1:%s?\n' "$port"
+    IFS= read -r -p 'Confirmar [s/N]? ' answer || return 1
+    [[ $answer == [sS] ]] || { echo 'Cancelado.'; return 0; }
+
+    stage=$(mktemp -d "$dir/.stage.XXXXXXXX") || return 1
+    local files=("$dir/app.py" "$dir/panel-local.env" "$base/panel_auth.json" "$unit")
+    local inputs=("$stage/app.py" "$stage/panel.env" "$stage/auth.json" "$stage/vps-webpanel.service")
+    vps_wp_cleanup() {
+        if (( ! committed )); then
+            systemctl stop vps-webpanel.service || :
+            for i in "${!files[@]}"; do
+                if [[ -f $stage/backup-$i ]]; then
+                    vps_wp_replace "$stage/backup-$i" "${files[i]}" "$([[ $i == 3 ]] && echo 0644 || echo 0600)" ||
+                        echo "Falha ao restaurar ${files[i]}." >&2
+                else
+                    rm -f -- "${files[i]}"
+                fi
+            done
+            systemctl daemon-reload || :
+            if (( was_active && ! legacy )); then systemctl start vps-webpanel.service || :; fi
+            if (( legacy )); then echo 'O painel legado não foi reaberto após a falha. Corrija a causa e repita a migração.'; fi
+        fi
+        rm -rf -- "$stage"
+    }
+    trap vps_wp_cleanup EXIT
+    trap 'exit 1' HUP INT TERM
+
+    # Validate the entire staged update before stopping a running service.
+    vps_wp_fetch "$stage/app.py" || { echo 'Falha no download ou na integridade. Painel anterior mantido.'; return 1; }
+    vps_wp_deps || return 1
+    if [[ -f $base/panel_auth.json ]] && vps_wp_hash_valid "$base/panel_auth.json"; then
+        cp -- "$base/panel_auth.json" "$stage/auth.json" || return 1
+    else
+        vps_wp_new_auth "$stage/auth.json" || return 1
+    fi
+    generation=$(python3 -c 'import secrets; print(secrets.token_hex(32))') || return 1
+    printf 'PANEL_SECRET=%s\nPANEL_PORT=%s\n' "$generation" "$port" >"$stage/panel.env" || return 1
+    vps_wp_unit >"$stage/vps-webpanel.service" || return 1
+    systemd-analyze verify "$stage/vps-webpanel.service" || return 1
+    for i in "${!files[@]}"; do
+        [[ ! -L ${files[i]} ]] || return 1
+        if [[ -e ${files[i]} ]]; then
+            [[ -f ${files[i]} ]] && cp -- "${files[i]}" "$stage/backup-$i" || return 1
+        fi
+    done
+    if (( was_active )); then systemctl stop vps-webpanel.service || return 1; fi
+    committed=0
+    for i in "${!files[@]}"; do
+        vps_wp_replace "${inputs[i]}" "${files[i]}" "$([[ $i == 3 ]] && echo 0644 || echo 0600)" || return 1
+    done
+    if ! systemctl daemon-reload || ! systemctl start vps-webpanel.service || ! vps_wp_healthy "$port"; then
+        echo 'O painel não iniciou na porta local. Restaurando os arquivos anteriores.'; return 1
+    fi
+    committed=1
+    systemctl enable vps-webpanel.service >/dev/null || echo 'Painel ativo, mas não foi possível habilitar no boot.'
+    # Legacy environment is no longer used by the unit; don't move/delete another tool's config.
+    echo "Painel ativo somente em http://127.0.0.1:$port."
+    echo "No computador: ssh -N -L $port:127.0.0.1:$port USUARIO@IP_DA_VPS"
+    echo "Depois, abra http://127.0.0.1:$port no navegador."
+)
+
+menu_webpanel_gestion() {
+    local choice port
+    while true; do
+        printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n0. VOLTAR\n'
+        IFS= read -r -p 'Escolha: ' choice || return 0
+        case "$choice" in
+            1|5) vps_wp_apply install || : ;;
+            2) IFS= read -r -p 'Nova porta (1024 a 65535): ' port || return 0
+               [[ -n $port ]] && vps_wp_apply port "$port" ;;
+            3) systemctl stop vps-webpanel.service && echo 'Painel parado.' ;;
+            4) if vps_wp_local; then systemctl restart vps-webpanel.service
+               else echo 'Migre o painel pela opção 5 antes de iniciar a versão local.'; fi ;;
+            0) return 0 ;;
+            *) echo 'Opção inválida.' ;;
+        esac
+        IFS= read -r -p 'Enter para voltar...' choice || return 0
+    done
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then vps_wp_apply install "${1:-}"; fi
