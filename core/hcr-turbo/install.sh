@@ -86,8 +86,8 @@ hcr_turbo_uninstall() {
     (( EUID == 0 )) || return 1
     hcr_turbo_managed_port >/dev/null || { echo 'UNIDADE AUSENTE OU MODIFICADA. NADA FOI REMOVIDO.' >&2; return 1; }
     [[ ! -L $dest && ! -L $dest/hcr-turbo ]] || return 1
-    IFS= read -r -p 'DIGITE REMOVER PARA DESINSTALAR APENAS O HCR TURBO: ' answer || return 1
-    [[ $answer == REMOVER ]] || { echo 'CANCELADO.'; return 0; }
+    IFS= read -r -p 'DESINSTALAR O HCR FORJADO? [s/N]: ' answer || answer=''
+    [[ $answer == [sS] ]] || { echo 'DESINSTALAÇÃO CANCELADA.'; return 0; }
     systemctl disable --now hcr-turbo.service || return 1
     rm -- "$unit" || return 1
     rm -f -- "$dest/hcr-turbo" || return 1
