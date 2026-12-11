@@ -82,7 +82,7 @@ hcr_turbo_install() (
     set -o pipefail
     local dest=/etc/vps-manager/hcr-turbo-lab
     local unit=/etc/systemd/system/hcr-turbo.service
-    local source="${1:-}" port="${2:-18880}" tmp unit_tmp='' arch binhash matched
+    local source="${1:-}" port="${2:-18880}" edition="${3:-turbo}" tmp unit_tmp='' arch binhash matched
     local ziphash=953cebf4d5af138cf258f2021f3577e565c00f51d971f84902f9d271f8955329
     local url=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/bin
     hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
@@ -93,6 +93,19 @@ hcr_turbo_install() (
         x86_64) arch=amd64; binhash=b4a65015d27e7a11986031f6ca1f4bd7391e2fb629eeda10dad4af3b177fae62 ;;
         aarch64|arm64) arch=arm64; binhash=99d90d156683661d1bc578535b1b05bf7e151b129eaf2a15eca949dd3791c4f7 ;;
         *) echo 'ARQUITETURA NÃO SUPORTADA.' >&2; return 1 ;;
+    esac
+    local member="HCR-TURBO-Linux/bin/hcr-turbo-linux-$arch"
+    case "$edition" in
+        turbo) ;;
+        forjado)
+            [[ -n $source ]] || { echo 'INFORME O ZIP ORIGINAL DO FORJADO.' >&2; return 1; }
+            ziphash=8690708429a1570d3c78f1c19268aad8d5c08b63c94e4fc170ca6686c8fe032c
+            member="hcr-forjado/bin/hcr-server-linux-$arch"
+            case $arch in
+                amd64) binhash=799154d100aa48c65230bd3f9f7f53a2bface5c001d0e7c13ff8dde23a51b486 ;;
+                arm64) binhash=0c23253815c092b22e4c8e19578d2b96ea7e7633627229fa5e865b11c57b9a1e ;;
+            esac ;;
+        *) return 2 ;;
     esac
     if [[ -e $unit || -L $unit ]]; then
         echo 'A UNIDADE HCR TURBO JÁ EXISTE. NADA FOI SOBRESCRITO.' >&2; return 1
@@ -116,7 +129,7 @@ hcr_turbo_install() (
             if ! printf '%s  %s\n' "$ziphash" "$tmp/pacote.zip" | sha256sum --status -c -; then
                 echo 'O SHA-256 DO ZIP NÃO CONFERE.' >&2; return 1
             fi
-            unzip -p "$tmp/pacote.zip" "HCR-TURBO-Linux/bin/hcr-turbo-linux-$arch" > "$tmp/hcr-turbo" || return 1
+            unzip -p "$tmp/pacote.zip" "$member" > "$tmp/hcr-turbo" || return 1
         else
             printf 'BAIXANDO HCR TURBO 0.1.0 (%s) DO VPS-MANAGER...\n' "$arch"
             curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url/hcr-turbo-linux-$arch" || return 1
@@ -135,6 +148,9 @@ hcr_turbo_install() (
         rm -f -- "$unit"
         echo 'UNIDADE NÃO REGISTRADA; O BINÁRIO VERIFICADO FOI PRESERVADO.' >&2
         return 1
+    fi
+    if [[ $edition == forjado ]]; then
+        printf 'BINÁRIO ORIGINAL DO FORJADO (%s) INSTALADO NO SERVIÇO ISOLADO.\n' "$arch"
     fi
     echo 'INSTALADO. O SERVIÇO NÃO FOI INICIADO NEM HABILITADO.'
 )

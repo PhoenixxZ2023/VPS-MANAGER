@@ -15,7 +15,7 @@ hcr_turbo_lab_menu() {
     while true; do
         printf '\033[1mHCR TURBO 0.1.0 • LABORATÓRIO LOCAL\033[0m\n'
         if current=$(hcr_turbo_managed_port); then printf 'PORTA LOCAL: %s\n' "$current"; fi
-        printf '%s\n' '1. INSTALAR AUTOMATICAMENTE' '2. INICIAR' '3. PARAR E LIBERAR PORTA' '4. VER STATUS' '5. VER LOGS' '6. INSTALAR VIA ZIP LOCAL' '7. ALTERAR PORTA LOCAL' '8. DESINSTALAR HCR TURBO' '0. VOLTAR'
+        printf '%s\n' '1. INSTALAR AUTOMATICAMENTE' '2. INICIAR' '3. PARAR E LIBERAR PORTA' '4. VER STATUS' '5. VER LOGS' '6. INSTALAR VIA ZIP LOCAL' '7. ALTERAR PORTA LOCAL' '8. DESINSTALAR HCR TURBO' '9. INSTALAR BINÁRIO ORIGINAL DO FORJADO (ZIP LOCAL)' '0. VOLTAR'
         IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
         case "$choice" in
             1) IFS= read -r -p 'PORTA LOCAL [18880]: ' port || return 0
@@ -31,6 +31,10 @@ hcr_turbo_lab_menu() {
             7) IFS= read -r -p 'NOVA PORTA LOCAL: ' port || return 0
                hcr_turbo_change_port "$port" || : ;;
             8) hcr_turbo_uninstall || : ;;
+            9) IFS= read -r -p 'CAMINHO DO ZIP ORIGINAL DO FORJADO: ' zip || return 0
+               [[ -n $zip ]] || continue
+               IFS= read -r -p 'PORTA LOCAL [18880]: ' port || return 0
+               hcr_turbo_install "$zip" "${port:-18880}" forjado || echo 'INSTALAÇÃO NÃO CONCLUÍDA.' ;;
             0) return 0 ;;
             *) echo 'OPÇÃO INVÁLIDA.' ;;
         esac
