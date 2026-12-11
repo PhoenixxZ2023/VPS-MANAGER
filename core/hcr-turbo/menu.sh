@@ -66,7 +66,7 @@ hcr_turbo_lab_menu() {
         hcr_forjado_header
         IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
         case "$choice" in
-            1) IFS= read -r -p 'PORTA LOCAL [18880]: ' port || return 0
+            1) IFS= read -r -p 'PORTA LOCAL (80 A 65535) [18880]: ' port || return 0
                hcr_turbo_install "" "${port:-18880}" || echo 'INSTALAÇÃO NÃO CONCLUÍDA.' ;;
             2) hcr_turbo_manage start || : ;;
             3) hcr_turbo_manage stop || : ;;
@@ -74,9 +74,9 @@ hcr_turbo_lab_menu() {
             5) hcr_turbo_manage logs || : ;;
             6) IFS= read -r -p 'CAMINHO DO ZIP: ' zip || return 0
                [[ -n $zip ]] || continue
-               IFS= read -r -p 'PORTA LOCAL [18880]: ' port || return 0
+               IFS= read -r -p 'PORTA LOCAL (80 A 65535) [18880]: ' port || return 0
                hcr_turbo_install "$zip" "${port:-18880}" || echo 'INSTALAÇÃO NÃO CONCLUÍDA.' ;;
-            7) IFS= read -r -p 'NOVA PORTA LOCAL: ' port || return 0
+            7) IFS= read -r -p 'NOVA PORTA LOCAL (80 A 65535): ' port || return 0
                hcr_turbo_change_port "$port" || : ;;
             8) hcr_turbo_uninstall || : ;;
             0) return 0 ;;
