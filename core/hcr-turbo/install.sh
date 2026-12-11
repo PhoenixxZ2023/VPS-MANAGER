@@ -3,7 +3,12 @@
 hcr_turbo_unit() {
     local port="${1:-18880}"
     hcr_turbo_validate_port "$port" || return 1
-    sed "s/:18880 /:$port /" <<'UNIT'
+    local -a cap_rules=(-e '/^# LOW_PORT_CAPS$/d')
+    if (( port < 1024 )); then
+        cap_rules=(-e '/^# LOW_PORT_CAPS$/i AmbientCapabilities=CAP_NET_BIND_SERVICE'
+                   -e '/^# LOW_PORT_CAPS$/c CapabilityBoundingSet=CAP_NET_BIND_SERVICE')
+    fi
+    sed -e "s/:18880 /:$port /" "${cap_rules[@]}" <<'UNIT'
 [Unit]
 Description=HCR FORJADO (acesso local)
 After=network.target
@@ -13,6 +18,7 @@ Type=simple
 ExecStart=/etc/vps-manager/hcr-turbo-lab/hcr-turbo --listen 127.0.0.1:18880 --target 127.0.0.1:22 --transport plain
 DynamicUser=yes
 NoNewPrivileges=yes
+# LOW_PORT_CAPS
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectSystem=strict
@@ -29,7 +35,7 @@ UNIT
 
 
 hcr_turbo_validate_port() {
-    [[ $1 =~ ^[1-9][0-9]{3,4}$ ]] && (( $1 >= 1024 && $1 <= 65535 ))
+    [[ $1 =~ ^[1-9][0-9]{1,4}$ ]] && (( $1 >= 80 && $1 <= 65535 ))
 }
 
 hcr_turbo_port_free() {
@@ -61,7 +67,7 @@ hcr_turbo_change_port() (
     local unit=/etc/systemd/system/hcr-turbo.service current port="$1" tmp backup active=false
     (( EUID == 0 )) || return 1
     current=$(hcr_turbo_managed_port) || { echo 'UNIDADE AUSENTE OU MODIFICADA.' >&2; return 1; }
-    hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
+    hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 80 A 65535.' >&2; return 1; }
     [[ $port != "$current" ]] || { echo 'PORTA JÁ CONFIGURADA.'; return 0; }
     hcr_turbo_port_free "$port" || return 1
     if systemctl is-active --quiet hcr-turbo.service; then active=true; fi
@@ -103,7 +109,7 @@ hcr_turbo_install() (
     local source="${1:-}" port="${2:-18880}" tmp unit_tmp='' arch binhash matched
     local ziphash=8690708429a1570d3c78f1c19268aad8d5c08b63c94e4fc170ca6686c8fe032c
     local url=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/bin
-    hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
+    hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 80 A 65535.' >&2; return 1; }
     if (( EUID != 0 )) || [[ ! -d /run/systemd/system ]]; then
         echo 'EXECUTE COMO ROOT EM UM SISTEMA COM SYSTEMD ATIVO.' >&2; return 1
     fi
