@@ -39,12 +39,65 @@ btun_stack_title() {
     btun_stack_row 'BTUN COMPLETO 1.0.44' "$gold"
 }
 
+btun_stack_service_rows() {
+    local type label state details line pid sockets endpoint port access
+    local sockets_checked=0 state_color
+    for type in ssh-bhttp ssh-xhttp core dt-bhttp dt-xhttp; do
+        label=$(btun_stack_profile_label "$type")
+        state_color=$gold
+        if ! btun_stack_owned_unit "$type"; then
+            state='SEM CONFIG.'
+        elif ! details=$(systemctl show --no-pager -p ActiveState -p MainPID "$bs_prefix-$type.service" 2>/dev/null); then
+            state='SEM STATUS'
+        else
+            state=; pid=
+            while IFS= read -r line; do
+                case "$line" in
+                    ActiveState=*) state=${line#*=} ;;
+                    MainPID=*) pid=${line#*=} ;;
+                esac
+            done <<< "$details"
+            case "$state" in
+                active)
+                    if (( ! sockets_checked )); then
+                        sockets_checked=1
+                        sockets=$(ss -H -ltnp 2>/dev/null) || sockets=
+                    fi
+                    endpoint=
+                    if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+                        endpoint=$(awk -v pid="$pid" 'index($0, ",pid=" pid ",") { print $4; exit }' <<< "$sockets")
+                    fi
+                    port=${endpoint##*:}
+                    if btun_stack_port "$port"; then
+                        access=
+                        case "$endpoint" in 127.*|\[::1\]:*) access=' LOCAL' ;; esac
+                        state="ATIVO · TCP $port$access"
+                        state_color=$green
+                    else
+                        state='PORTA INCERTA'
+                    fi ;;
+                inactive) state='PARADO' ;;
+                failed) state='FALHOU'; state_color=$red ;;
+                activating) state='INICIANDO' ;;
+                deactivating) state='PARANDO' ;;
+                *) state='SEM STATUS' ;;
+            esac
+        fi
+        btun_stack_row "$state" "$state_color" "$label: " "$white"
+    done
+}
+
 btun_stack_header() {
     local state='NÃO INSTALADOS' state_color=$gold
     if btun_stack_owned_dir; then state='INSTALADOS'; state_color=$green; fi
     btun_stack_title
     btun_stack_frame line
     btun_stack_row "BINÁRIOS: $state" "$state_color"
+    if [[ $state == INSTALADOS ]]; then
+        btun_stack_frame line
+        btun_stack_row 'SERVIÇOS E PORTAS TCP' "$white"
+        btun_stack_service_rows
+    fi
     btun_stack_frame line
     btun_stack_row 'INSTALAR / ATUALIZAR BINÁRIOS' "$white" '1. '
     btun_stack_row 'CONFIGURAR PERFIL / ALTERAR PORTA' "$white" '2. '

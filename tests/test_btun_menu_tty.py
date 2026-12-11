@@ -63,6 +63,41 @@ class BtunMenu(unittest.TestCase):
             self.assertIn('╭' + '─' * 40 + '╮', screen)
         self.assertIn('@@PROTOCOLS@@', screens[-1])
 
+    def test_menu_lists_only_ports_owned_by_active_services(self):
+        mocks = """
+btun_stack_owned_dir(){ return 0; }
+btun_stack_owned_unit(){ [[ "$1" != dt-xhttp ]]; }
+systemctl(){
+    [[ "$1" == show ]] || return 1
+    case "${!#}" in
+        vps-btun-ssh-bhttp.service) printf 'MainPID=81\\nActiveState=active\\n';;
+        vps-btun-ssh-xhttp.service) printf 'ActiveState=inactive\\nMainPID=0\\n';;
+        vps-btun-core.service) printf 'ActiveState=active\\nMainPID=23\\n';;
+        vps-btun-dt-bhttp.service) printf 'ActiveState=active\\nMainPID=55\\n';;
+        *) return 1;;
+    esac
+}
+ss(){
+    [[ "$*" == "-H -ltnp" ]] || return 1
+    cat <<'SOCKETS'
+LISTEN 0 128 0.0.0.0:9999 0.0.0.0:* users:(("outro",pid=810,fd=3))
+LISTEN 0 128 0.0.0.0:9998 0.0.0.0:* users:(("outro",pid=550,fd=3))
+LISTEN 0 128 0.0.0.0:18080 0.0.0.0:* users:(("bhttp",pid=81,fd=3))
+LISTEN 0 128 127.0.0.1:17300 0.0.0.0:* users:(("core",pid=23,fd=3))
+SOCKETS
+}
+"""
+        script = SCRIPT.replace('menu_instaladores', mocks + '\nmenu_instaladores')
+        result = subprocess.run(['bash', '-c', script], cwd=ROOT, input='21\n0\n0\n',
+                                text=True, capture_output=True, timeout=4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for row in ('BHTTP PARA SSH: ATIVO · TCP 18080', 'SSH_XHTTP (TLS): PARADO',
+                    'DTPROTO TCP: ATIVO · TCP 17300 LOCAL', 'DTPROTO BHTTP: PORTA INCERTA',
+                    'DTPROTO XHTTP (TLS): SEM CONFIG.'):
+            self.assertIn(row, result.stdout)
+        self.assertNotIn('9999', result.stdout)
+        self.assertNotIn('9998', result.stdout)
+
     def test_eof_in_profile_picker_exits_cleanly(self):
         result = subprocess.run(['bash', '-c', SCRIPT], cwd=ROOT, input='21\n6\n',
                                 text=True, capture_output=True, timeout=4)
