@@ -35,7 +35,7 @@ hcr_forjado_header() {
         fi
     fi
     printf '%s╭──────────────────────────────────────╮%s\n' "$border" "$reset"
-    hcr_forjado_row 'VPS-MANAGER  /  MENU PRINCIPAL' "$white"
+    hcr_forjado_row 'VPS-MANAGER  /  PROTOCOLOS' "$white"
     hcr_forjado_row 'HCR FORJADO' "$gold"
     printf '%s├──────────────────────────────────────┤%s\n' "$border" "$reset"
     hcr_forjado_row "ESTADO: $estado" "$state_color"
@@ -50,7 +50,7 @@ hcr_forjado_header() {
     hcr_forjado_row 'INSTALAR VIA ZIP LOCAL' "$white" '6. '
     hcr_forjado_row 'ALTERAR PORTA LOCAL' "$white" '7. '
     hcr_forjado_row 'DESINSTALAR HCR FORJADO' "$red" '8. '
-    hcr_forjado_row 'VOLTAR AO MENU PRINCIPAL' "$white" '0. '
+    hcr_forjado_row 'VOLTAR PARA PROTOCOLOS' "$white" '0. '
     printf '%s╰──────────────────────────────────────╯%s\n\n' "$border" "$reset"
 }
 
