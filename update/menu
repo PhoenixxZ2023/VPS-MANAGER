@@ -7,7 +7,7 @@ carregar_modulos() {
     local cache=/etc/vps-manager/core/menus
     mkdir -p "$cache" || return 1
     while read -r hash arquivo; do
-        destino="$cache/${hash}-${arquivo}"
+        destino="$cache/${hash}-${arquivo##*/}"
         if ! printf '%s  %s\n' "$hash" "$destino" | sha256sum --status -c - 2>/dev/null; then
             temporario=$(mktemp "$cache/.modulo.XXXXXX") || return 1
             if [[ -n "$origem" && -f "$origem/core/$arquivo" ]]; then
@@ -28,7 +28,8 @@ a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.s
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
 e82110841c8061abe8e70b51a044549c58783987a45d535d8d659176645bb6f5 menu_protocolos.sh
-191dfaea122d2d11b15481d5e77907ecafe3002bc32fe4a239402d3f47169dc4 hcr-turbo.sh
+fc4178084d505ed7005d7ff5a88466cef640387a2ac51c40ea53798e73a8bf18 hcr-turbo/install.sh
+4753e50d469a917f1cf834a1062e35297bf0519d563f9427f21bf5b9a653b16e hcr-turbo/menu.sh
 cdd3c7c75418f5a0ab5533d0658947a06c75dd590baf89580da96cfe9b6624c4 menu_ssh_fingerprint.sh
 d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 MODULOS
