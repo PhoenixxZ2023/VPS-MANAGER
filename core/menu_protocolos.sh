@@ -30,6 +30,7 @@ echo -e "${C_NEON_BLUE}╠══════════════════
     protocolo_opcao 17 "🧩 ${TP[Motor unificado HAProxy + Xray (avanzado)]:-Motor unificado HAProxy + Xray (avanzado)}"
     protocolo_opcao 18 "🚀 BHTTP V2 NATIVO (BTUN)"
     protocolo_opcao 19 "🚀 HCR FORJADO"
+    protocolo_opcao 20 "🎮 HCR GAMER"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -60,6 +61,7 @@ case $hopt in
 17) bash /etc/vps-manager/core/xray_manager.sh ;;
 18) btun_bhttp2_menu ;;
 19) hcr_turbo_lab_menu || : ;;
+20) hcr_gamer_menu || : ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
