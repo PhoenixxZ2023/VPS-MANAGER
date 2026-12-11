@@ -70,57 +70,58 @@ btun_stack_check_tls() {
     [[ -n $pub1 && $pub1 == "$pub2" ]] || { btun_stack_error 'Certificado e chave TLS não correspondem.'; return 1; }
 }
 
-btun_stack_extract() {
-    local source=$1 target=$2 digest
-    [[ -f $source && -r $source ]] || { btun_stack_error 'ZIP do servidor não encontrado.'; return 1; }
-    digest=$(sha256sum < "$source") || return 1
-    case "${digest%% *}" in
-      346e561855e51244a917a32a9097bca87a08ae05e0c72f8f7ebfb098f9477fe3|b26fbf56401d8c6d1fc8dd0eca5de9e71f06ac63adba6cdda088561f028d38da) ;;
-      *) btun_stack_error 'SHA256 diferente dos pacotes BTUN 1.0.44 aceitos.'; return 1;;
+btun_stack_arch() {
+    case "$1" in
+        x86_64|amd64) echo amd64;;
+        aarch64|arm64) echo arm64;;
+        *) btun_stack_error 'Arquitetura não suportada. Use Linux AMD64 ou ARM64.';;
     esac
-    python3 - "$source" "$target" <<'PY'
-import pathlib,re,sys,zipfile
-src,base=sys.argv[1],pathlib.Path(sys.argv[2])
-rule=re.compile(r'btun-server/(?:go\.mod|(?:cmd/(?:bilola-server|xhttp-server|btun-server)|internal/[a-z]+)/(?:[a-zA-Z0-9_]+\.go))')
-with zipfile.ZipFile(src) as z:
-    for item in z.infolist():
-        if not rule.fullmatch(item.filename):
-            continue
-        p=base/pathlib.PurePosixPath(item.filename)
-        p.parent.mkdir(parents=True,exist_ok=True)
-        with p.open('xb') as f:
-            f.write(z.read(item))
-PY
 }
 
-btun_stack_build() (
-    set -e
-    local source=$1 stage=$2
-    local machine
-    machine=$(uname -m)
-    case "$machine" in
-       x86_64|amd64|aarch64|arm64) ;;
-       *) btun_stack_error 'Arquitetura não suportada (use AMD64 ou ARM64).'; return 1;;
+# O SHA esperado é ancorado no módulo validado pelo carregador do menussh.
+btun_stack_digest() {
+    case "$1/$2" in
+        amd64/core) echo fa221b6162a5a272f3ad4b7ea35409e1cc4c8d4f38291c2566b215440f25aad3;;
+        amd64/bhttp) echo cb5eff583cae3eae8bccc8ff8ebcb09cd1aef44c5f41d35235bbd046b551f2d4;;
+        amd64/xhttp) echo a39d35b13df7b66b3b9c0095cd2f817dfed2b7ad97fa1cd3f01ecca098f48344;;
+        arm64/core) echo 88f06c6d2e97d667c259b625f255ff0468c48141122fede1e3a233f729b4f895;;
+        arm64/bhttp) echo 4df2f1f0aa8ab3dfcbeaaf1c9912b46ad74002c63e0ed6741ecb38956d9f9290;;
+        arm64/xhttp) echo 9d02c75336f88f42021a93f6ddb33b8a767cc7c64f8586369d0bf7465e542fe7;;
+        *) return 1;;
     esac
-    for tool in go cc python3 sha256sum; do
-        command -v "$tool" >/dev/null || { btun_stack_error "Comando necessário: $tool."; return 1; }
+}
+
+btun_stack_verify_binary() {
+    local arch=$1 name=$2 path=$3 expected
+    expected=$(btun_stack_digest "$arch" "$name") || return 1
+    [[ -f $path && ! -L $path ]] &&
+        printf '%s  %s\n' "$expected" "$path" | sha256sum --status -c -
+}
+
+btun_stack_download() {
+    local arch=$1 stage=$2 root name expected written suffix
+    [[ $arch == amd64 || $arch == arm64 ]] || return 1
+    root="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun-stack/bin/$arch"
+    for name in core bhttp xhttp; do
+        expected=$(btun_stack_digest "$arch" "$name") || return 1
+        for suffix in '' .sha256; do
+            curl -q -fSsL --proto '=https' --proto-redir '=https' --connect-timeout 10 \
+                --max-time 100 --retry 1 --max-filesize 12000000 \
+                -o "$stage/$name$suffix" "$root/$name$suffix" ||
+                { btun_stack_error "Falha ao baixar $name$suffix. Nada foi alterado."; return 1; }
+        done
+        [[ $(wc -c < "$stage/$name.sha256") == $((${#name} + 67)) ]] ||
+            { btun_stack_error "O manifesto SHA256 de $name não confere."; return 1; }
+        written=$(cat "$stage/$name.sha256") || return 1
+        [[ $written == "$expected  $name" ]] &&
+            btun_stack_verify_binary "$arch" "$name" "$stage/$name" ||
+            { btun_stack_error "O SHA256 de $name não confere. Nada foi alterado."; return 1; }
+        chmod 0755 "$stage/$name" || return 1
     done
-    [[ -r /usr/include/security/pam_appl.h ]] ||
-      { btun_stack_error 'Falta libpam0g-dev. Instale também build-essential e Go 1.21+.'; return 1; }
-    btun_stack_extract "$source" "$stage/source" || return 1
-    cd -- "$stage/source/btun-server" || return 1
-    export GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOWORK=off GOENV=off GOFLAGS= GOOS=linux
-    export GOCACHE="$stage/cache" GOPATH="$stage/gopath"
-    unset GOARCH GOARM GOAMD64
-    CGO_ENABLED=1 go build -mod=readonly -buildvcs=false -trimpath -o "$stage/core" ./cmd/btun-server || return 1
-    CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -o "$stage/bhttp" ./cmd/bilola-server || return 1
-    CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -o "$stage/xhttp" ./cmd/xhttp-server || return 1
-    printf '%s\n' "$bs_sig" > "$stage/.managed" || return 1
-    btun_stack_render_routing > "$stage/routing" || return 1
-    install -m0755 -d -- "$stage/bin" || return 1
-    install -m0755 -- "$stage/core" "$stage/bhttp" "$stage/xhttp" "$stage/routing" "$stage/bin/" || return 1
-    install -m0644 -- "$stage/.managed" "$stage/bin/.managed" || return 1
-)
+    btun_stack_render_routing > "$stage/routing" &&
+        chmod 0755 "$stage/routing" &&
+        printf '%s\n' "$bs_sig" > "$stage/.managed"
+}
 
 btun_stack_render_unit() {
     local type=$1 port=$2 dest=${3:-22} cert=${4:-} key=${5:-}
@@ -212,24 +213,58 @@ PAM
 }
 
 btun_stack_prepare() (
-    local bs_dir bs_units bs_pam bs_prefix bs_sig work
+    local bs_dir bs_units bs_pam bs_prefix bs_sig arch work name fd
+    local previous=0 committed=0
     btun_stack_paths
     (( EUID == 0 )) || { btun_stack_error 'Execute o menu como root.'; return 1; }
-    if btun_stack_owned_dir && [[ -x $bs_dir/core && -x $bs_dir/bhttp && -x $bs_dir/xhttp && -x $bs_dir/routing ]]; then
-        printf '%s\n' 'Os binários BTUN completos já estão instalados.'
-        return 0
+    [[ $(uname -s) == Linux ]] || { btun_stack_error 'Este pacote requer Linux.'; return 1; }
+    arch=$(btun_stack_arch "$(uname -m)") || return 1
+    for name in curl sha256sum systemctl flock; do
+        command -v "$name" >/dev/null || { btun_stack_error "Comando necessário: $name."; return 1; }
+    done
+    exec {fd}>/run/lock/vps-manager-btun21.lock || return 1
+    flock -n "$fd" || { btun_stack_error 'Outro ajuste BTUN está em andamento.'; return 1; }
+    if btun_stack_owned_dir; then
+        if [[ -x $bs_dir/core && -x $bs_dir/bhttp && -x $bs_dir/xhttp && -x $bs_dir/routing ]] &&
+           cmp -s "$bs_dir/routing" <(btun_stack_render_routing) &&
+           btun_stack_verify_binary "$arch" core "$bs_dir/core" &&
+           btun_stack_verify_binary "$arch" bhttp "$bs_dir/bhttp" &&
+           btun_stack_verify_binary "$arch" xhttp "$bs_dir/xhttp"; then
+            echo 'BTUN COMPLETO JÁ ESTÁ ATUALIZADO.'
+            return 0
+        fi
+        for name in ssh-bhttp ssh-xhttp dt-bhttp dt-xhttp routing core; do
+            case "$(systemctl show -p ActiveState --value "$bs_prefix-$name.service")" in
+              inactive|failed) ;;
+              *) btun_stack_error 'Pare os serviços da opção 21 antes de atualizar. Nada foi alterado.'; return 1;;
+            esac
+        done
+        [[ -z $(find "$bs_dir" -mindepth 1 -maxdepth 1 ! -name core ! -name bhttp ! -name xhttp \
+          ! -name routing ! -name .managed ! -name core.sha256 ! -name bhttp.sha256 ! -name xhttp.sha256 -print) ]] ||
+            { btun_stack_error 'A instalação contém arquivos adicionais. Nada foi sobrescrito.'; return 1; }
+        previous=1
+    elif [[ -e $bs_dir || -L $bs_dir ]]; then
+        btun_stack_error "Diretório já existe e não pertence ao instalador: $bs_dir."; return 1
     fi
-    [[ ! -e $bs_dir && ! -L $bs_dir ]] || { btun_stack_error "Diretório já existe: $bs_dir."; return 1; }
     umask 077
-    work=$(mktemp -d "${bs_dir%/*}/.btun-build.XXXXXX") || return 1
-    trap 'rm -rf -- "$work"' EXIT
-    echo 'CONFERINDO O ZIP E COMPILANDO OS TRÊS SERVIDORES...'
-    # Copia antes da conferência para não extrair bytes de arquivo que possa mudar.
-    cp -- "$1" "$work/source.zip" || return 1
-    btun_stack_build "$work/source.zip" "$work" || return 1
-    chmod 0755 "$work/bin" || return 1
-    mv -nT -- "$work/bin" "$bs_dir" || return 1
-    [[ ! -e $work/bin ]] || { btun_stack_error 'Diretório criado por outra sessão; nada foi sobrescrito.'; return 1; }
+    work=$(mktemp -d "${bs_dir%/*}/.btun-download.XXXXXX") || return 1
+    trap '
+      if [[ -d $work/old ]] && (( ! committed )); then
+        if ! mv -nT -- "$work/old" "$bs_dir" || [[ -d $work/old ]]; then
+          btun_stack_error "Não foi possível restaurar os arquivos. Cópia preservada em $work/old."
+          exit 1
+        fi
+      fi
+      rm -rf -- "$work"
+    ' EXIT
+    install -d -m0755 -- "$work/new" || return 1
+    printf 'BAIXANDO E CONFERINDO BTUN 1.0.44 (%s)...\n' "$arch"
+    btun_stack_download "$arch" "$work/new" || return 1
+    chmod 0644 "$work"/new/*.sha256 "$work/new/.managed" || return 1
+    if (( previous )); then mv -T -- "$bs_dir" "$work/old" || return 1; fi
+    mv -nT -- "$work/new" "$bs_dir" || return 1
+    [[ ! -d $work/new ]] || { btun_stack_error 'Destino criado por outra sessão.'; return 1; }
+    committed=1
     echo 'BINÁRIOS INSTALADOS. NENHUM SERVIÇO FOI ATIVADO.'
 )
 
@@ -387,7 +422,7 @@ btun_stack_remove() (
         fi
     done
     if [[ -f $bs_pam && ! -L $bs_pam ]] && cmp -s "$bs_pam" <(btun_stack_render_pam); then rm -- "$bs_pam" || return 1; fi
-    rm -f -- "$bs_dir"/{core,bhttp,xhttp,routing,.managed} || return 1
+    rm -f -- "$bs_dir"/{core,bhttp,xhttp,core.sha256,bhttp.sha256,xhttp.sha256,routing,.managed} || return 1
     rmdir -- "$bs_dir" 2>/dev/null || :
     systemctl daemon-reload || return 1
     echo 'BTUN COMPLETO REMOVIDO. A OPÇÃO 18 NÃO FOI ALTERADA.'
