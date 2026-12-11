@@ -1,5 +1,9 @@
 from pathlib import Path
 import hashlib
+import os
+import pty
+import select
+import time
 import subprocess
 import unittest
 
@@ -23,7 +27,7 @@ class SshCreationSummary(unittest.TestCase):
             self.assertNotIn('read -p "${T[Opción]:-Opción}: " tipo_creacion',text)
             self.assertNotIn(" (SSH - TOKENID)",text)
 
-    def test_password_is_published_only_in_success_summary(self):
+    def test_password_is_passed_verbatim_but_not_reprinted(self):
         out = self.run_module(r'''
 clear(){ :; }
 vps_ssh_create_banner(){ :; }
@@ -38,9 +42,33 @@ vps_ssh_api(){
 }
 vps_ssh_create
 ''', "cliente\n senha teste % \n30\n\n\n")
-        self.assertEqual(out.count(" senha teste % "),1)
-        for label in ("👤 Usuário","🔑 Senha","📅 Vencimento","👥 Limite SSH","2027-01-10","TCP 80"):
+        self.assertNotIn(" senha teste % ", out)
+        for label in ("👤 Usuário","📅 Vencimento","👥 Limite SSH","2027-01-10","TCP 80"):
             self.assertIn(label,out)
+
+    def test_password_is_visible_before_pressing_enter(self):
+        master, slave = pty.openpty()
+        args = ["bash", "-c", 'source "$1"; clear(){ :; }; vps_ssh_create', "_", str(MODULE)]
+        try:
+            with subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, cwd=ROOT) as proc:
+                try:
+                    def expect(needle):
+                        deadline = time.monotonic() + 5
+                        buf = b""
+                        while needle not in buf:
+                            ready, _, _ = select.select([master], [], [], max(0, deadline - time.monotonic()))
+                            self.assertTrue(ready, (needle, buf))
+                            buf += os.read(master, 4096)
+                    expect("Usuário: ".encode())
+                    os.write(master, b"cliente\n")
+                    expect("Senha (visível): ".encode())
+                    os.write(master, b"senha-visivel-teste")
+                    expect(b"senha-visivel-teste")
+                finally:
+                    proc.terminate()
+        finally:
+            os.close(slave)
+            os.close(master)
 
     def test_active_rows_exclude_remote_destinations_and_native_dtproto(self):
         out = self.run_module(r'''

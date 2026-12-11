@@ -43,7 +43,7 @@ d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 39f844665c3e46f20995dab1286865477564f4227bd54d4e1cdd4e67431afa48 menu_hcr.sh
 0064dc3b64fc477cfe5974806b3ef2ab798d350b33fd82f66a89cb69c069f964 webpanel.sh
 b010b195a3945e9e50411169ea55126cfde6930c4009d6a002b271935fef3a4d firewall.sh
-5f7253b31dd143e2ed112718cdb63f724d88d40c5e456d342b3e536c47d711de menu_ssh_create.sh
+537627e670fb8dadf0b9cc154565a4347d9fd58f01eecf10a81571fbfc9bb3c3 menu_ssh_create.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
