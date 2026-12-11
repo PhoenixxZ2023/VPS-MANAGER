@@ -27,9 +27,9 @@ carregar_modulos() {
 a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-f821e6fab3a012c0f18eff5043dbc3ae03d5e495c6105f7732dc0aac8ad9900b menu_protocolos.sh
+48beb05fda09c21d81732f787cc00f76363efa412a82dede47d5931ae189b07d menu_protocolos.sh
 201c160ea47b2732ddaf723e362947fc94da0444dc4669e60b8e9974791f41df hcr-turbo/install.sh
-feae0aebd5ac92d6be344bb00311cad662a5da65873be699a24f5d878d416c85 hcr-turbo/menu.sh
+53fe24ea696bc2706725ab9766bc05892a3c7f290dfafe7ae3d10afe66ebeecd hcr-turbo/menu.sh
 cdd3c7c75418f5a0ab5533d0658947a06c75dd590baf89580da96cfe9b6624c4 menu_ssh_fingerprint.sh
 d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 MODULOS
@@ -1870,7 +1870,6 @@ echo -e "  ${C_NEON_YELLOW}6.${C_RST} ${M_OPT6}"
 echo -e "  ${C_NEON_YELLOW}7.${C_RST} ${M_OPT7}"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
 echo -e "  ${C_NEON_YELLOW}8.${C_RST} ${M_OPT8}"
-echo -e "  ${C_NEON_YELLOW}19.${C_RST} 🚀 ${PT_B}HCR FORJADO${PT_N}"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
 echo -e "  ${C_RED}88.${C_RST} ${M_OPT88}   |   ${C_RED}0.${C_RST} ${M_OPT0}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -1879,7 +1878,6 @@ read opcion
 case $opcion in
 1) menu_ssh ;;
 2) menu_instaladores ;;
-19) hcr_turbo_lab_menu || : ;;
 3) menu_banner ;;
 4) menu_puertos ;;
 5) menu_webpanel_gestion ;;
