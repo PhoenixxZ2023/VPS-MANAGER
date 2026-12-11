@@ -31,6 +31,7 @@ echo -e "${C_NEON_BLUE}╠══════════════════
     protocolo_opcao 18 "🚀 BHTTP V2 NATIVO (BTUN)"
     protocolo_opcao 19 "🚀 HCR FORJADO"
     protocolo_opcao 20 "🎮 HCR GAMER"
+    protocolo_opcao 21 "🌐 BTUN COMPLETO (1.0.44)"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -62,6 +63,7 @@ case $hopt in
 18) btun_bhttp2_menu ;;
 19) hcr_turbo_lab_menu || : ;;
 20) hcr_gamer_menu || : ;;
+21) btun_stack_menu || : ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
