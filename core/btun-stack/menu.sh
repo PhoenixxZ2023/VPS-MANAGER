@@ -8,16 +8,14 @@ btun_stack_pick() {
 }
 
 btun_stack_menu() (
-    local choice type port sshport cert key source fallback
-    fallback=/root/BTUN-1.0.44-servidor-source.zip
+    local choice type port sshport cert key
     while true; do
-        printf '\n%s\n' 'VPS-MANAGER  /  BTUN COMPLETO 1.0.44' '1. INSTALAR BINÁRIOS DO ZIP' \
+        printf '\n%s\n' 'VPS-MANAGER  /  BTUN COMPLETO 1.0.44' '1. INSTALAR / ATUALIZAR BINÁRIOS' \
             '2. CONFIGURAR PERFIL / ALTERAR PORTA' '3. INICIAR PERFIL' '4. PARAR PERFIL' \
             '5. VER STATUS' '6. VER LOGS' '8. DESINSTALAR BTUN COMPLETO' '0. VOLTAR PARA PROTOCOLOS'
         IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
         case "$choice" in
-            1) IFS= read -r -p "ZIP LOCAL DO SERVIDOR [$fallback]: " source || return 0
-               btun_stack_prepare "${source:-$fallback}" || : ;;
+            1) btun_stack_prepare || : ;;
             2) type=$(btun_stack_pick) || continue
                port=$(btun_stack_default_port "$type") || continue
                if [[ $type != core ]]; then

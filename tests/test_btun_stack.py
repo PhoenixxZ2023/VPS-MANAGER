@@ -53,9 +53,40 @@ class BtunStack(unittest.TestCase):
         syntax = subprocess.run(['bash', '-n'], input=out.stdout, text=True)
         self.assertEqual(syntax.returncode, 0)
 
-    def test_refuses_busy_port_and_unrecognized_zip(self):
+    def test_refuses_busy_port_and_unsupported_arch(self):
         self.assertNotEqual(self.shell('ss(){ echo ocupado; }; btun_stack_check_port 80').returncode, 0)
-        self.assertNotEqual(self.shell('btun_stack_extract /etc/os-release /tmp').returncode, 0)
+        self.assertNotEqual(self.shell('btun_stack_arch riscv64').returncode, 0)
+
+    def test_binaries_and_sidecars_for_both_architectures(self):
+        for arch in ('amd64', 'arm64'):
+            for name in ('core', 'bhttp', 'xhttp'):
+                path = ROOT / 'core' / 'btun-stack' / 'bin' / arch / name
+                elf = path.read_bytes()
+                self.assertEqual(elf[:4], b'\x7fELF')
+                self.assertEqual(int.from_bytes(elf[18:20], 'little'), 62 if arch == 'amd64' else 183)
+                expected = hashlib.sha256(elf).hexdigest()
+                self.assertEqual(path.with_name(name+'.sha256').read_text(), f'{expected}  {name}\n')
+                self.assertEqual(self.shell(f'btun_stack_digest {arch} {name}').stdout.strip(), expected)
+
+    def test_download_verification_rejects_tampering(self):
+        shell = r'''
+            d=$(mktemp -d); trap 'rm -rf -- "$d"' EXIT
+            curl() {
+                local dest path
+                while [[ $# -gt 2 ]]; do
+                    if [[ $1 == -o ]]; then dest=$2; shift; fi
+                    shift
+                done
+                if [[ $1 == -o ]]; then return 1; fi
+                path=${!#}
+                cp "core/btun-stack/bin/amd64/${path##*/}" "$dest"
+                if [[ $CORRUPT == yes && $path == */xhttp ]]; then echo lixo >> "$dest"; fi
+            }
+            mkdir "$d/install"
+            btun_stack_download amd64 "$d/install"
+        '''
+        self.assertEqual(self.shell('CORRUPT=no; '+shell).returncode, 0)
+        self.assertNotEqual(self.shell('CORRUPT=yes; '+shell).returncode, 0)
 
     def test_routing_unit_has_coupled_core_and_pam_restricts_system_users(self):
         unit = self.shell('btun_stack_render_routing_unit').stdout
