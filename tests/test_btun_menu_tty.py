@@ -1,3 +1,4 @@
+import os
 import pathlib
 import shutil
 import shlex
@@ -25,7 +26,10 @@ class BtunMenu(unittest.TestCase):
     def test_terminal_screens_have_separate_actions_and_back_navigation(self):
         command = ['script', '-qec', 'bash -c ' + shlex.quote(SCRIPT), '/dev/null']
         inputs = '21\n1\n\n2\n1\n80\n22\n\n3\n2\n\n4\n3\n\n5\n4\n\n6\n5\n\n6\n0\n8\n\n0\n0\n'
-        result = subprocess.run(command, cwd=ROOT, input=inputs, text=True, capture_output=True, timeout=10)
+        env = os.environ.copy()
+        env.pop('NO_COLOR', None)
+        result = subprocess.run(command, cwd=ROOT, input=inputs, text=True, capture_output=True,
+                                timeout=10, env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         screens = result.stdout.split('\x1b[H\x1b[2J')
         self.assertIn('@@PROTOCOLS@@', screens[0])
@@ -42,6 +46,21 @@ class BtunMenu(unittest.TestCase):
         for screen in [s for s in screens if 'ESCOLHA UM PERFIL' in s]:
             self.assertNotIn('RESULTADO:', screen)
             self.assertNotIn('21. 🌐', screen)
+        for number, label, accent, horizontal, result_marker, other in (
+            ('5', 'VER STATUS', '\x1b[1;96m', '━', 'status:dt-bhttp', '\x1b[1;95m'),
+            ('6', 'VER LOGS', '\x1b[1;95m', '┄', 'logs:dt-xhttp', '\x1b[1;96m'),
+        ):
+            self.assertIn(f'{accent}{number}. {accent}{label}', screens[1])
+            title = f'{accent}{number}. {label}'
+            chosen = [screen for screen in screens if title in screen]
+            self.assertTrue(any('ESCOLHA UM PERFIL' in screen for screen in chosen))
+            self.assertTrue(any('RESULTADO:' + result_marker in screen for screen in chosen))
+            for screen in chosen:
+                self.assertIn(accent + '╭' + horizontal * 40 + '╮', screen)
+                self.assertNotIn(other, screen)
+        for screen in [s for s in screens if 'CONFIGURAR PERFIL / ALTERAR PORTA' in s
+                       and 'ESCOLHA UM PERFIL' in s]:
+            self.assertIn('╭' + '─' * 40 + '╮', screen)
         self.assertIn('@@PROTOCOLS@@', screens[-1])
 
     def test_eof_in_profile_picker_exits_cleanly(self):

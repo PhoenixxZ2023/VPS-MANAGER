@@ -5,17 +5,31 @@ btun_stack_clear() {
 }
 
 btun_stack_row() {
-    local label=$1 style=$2 prefix=${3:-} width=38 fill
+    local label=$1 style=$2 prefix=${3:-} prefix_style=${4-$gold} width=38 fill
     fill=$((width - ${#prefix} - ${#label}))
     (( fill >= 0 )) || fill=0
-    printf '%s│%s  %s%s%s%s%s%*s%s│%s\n' "$border" "$reset" "$gold" "$prefix" "$style" "$label" "$reset" "$fill" '' "$border" "$reset"
+    printf '%s│%s  %s%s%s%s%s%*s%s│%s\n' "$border" "$reset" "$prefix_style" "$prefix" "$style" "$label" "$reset" "$fill" '' "$border" "$reset"
 }
 
 btun_stack_frame() {
+    local horizontal
+    case "${frame_style:-normal}" in
+        status) horizontal='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━' ;;
+        logs)   horizontal='┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄' ;;
+        *)      horizontal='────────────────────────────────────────' ;;
+    esac
     case "$1" in
-        top)  printf '%s╭────────────────────────────────────────╮%s\n' "$border" "$reset" ;;
-        line) printf '%s├────────────────────────────────────────┤%s\n' "$border" "$reset" ;;
-        end)  printf '%s╰────────────────────────────────────────╯%s\n\n' "$border" "$reset" ;;
+        top)  printf '%s╭%s╮%s\n' "$border" "$horizontal" "$reset" ;;
+        line) printf '%s├%s┤%s\n' "$border" "$horizontal" "$reset" ;;
+        end)  printf '%s╰%s╯%s\n\n' "$border" "$horizontal" "$reset" ;;
+    esac
+}
+
+# Apply the action theme only inside its selector and result screen.
+btun_stack_action_theme() {
+    case "$1" in
+        status) border=$cyan; accent=$cyan ;;
+        logs)   border=$magenta; accent=$magenta ;;
     esac
 }
 
@@ -36,21 +50,22 @@ btun_stack_header() {
     btun_stack_row 'CONFIGURAR PERFIL / ALTERAR PORTA' "$white" '2. '
     btun_stack_row 'INICIAR PERFIL' "$white" '3. '
     btun_stack_row 'PARAR PERFIL' "$white" '4. '
-    btun_stack_row 'VER STATUS' "$white" '5. '
-    btun_stack_row 'VER LOGS' "$white" '6. '
+    btun_stack_row 'VER STATUS' "$cyan" '5. ' "$cyan"
+    btun_stack_row 'VER LOGS' "$magenta" '6. ' "$magenta"
     btun_stack_row 'DESINSTALAR BTUN COMPLETO' "$red" '8. '
     btun_stack_row 'VOLTAR PARA PROTOCOLOS' "$white" '0. '
     btun_stack_frame end
 }
 
 btun_stack_pick() {
-    local value
+    local value frame_style=${3:-normal} border=$border accent=$gold
     local -n selected=$1
+    btun_stack_action_theme "$frame_style"
     while true; do
         btun_stack_clear
         btun_stack_title
         btun_stack_frame line
-        btun_stack_row "$2" "$gold"
+        btun_stack_row "$2" "$accent"
         btun_stack_frame line
         btun_stack_row 'BHTTP PARA SSH' "$white" '1. '
         btun_stack_row 'SSH_XHTTP (TLS)' "$white" '2. '
@@ -79,11 +94,12 @@ btun_stack_profile_label() {
 }
 
 btun_stack_action_header() {
-    local profile
+    local profile frame_style=${3:-normal} border=$border accent=$gold
+    btun_stack_action_theme "$frame_style"
     btun_stack_clear
     btun_stack_title
     btun_stack_frame line
-    btun_stack_row "$1" "$gold"
+    btun_stack_row "$1" "$accent"
     if [[ -n ${2:-} ]]; then
         profile=$(btun_stack_profile_label "$2") || return 1
         btun_stack_row "$profile" "$white"
@@ -93,11 +109,12 @@ btun_stack_action_header() {
 
 btun_stack_menu() (
     local choice type port sshport cert key action label
-    local gold='' white='' border='' green='' red='' reset=''
+    local gold='' white='' border='' green='' red='' cyan='' magenta='' reset=''
     local bs_dir bs_units bs_pam bs_prefix bs_sig
     btun_stack_paths
     if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
         gold=$'\033[1;93m'; white=$'\033[1;97m'; border=$'\033[1;90m'
+        cyan=$'\033[1;96m'; magenta=$'\033[1;95m'
         green=$'\033[1;92m'; red=$'\033[1;91m'; reset=$'\033[0m'
     fi
     while true; do
@@ -128,11 +145,11 @@ btun_stack_menu() (
                 case "$choice" in
                     3) action=start; label='INICIAR PERFIL' ;;
                     4) action=stop; label='PARAR PERFIL' ;;
-                    5) action=status; label='VER STATUS' ;;
-                    6) action=logs; label='VER LOGS' ;;
+                    5) action=status; label='5. VER STATUS' ;;
+                    6) action=logs; label='6. VER LOGS' ;;
                 esac
-                btun_stack_pick type "$label" || continue
-                btun_stack_action_header "$label" "$type"
+                btun_stack_pick type "$label" "$action" || continue
+                btun_stack_action_header "$label" "$type" "$action"
                 btun_stack_manage "$action" "$type" || : ;;
             8) btun_stack_action_header 'DESINSTALAR BTUN COMPLETO'
                btun_stack_remove || : ;;
