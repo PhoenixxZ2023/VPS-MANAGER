@@ -35,7 +35,7 @@ echo -e "${C_NEON_BLUE}╠══════════════════
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
 echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hopt
+IFS= read -r -p "${T[Seleccione una opción]:-Seleccione una opción}: " hopt || return 0
 case $hopt in
 1) bash /etc/vps-manager/core/xray/core_manager.sh ;;
 
