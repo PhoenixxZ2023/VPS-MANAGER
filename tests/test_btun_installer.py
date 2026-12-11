@@ -105,13 +105,13 @@ exit 2
         self.assertIn(f"{hashlib.sha256(fingerprints.read_bytes()).hexdigest()} menu_ssh_fingerprint.sh", entry)
         self.assertIn(f"{hashlib.sha256(protocols.read_bytes()).hexdigest()} menu_protocolos.sh", entry)
         # Run the actual protocol menu and legacy BHTTP submenu without VPS initialization.
-        start = entry.index("menu_bhttp() {")
-        body = entry[start:entry.index("\n}\n", start)+3]
+        legacy = ROOT / "core/menu_bhttp.sh"
+        self.assertIn(f"{hashlib.sha256(legacy.read_bytes()).hexdigest()} menu_bhttp.sh", entry)
         env = dict(os.environ, PATH=f"{self.mocks}:{os.environ['PATH']}",
                    TERM="xterm" if terminal else "dumb", NO_COLOR="", STATE=str(self.state), ENABLED=str(self.enabled),
                    UNIT=str(self.unit), LOG=str(self.log), MOCK_DOWNLOAD=str(self.download), **flags)
-        cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; source "$3"; ' +
-               body + "\nmenu_instaladores", "test", self.script, protocols, fingerprints]
+        cmd = ["bash", "-c", 'declare -A T=() TP=(); source "$1"; source "$2"; source "$3"; source "$4"; menu_instaladores',
+               "test", self.script, protocols, fingerprints, legacy]
         if terminal:
             cmd = ["script", "-qec", shlex.join(map(str, cmd)), "/dev/null"]
         run = subprocess.run(cmd, input=keys, text=True, capture_output=True, env=env, timeout=8)
