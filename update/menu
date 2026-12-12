@@ -44,6 +44,7 @@ d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
 0064dc3b64fc477cfe5974806b3ef2ab798d350b33fd82f66a89cb69c069f964 webpanel.sh
 b010b195a3945e9e50411169ea55126cfde6930c4009d6a002b271935fef3a4d firewall.sh
 537627e670fb8dadf0b9cc154565a4347d9fd58f01eecf10a81571fbfc9bb3c3 menu_ssh_create.sh
+eb35040aa0a30c0d22e1cabe7e851b73ea8317aefaf6b55df61c698be697dcd1 menu_ssh_online.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -265,7 +266,7 @@ case $opt in
 4) clear; echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗
  ${C_GREEN}       📋 LISTA DE USUARIOS Y VENCIMIENTO     ${C_NEON_BLUE} 
 ╚══════════════════════════════════════════════╝${C_RST}"; printf "${C_YELLOW}%-15s %-15s %-15s${C_RST}\n" "${TP[USUARIO]:-USUARIO}" "EXPIRA" "${TP[DÍAS RESTANTES]:-DÍAS RESTANTES}"; echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"; for user in $(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd); do exp_date=$(chage -l $user | grep "Account expires" | awk -F": " '{print $2}'); if [[ "$exp_date" != "never" && -n "$exp_date" ]]; then exp_fmt=$(date -d "$exp_date" "+%Y-%m-%d" 2>/dev/null); sec_exp=$(date -d "$exp_date" +%s 2>/dev/null); sec_now=$(date +%s); dias=$(( (sec_exp - sec_now) / 86400 )); [ $dias -lt 0 ] && dias=0; printf "%-15s %-15s %-15s\n" "$user" "$exp_fmt" "$dias ${TP[Días]:-Días}"; else printf "%-15s %-15s %-15s\n" "$user" "Ilimitado" "∞"; fi; done; read -p "Enter..." ;;
-5) clear; echo -e "${C_YELLOW}      ${T[VERIFICAR CONEXIONES EN VIVO]:-VERIFICAR CONEXIONES EN VIVO}      ${C_RST}"; ps -ef | grep -E "sshd|dropbear" | grep -v root | grep -v grep | awk '{print $1}' | sort | uniq -c | awk -v c="${TP[conexión(es)]:-conexión(es)}" '{print " 👤 "$2" -> "$1" "c}'; read -p "Enter..." ;;
+5) vps_ssh_online_menu ;;
 6) read -p "${T[Usuario]:-Usuario}: " user; read -p "${T[Nuevo Límite de IPs]:-Nuevo Límite de IPs}: " n_limite; echo "$n_limite" > "/etc/vps-manager/limite_${user}"; echo -e "${C_GREEN}[✔] ${T[Actualizado]:-Actualizado}.${C_RST}"; sleep 2 ;;
 7) read -p "${T[Usuario a Bloquear]:-Usuario a Bloquear}: " user; usermod -L $user; pkill -u $user; echo -e "${C_RED}[✔] ${T[BLOQUEADO]:-BLOQUEADO}.${C_RST}"; sleep 2 ;;
 8) read -p "${T[Usuario a Desbloquear]:-Usuario a Desbloquear}: " user; usermod -U $user; echo -e "${C_GREEN}[✔] ${T[DESBLOQUEADO]:-DESBLOQUEADO}.${C_RST}"; sleep 2 ;;
@@ -935,7 +936,12 @@ CPU_IDLE=$(( (i2+w2) - (i1+w1) ))
 if [ "$CPU_TOT" -gt 0 ]; then CPU_PER=$(( (100 * (CPU_TOT - CPU_IDLE)) / CPU_TOT )); else CPU_PER=0; fi
 [ "$CPU_PER" -gt 100 ] && CPU_PER=100; [ "$CPU_PER" -lt 0 ] && CPU_PER=0
 CPU_BAR=$(draw_bar $CPU_PER)
-CONECTADOS=$(ps -ef | grep -E "sshd|dropbear" | grep -v root | grep -v grep | wc -l)
+if SSH_ONLINE_ROWS=$(vps_ssh_online_rows); then
+    CONECTADOS=$(printf '%s\n' "$SSH_ONLINE_ROWS" | awk 'NF {n++} END {print n+0}')
+else
+    SSH_ONLINE_ROWS=""
+    CONECTADOS="?"
+fi
 USERS_CREADOS=$(awk -F: '$3 >= 1000 && $1 != "nobody" {c++} END{print c+0}' /etc/passwd)
 ST_SSH=$(chk_svc ssh sshd)
 ST_NGINX=$(chk_svc nginx)
@@ -956,6 +962,7 @@ echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_DOM}: ${C_RST} $SUBDOMINIO"
 echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_CPU}: ${C_RST} $CPU_BAR"
 echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_RAM}:${C_RST} $RAM_BAR ($RAM_STR)"
 echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_USR}: ${C_RST} ${C_NEON_YELLOW}${USERS_CREADOS}${C_RST} ${M_CREATED} ${C_NEON_BLUE}|${C_RST} ${C_NEON_YELLOW}${CONECTADOS}${C_RST} ${M_ONLINE}"
+vps_ssh_online_summary "$SSH_ONLINE_ROWS"
 echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
 echo -e "  ${C_NEON_BLUE}SSH: ${ST_SSH} ${C_NEON_BLUE}BADVPN: ${ST_UDPGW} ${C_NEON_BLUE}XRAY: ${ST_XRAY} ${C_NEON_BLUE}BHTTP: ${ST_BHTTP}"
 echo -e "  ${C_NEON_BLUE}SSL: ${ST_STUNNEL} ${C_NEON_BLUE}WS: ${ST_WS} ${C_NEON_BLUE}DROPBEAR: ${ST_DROPBEAR} ${C_NEON_BLUE}HCR: ${ST_HCR}"
