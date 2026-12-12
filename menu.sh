@@ -240,6 +240,11 @@ esac
 # GESTIÓN DE SSH
 # ==========================================
 menu_ssh() {
+    # Atualizações do menu também funcionam com um pacote de idioma anterior.
+    if [[ ${SYS_LANG:-pt} == pt ]]; then
+        T["Verificar Usuarios en Vivo"]="${PT_B}USUÁRIOS ONLINE${PT_N}"
+        T["VERIFICAR CONEXIONES EN VIVO"]="${PT_B}USUÁRIOS ONLINE${PT_N}"
+    fi
 while true; do
 clear
 echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
