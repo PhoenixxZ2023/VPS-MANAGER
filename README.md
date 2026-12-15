@@ -146,7 +146,9 @@ No menu principal (`menussh`), abra **9. TEMAS MANAGER**:
 fica salva na VPS e vale para os três menus: principal, Gestão de Usuários SSH
 e Conexões e Protocolos. Em terminais estreitos, a Grade usa uma coluna. As
 opções e os comandos existentes mantêm seus números. O Ciano coloca a visão
-geral, a tabela ON/OFF com portas e os atalhos em um só quadro. A opção 2 mostra a lista completa dos protocolos monitorados.
+geral e os atalhos em um quadro mais estreito. O status ON/OFF e as portas
+ficam apenas em **2. Conexões e Protocolos**, com os atalhos 1–10 à esquerda
+e 11–20 à direita quando houver espaço. Os atalhos 21 e 0 ficam abaixo.
 
 ON/OFF mostra o estado local do serviço. A porta só aparece quando o manager
 consegue associar um socket ativo ao processo da unidade; `*` indica loopback

@@ -131,43 +131,68 @@ vmt_prompt main
             with self.subTest(width=width):
                 out = self.run_shell(code, args=(width,))
                 lines = out.splitlines()
-                frame_width = min(width - 1, 76)
-                self.assertTrue(lines[0].startswith("╭") and lines[0].endswith("╮"))
-                self.assertTrue(lines[-1].startswith("╰") and lines[-1].endswith("╯"))
+                frame_width = max(31, min(width - 8, 62))
+                self.assertTrue(lines[0].startswith("┏") and lines[0].endswith("┓"))
+                self.assertTrue(lines[-1].startswith("┗") and lines[-1].endswith("┛"))
                 self.assertTrue(all(len(row) == frame_width for row in lines), out)
-                self.assertTrue(all(row.startswith(("│", "├")) and row.endswith(("│", "┤"))
+                self.assertTrue(all(row.startswith(("┃", "┣")) and row.endswith(("┃", "┫"))
                                     for row in lines[1:-1]), out)
                 self.assertIn("VISÃO GERAL", out)
                 self.assertIn("CPU 12%", out)
                 self.assertIn("RAM 38%", out)
                 self.assertIn("DISCO 24%", out)
                 self.assertIn("USUÁRIOS ONLINE: 3", out)
-                self.assertIn("SSH ATIVO 22", out)
-                self.assertRegex(out, r"BHTTP +● ON +80")
-                self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
-                self.assertRegex(out, r"HCR FORJADO +● ON +4430")
-                self.assertRegex(out, r"SSH XHTTP +· [?$]")
-                for port in ("4430", "8443", "12443* +"):
-                    self.assertIn(port, out)
-                self.assertIn("XRAY", out)
-                self.assertIn("ESTADO", out)
-                self.assertIn("PORTA", out)
-                self.assertIn("opção 2", out)
-                self.assertEqual(re.findall(r"^│ +([0-9]{1,2}) {2}", out, re.M),
+                for text in ("SSH ATIVO", "BHTTP", "STATUS DAS CONEXÕES", "HCR FORJADO"):
+                    self.assertNotIn(text, out)
+                self.assertEqual(re.findall(r"^┃ +([0-9]{1,2}) {2}", out, re.M),
                                  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "88", "0"])
-                self.assertLess(out.index("STATUS DAS CONEXÕES"), out.index("MENU PRINCIPAL"))
-                self.assertLess(out.index("VPS ›"), out.index("╰"))
+                self.assertLess(out.index("VPS ›"), out.index("┗"))
+
+    def test_main_never_queries_connection_status(self):
+        out = self.run_shell(r"""
+source core/menu_theme.sh
+vmt_init() { VMT_THEME=$theme VMT_COLS=$cols; }
+vmt_snapshot() { echo UNEXPECTED_PROBE; }
+vps_ssh_online_summary() { :; }
+for theme in ciano grade classico; do
+    for cols in 28 48 72 100; do vmt_main_view; done
+done
+""")
+        self.assertNotIn("UNEXPECTED_PROBE", out)
+        self.assertNotIn("STATUS DAS CONEXÕES", out)
+        self.assertNotIn("BHTTP", out)
+
+    def test_protocol_shortcuts_pair_1_to_10_with_11_to_20(self):
+        code = r"""
+source core/menu_protocolos.sh
+VMT_THEME=$2 VMT_COLS=$1
+vmt_protocol_choices
+"""
+        for theme in ("ciano", "grade", "classico"):
+            for width in (32, 48, 62, 70, 90):
+                with self.subTest(width=width, theme=theme):
+                    out = self.run_shell(code, args=(width, theme))
+                    rows = [re.findall(r"\b([0-9]{1,2})[.] ", line)
+                            for line in out.splitlines()]
+                    rows = [list(map(int, row)) for row in rows if row]
+                    if width >= 62:
+                        expected = [[i, i + 10] for i in range(1, 11)]
+                    else:
+                        expected = [[i] for i in range(1, 21)]
+                    self.assertEqual(rows, expected + [[21], [0]], out)
+                    self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
 
     def test_protocol_menu_retains_extended_status(self):
         out = self.run_shell(r"""
 source core/menu_theme.sh
 VMT_THEME=ciano VMT_COLS=62 VMT_SCREEN=protocolos
-declare -A VMT_STATE=([hcr.service]=active [hcr-server.service]=inactive
+declare -A VMT_STATE=([ssh.service]=active [hcr.service]=active [hcr-server.service]=inactive
                       [badvpn-7300.service]=active [xray.service]=active)
-declare -A VMT_PID=([hcr.service]=11 [badvpn-7300.service]=13 [xray.service]=14)
-declare -A VMT_BIND=([11]='8080*' [13]='7300*' [14]=443)
+declare -A VMT_PID=([ssh.service]=10 [hcr.service]=11 [badvpn-7300.service]=13 [xray.service]=14)
+declare -A VMT_BIND=([10]=22 [11]='8080*' [13]='7300*' [14]=443)
 vmt_connections
 """)
+        self.assertRegex(out, r"SSH +● ON +22")
         self.assertRegex(out, r"HCR 1[.]0 +● ON +8080[*]")
         self.assertRegex(out, r"XRAY +● ON +443")
         self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
@@ -224,7 +249,7 @@ menu_instaladores
                     return result.stdout
                 out = run("1\n0\n2\n0\n9\n2\n0\n")
                 self.assertNotIn("╔", out)
-                self.assertRegex(out, r"SSH / VPS +CIANO")
+                self.assertRegex(out, r"VPS +CIANO")
                 self.assertIn("GESTÃO DE USUÁRIOS SSH", out)
                 self.assertIn("CONEXÕES E PROTOCOLOS", out)
                 self.assertIn("VPS-MANAGER  /  GRADE", out)

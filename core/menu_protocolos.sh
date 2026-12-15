@@ -4,6 +4,46 @@ if ! declare -F vmt_init >/dev/null; then
     source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
 fi
 
+vmt_protocol_choices() {
+    local i j left_width=0 right_width=0 n cell padding back
+    local -a labels=(
+        '' 'CORE MANAGER · XRAY2026' 'OPENVPN' 'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT'
+        'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN' 'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
+        'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)'
+    )
+    for (( i=1; i<=10; i++ )); do
+        j=$((i+10))
+        n=${#labels[i]}
+        (( left_width >= n )) || left_width=$n
+        n=${#labels[j]}
+        (( right_width >= n )) || right_width=$n
+    done
+    # Measure labels (not ANSI bytes), keeping one spare column after the right option.
+    cell=$((VMT_COLS/2-2))
+    (( cell <= 36 )) || cell=36
+    (( cell >= left_width+5 )) || cell=$((left_width+5))
+
+    vmt_heading "$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')"
+    if (( cell+right_width+6 < VMT_COLS )); then
+        for (( i=1; i<=10; i++ )); do
+            j=$((i+10))
+            padding=$((cell-4-${#labels[i]}))
+            printf ' %s%2d.%s %s%s%s%*s%s│%s %s%2d.%s %s%s%s\n' \
+                "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET" "$padding" '' \
+                "$VMT_D" "$VMT_RESET" "$VMT_A" "$j" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[j]}" "$VMT_RESET"
+        done
+        i=21
+    else
+        i=1
+    fi
+    for (( ; i<=21; i++ )); do
+        printf ' %s%2d.%s %s%s%s\n' "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET"
+    done
+    back=$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')
+    printf ' %s 0.%s %s%s%s\n' "$VMT_A" "$VMT_RESET" "$VMT_B$VMT_TEXT" "$back" "$VMT_RESET"
+}
+
 menu_instaladores() {
 local VMT_SCREEN=protocolos hopt
 while true; do
@@ -12,16 +52,7 @@ vmt_init
 vmt_header "$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')"
 vmt_snapshot
 vmt_connections
-vmt_group "$(vmt_lang 'TÚNEIS E PROXIES' 'TÚNELES Y PROXIES' 'TUNNELS & PROXIES')" \
-    1 'CORE MANAGER · XRAY2026' 3 'HCR (1.0 / 2.0)' 6 'BHTTP' 7 'SSHWS / WEBSOCKET' \
-    15 'WSPROXY' 16 'TURBO MULTIPROXY' 17 'HAPROXY + XRAY' 18 'BHTTP V2 NATIVO (BTUN)' \
-    19 'HCR FORJADO' 20 'HCR GAMER' 21 'BTUN COMPLETO (1.0.44)'
-vmt_group "$(vmt_lang 'REDE E VPN' 'RED Y VPN' 'NETWORK & VPN')" \
-    2 'OPENVPN' 4 'UDP CUSTOM' 5 'SLOWDNS / DNSTT' 8 'BADVPN' 11 'ZIVPN UDP' 12 'HYSTERIA V1'
-vmt_group "$(vmt_lang 'SUPORTE' 'SOPORTE' 'SUPPORT')" \
-    9 'PHP' 10 "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')" 13 'SSL / TLS' 14 'DROPBEAR'
-vmt_group "$(vmt_lang 'NAVEGAÇÃO' 'NAVEGACIÓN' 'NAVIGATION')" \
-    0 "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')"
+vmt_protocol_choices
 vmt_prompt
 IFS= read -r hopt || return 0
 case $hopt in

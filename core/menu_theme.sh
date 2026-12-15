@@ -237,10 +237,6 @@ vmt_service() {
     local label=$1 colour
     shift
     vmt_state "$@"
-    if [[ ${VMT_BOX_TABLE:-0} == 1 ]]; then
-        vmt_box_service "$label"
-        return 0
-    fi
     colour=$VMT_D
     [[ $VMT_RESULT != ON ]] || colour=$VMT_OK
     if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 && ${VMT_SCREEN:-} =~ ^(main|protocolos)$ ]]; then
@@ -288,26 +284,19 @@ vmt_connections() {
 }
 
 vmt_services() {
+    vmt_service 'SSH' ssh.service sshd.service ssh.socket
     vmt_service 'BHTTP' bhttp.service bhttp-dtunnel.service superflash-bhttp.service turboproxy.service vps-btun-ssh-bhttp.service
-    if [[ ${VMT_BOX_TABLE:-0} != 1 ]]; then
-        vmt_service 'BHTTP V2 NATIVO' btun-bhttp2.service
-        vmt_service 'HCR 1.0' hcr.service
-    fi
+    vmt_service 'BHTTP V2 NATIVO' btun-bhttp2.service
+    vmt_service 'HCR 1.0' hcr.service
     vmt_service 'HCR 2.0' hcr-server.service
     vmt_service 'HCR FORJADO' hcr-turbo.service
-    [[ ${VMT_BOX_TABLE:-0} == 1 ]] || vmt_service 'HCR GAMER' hcr-gamer.service
-    if [[ ${VMT_BOX_TABLE:-0} == 1 ]]; then
-        vmt_service 'SSH XHTTP' vps-btun-ssh-xhttp.service
-    else
-        vmt_service 'SSH XHTTP (BTUN)' vps-btun-ssh-xhttp.service
-    fi
+    vmt_service 'HCR GAMER' hcr-gamer.service
+    vmt_service 'SSH XHTTP (BTUN)' vps-btun-ssh-xhttp.service
     vmt_service 'XRAY' xray.service
-    [[ ${VMT_BOX_TABLE:-0} == 1 ]] || vmt_service 'TURBO MULTIPROXY' turbo-multiproxy.service
-    if [[ ${VMT_SCREEN:-} == protocolos ]]; then
-        vmt_service 'BTUN COMPLETO' vps-btun-core.service vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service
-        vmt_service 'WSPROXY' wsproxy.service
-        vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service
-    fi
+    vmt_service 'TURBO MULTIPROXY' turbo-multiproxy.service
+    vmt_service 'BTUN COMPLETO' vps-btun-core.service vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service
+    vmt_service 'WSPROXY' wsproxy.service
+    vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service
 }
 
 vmt_clean_label() {
@@ -325,40 +314,14 @@ vmt_box_line() {
         row="${plain:0:fill-1}…"
         plain=$row
     fi
-    printf '%s│%s %s%s%*s %s│%s\n' "$VMT_LINE" "$VMT_RESET" "$row" "$VMT_RESET" \
-        "$((fill-${#plain}))" '' "$VMT_LINE" "$VMT_RESET"
+    printf '%s┃%s %s%s%*s %s┃%s\n' "$VMT_A" "$VMT_RESET" "$row" "$VMT_RESET" \
+        "$((fill-${#plain}))" '' "$VMT_A" "$VMT_RESET"
 }
 
 vmt_box_border() {
     local fill
     printf -v fill '%*s' "$((VMT_FRAME_WIDTH-2))" ''
-    printf '%s%s%s%s%s\n' "$VMT_LINE" "$1" "${fill// /─}" "$2" "$VMT_RESET"
-}
-
-vmt_box_table_row() {
-    local label=$1 state=$2 ports=$3 label_color=$4 state_color=$5
-    local a=$((VMT_BOX_LABEL-${#label})) b=$((VMT_BOX_STATE-${#state}))
-    local limit=$((VMT_FRAME_WIDTH-4-VMT_BOX_LABEL-VMT_BOX_STATE)) entry line='' pad
-    (( a > 0 )) || a=0
-    (( b > 0 )) || b=0
-    printf -v pad '%*s' "$((VMT_BOX_LABEL+VMT_BOX_STATE))" ''
-    local -a chunks=()
-    IFS=, read -r -a chunks <<< "$ports"
-    for entry in "${chunks[@]}"; do
-        if [[ -n $line ]] && (( ${#line}+${#entry}+1 > limit )); then
-            vmt_box_line "$label_color$label$VMT_RESET$(printf '%*s' "$a" '')$state_color$state$VMT_RESET$(printf '%*s' "$b" '')$VMT_TEXT$line"
-            label=$pad state='' a=0 b=0 label_color=''
-            line=''
-        fi
-        line="${line:+$line,}$entry"
-    done
-    vmt_box_line "$label_color$label$VMT_RESET$(printf '%*s' "$a" '')$state_color$state$VMT_RESET$(printf '%*s' "$b" '')$VMT_TEXT$line"
-}
-
-vmt_box_service() {
-    local icon=○ color=$VMT_D
-    case $VMT_RESULT in ON) icon=● color=$VMT_OK;; '?') icon=·;; esac
-    vmt_box_table_row "$1" "$icon $VMT_RESULT" "$VMT_PORTS" "$VMT_B$VMT_TEXT" "$color"
+    printf '%s%s%s%s%s\n' "$VMT_A" "$1" "${fill// /━}" "$2" "$VMT_RESET"
 }
 
 vmt_box_prompt() {
@@ -368,9 +331,9 @@ vmt_box_prompt() {
     else
         prompt=$(vmt_lang 'Digite a opção:' 'Escriba la opción:' 'Enter an option:')
     fi
-    vmt_box_border ├ ┤
+    vmt_box_border ┣ ┫
     vmt_box_line "${VMT_A}VPS ›$VMT_RESET  $VMT_D$prompt"
-    vmt_box_border ╰ ╯
+    vmt_box_border ┗ ┛
     VMT_FRAME_CURSOR=0
     if [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; then
         # Volte ao campo de entrada após desenhar a borda inferior.
@@ -395,46 +358,30 @@ vmt_box_options() {
 }
 
 vmt_main_ciano() {
-    local VMT_BOX_TABLE=1 VMT_BOX_LABEL VMT_BOX_STATE=7 note title overview ssh online cpu stats uptime names ssh_port
-    VMT_FRAME_WIDTH=$((VMT_COLS-1))
-    (( VMT_FRAME_WIDTH <= 76 )) || VMT_FRAME_WIDTH=76
-    (( VMT_FRAME_WIDTH < 55 )) || VMT_BOX_STATE=11
-    VMT_BOX_LABEL=$((VMT_FRAME_WIDTH-24))
-    (( VMT_BOX_LABEL >= 12 )) || VMT_BOX_LABEL=12
-    (( VMT_BOX_LABEL <= 43 )) || VMT_BOX_LABEL=43
+    local overview online cpu stats uptime names
+    # Deixe margem à direita no celular, mas aproveite terminais estreitos.
+    VMT_FRAME_WIDTH=$((VMT_COLS-8))
+    (( VMT_FRAME_WIDTH >= 31 )) || VMT_FRAME_WIDTH=31
+    (( VMT_FRAME_WIDTH <= 62 )) || VMT_FRAME_WIDTH=62
 
-    vmt_snapshot
-    vmt_state ssh.service sshd.service ssh.socket
-    case $VMT_RESULT in
-        ON)
-            ssh_port=${VMT_PORTS%%,*}
-            [[ $ssh_port == "$VMT_PORTS" ]] || ssh_port+=' +'
-            ssh="$(vmt_lang '● SSH ATIVO' '● SSH ACTIVO' '● SSH ACTIVE') $ssh_port";;
-        OFF) ssh="$(vmt_lang '○ SSH INATIVO' '○ SSH INACTIVO' '○ SSH INACTIVE')";;
-        *) ssh='· SSH ?';;
-    esac
-    local ssh_color=$VMT_D
-    [[ $VMT_RESULT != ON ]] || ssh_color=$VMT_OK
     cpu="CPU $CPU_PER%"
     online="$(vmt_lang 'USUÁRIOS ONLINE' 'USUARIOS EN LÍNEA' 'USERS ONLINE'): $CONECTADOS"
     uptime=$(awk '{n=int($1/3600); printf "%dd %02dh",int(n/24),n%24}' /proc/uptime 2>/dev/null) || :
     stats="RAM $RAM_PER% · $(vmt_lang 'DISCO' 'DISCO' 'DISK') $DISK_PER"
-    vmt_box_border ╭ ╮
-    local tag="$(vmt_theme_name ciano)" bar='● ● ●  SSH / VPS' pad
+    vmt_box_border ┏ ┓
+    local tag bar='● ● ●  VPS' pad
+    tag=$(vmt_theme_name ciano)
     printf -v pad '%*s' "$((VMT_FRAME_WIDTH-4-${#bar}-${#tag}))" ''
     vmt_box_line "$VMT_D$bar$pad$VMT_A$tag"
-    vmt_box_border ├ ┤
+    vmt_box_border ┣ ┫
     vmt_box_line "${VMT_A}VPS-MANAGER"
     overview=$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')
     vmt_box_line "$VMT_D$overview"
-    if (( ${#ssh}+${#cpu}+${#online}+6 <= VMT_FRAME_WIDTH-4 )); then
-        vmt_box_line "$ssh_color$ssh$VMT_RESET   $VMT_B$VMT_TEXT$cpu   $online"
-    elif (( ${#ssh}+${#cpu}+2 <= VMT_FRAME_WIDTH-4 )); then
-        vmt_box_line "$ssh_color$ssh$VMT_RESET  $VMT_B$VMT_TEXT$cpu"
-        vmt_box_line "$VMT_B$VMT_TEXT$online"
+    if (( ${#cpu}+${#online}+3 <= VMT_FRAME_WIDTH-4 )); then
+        vmt_box_line "$VMT_B$VMT_TEXT$cpu   $online"
     else
-        vmt_box_line "$ssh_color$ssh"
-        vmt_box_line "$VMT_B$VMT_TEXT$cpu · $online"
+        vmt_box_line "$VMT_B$VMT_TEXT$cpu"
+        vmt_box_line "$VMT_B$VMT_TEXT$online"
     fi
     if (( ${#stats}+${#uptime}+3 <= VMT_FRAME_WIDTH-4 )); then
         vmt_box_line "$VMT_D$stats${uptime:+ · $uptime}"
@@ -448,18 +395,7 @@ vmt_main_ciano() {
         done < <(vps_ssh_online_summary "$SSH_ONLINE_ROWS")
     fi
 
-    vmt_box_border ├ ┤
-    title=$(vmt_lang 'STATUS DAS CONEXÕES' 'ESTADO DE CONEXIONES' 'CONNECTION STATUS')
-    if (( ${#title} >= VMT_BOX_LABEL )); then
-        vmt_box_line "$VMT_A$title"
-        title=$(vmt_lang 'PROTOCOLO' 'PROTOCOLO' 'PROTOCOL')
-    fi
-    vmt_box_table_row "$title" "$(vmt_lang 'ESTADO' 'ESTADO' 'STATE')" "$(vmt_lang 'PORTA' 'PUERTO' 'PORT')" "$VMT_A" "$VMT_D"
-    vmt_services
-    note=$(vmt_lang 'Mais protocolos: opção 2' 'Más protocolos: opción 2' 'More protocols: option 2')
-    vmt_box_line "$VMT_D$note"
-
-    vmt_box_border ├ ┤
+    vmt_box_border ┣ ┫
     vmt_box_line "$VMT_A$(vmt_lang 'MENU PRINCIPAL' 'MENÚ PRINCIPAL' 'MAIN MENU')"
     vmt_box_options \
         1 "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" \
@@ -485,13 +421,10 @@ vmt_main_view() {
     fi
     vmt_header "$(vmt_lang 'MENU PRINCIPAL' 'MENÚ PRINCIPAL' 'MAIN MENU')"
     vmt_heading "$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')"
-    vmt_snapshot
-    vmt_service 'SSH' ssh.service sshd.service ssh.socket
     printf ' CPU %s%%  |  RAM %s%%  |  %s %s\n' "$CPU_PER" "$RAM_PER" "$(vmt_lang 'DISCO' 'DISCO' 'DISK')" "$DISK_PER"
     printf ' %s: %s  |  %s: %s\n' "$(vmt_clean_label "$M_CREATED")" "$USERS_CREADOS" "$(vmt_clean_label "$M_ACT")" "$CONECTADOS"
     vps_ssh_online_summary "$SSH_ONLINE_ROWS"
     printf ' %s: %s\n %s: %s\n %s: %s\n' "$(vmt_clean_label "$M_OS")" "$OS" "$M_IP" "$IP" "$(vmt_clean_label "$M_DOM")" "$(vmt_clean_label "$SUBDOMINIO")"
-    vmt_connections
     show2=$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')
     vmt_group "$(vmt_lang 'ACESSO E PROTOCOLOS' 'ACCESO Y PROTOCOLOS' 'ACCESS & PROTOCOLS')" \
         1 "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" 2 "$show2" \
