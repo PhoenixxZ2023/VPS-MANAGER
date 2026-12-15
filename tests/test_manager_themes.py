@@ -176,13 +176,13 @@ vmt_protocol_choices
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
                     if width >= 62:
-                        expected = [[i, i + 10] for i in range(1, 11)]
+                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21]]
                     else:
-                        expected = [[i] for i in range(1, 21)]
-                    self.assertEqual(rows, expected + [[21], [0]], out)
+                        expected = [[i] for i in range(1, 22)] + [[0]]
+                    self.assertEqual(rows, expected, out)
                     self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
 
-    def test_protocol_menu_retains_extended_status(self):
+    def test_protocol_menu_only_shows_running_services(self):
         out = self.run_shell(r"""
 source core/menu_theme.sh
 VMT_THEME=ciano VMT_COLS=62 VMT_SCREEN=protocolos
@@ -195,8 +195,33 @@ vmt_connections
         self.assertRegex(out, r"SSH +● ON +22")
         self.assertRegex(out, r"HCR 1[.]0 +● ON +8080[*]")
         self.assertRegex(out, r"XRAY +● ON +443")
-        self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
+        self.assertNotIn("HCR 2.0", out)
+        self.assertNotIn("OFF", out)
+        self.assertNotIn("HCR FORJADO", out)
+        self.assertIn("* só local", out)
+        self.assertNotIn("? porta", out)
         self.assertRegex(out, r"BADVPN +● ON +7300[*]")
+
+    def test_protocol_status_appears_only_while_active(self):
+        out = self.run_shell(r"""
+source core/menu_theme.sh
+VMT_THEME=ciano VMT_COLS=70 VMT_SCREEN=protocolos
+declare -A VMT_STATE=([hcr-turbo.service]=inactive) VMT_PID=() VMT_BIND=()
+vmt_connections
+echo ACTIVATED
+VMT_STATE[hcr-turbo.service]=active
+vmt_connections
+echo STOPPED
+VMT_STATE[hcr-turbo.service]=inactive
+vmt_connections
+""")
+        before, transition = out.split("ACTIVATED\n")
+        active, stopped = transition.split("STOPPED\n")
+        for screen in (before, stopped):
+            self.assertIn("Nenhuma conexão ativa.", screen)
+            self.assertNotIn("HCR FORJADO", screen)
+        self.assertRegex(active, r"HCR FORJADO +● ON +[?]")
+        self.assertIn("? porta não confirmada", active)
 
     def test_protocol_shortcuts_open_existing_handlers(self):
         out = self.run_shell(r'''

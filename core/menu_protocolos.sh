@@ -5,16 +5,16 @@ if ! declare -F vmt_init >/dev/null; then
 fi
 
 vmt_protocol_choices() {
-    local i j left_width=0 right_width=0 n cell padding back
+    local i j left left_width=0 right_width=0 n cell padding
     local -a labels=(
-        '' 'CORE MANAGER · XRAY2026' 'OPENVPN' 'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT'
+        "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER · XRAY2026' 'OPENVPN' 'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT'
         'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN' 'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
         'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)'
     )
-    for (( i=1; i<=10; i++ )); do
-        j=$((i+10))
-        n=${#labels[i]}
+    for (( i=1; i<=11; i++ )); do
+        left=$((i%11)) j=$((i+10))
+        n=${#labels[left]}
         (( left_width >= n )) || left_width=$n
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
@@ -26,22 +26,19 @@ vmt_protocol_choices() {
 
     vmt_heading "$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')"
     if (( cell+right_width+6 < VMT_COLS )); then
-        for (( i=1; i<=10; i++ )); do
-            j=$((i+10))
-            padding=$((cell-4-${#labels[i]}))
+        for (( i=1; i<=11; i++ )); do
+            left=$((i%11)) j=$((i+10))
+            padding=$((cell-4-${#labels[left]}))
             printf ' %s%2d.%s %s%s%s%*s%s│%s %s%2d.%s %s%s%s\n' \
-                "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET" "$padding" '' \
+                "$VMT_A" "$left" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[left]}" "$VMT_RESET" "$padding" '' \
                 "$VMT_D" "$VMT_RESET" "$VMT_A" "$j" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[j]}" "$VMT_RESET"
         done
-        i=21
     else
-        i=1
+        for (( i=1; i<=21; i++ )); do
+            printf ' %s%2d.%s %s%s%s\n' "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET"
+        done
+        printf ' %s 0.%s %s%s%s\n' "$VMT_A" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[0]}" "$VMT_RESET"
     fi
-    for (( ; i<=21; i++ )); do
-        printf ' %s%2d.%s %s%s%s\n' "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET"
-    done
-    back=$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')
-    printf ' %s 0.%s %s%s%s\n' "$VMT_A" "$VMT_RESET" "$VMT_B$VMT_TEXT" "$back" "$VMT_RESET"
 }
 
 menu_instaladores() {
