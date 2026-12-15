@@ -169,18 +169,50 @@ VMT_THEME=$2 VMT_COLS=$1
 vmt_protocol_choices
 """
         for theme in ("ciano", "grade", "classico"):
-            for width in (32, 48, 62, 70, 90):
+            for width in (32, 48, 70, 90):
                 with self.subTest(width=width, theme=theme):
                     out = self.run_shell(code, args=(width, theme))
-                    rows = [re.findall(r"\b([0-9]{1,2})[.] ", line)
+                    rows = [re.findall(r"\[([0-9]{2})\] [.] ", line)
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
-                    if width >= 62:
+                    if width >= 70:
                         expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21]]
                     else:
                         expected = [[i] for i in range(1, 22)] + [[0]]
                     self.assertEqual(rows, expected, out)
                     self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
+
+    def test_complete_ciano_protocol_menu_stays_inside_frame(self):
+        code = r"""
+source core/menu_protocolos.sh
+clear() { :; }
+COLUMNS=$1
+vmt_snapshot() {
+    declare -gA VMT_STATE=([ssh.service]=active [bhttp.service]=active
+        [hcr-turbo.service]=inactive [badvpn-7300.service]=active [xray.service]=active)
+    declare -gA VMT_PID=([ssh.service]=11 [bhttp.service]=12 [badvpn-7300.service]=13)
+    declare -gA VMT_BIND=([11]=22 [12]=80 [13]='7100* 7200* 7300*')
+}
+menu_instaladores
+"""
+        for width in (32, 48, 64, 70, 100):
+            with self.subTest(width=width):
+                out = self.run_shell(code, "00\n", (width,))
+                lines = out.splitlines()
+                self.assertTrue(lines[0].startswith("┏"))
+                self.assertTrue(lines[-1].startswith("┗"))
+                self.assertTrue(all(len(line) == min(width-1, 72) for line in lines), out)
+                self.assertTrue(all(line.startswith(("┃", "┣")) and line.endswith(("┃", "┫"))
+                                    for line in lines[1:-1]), out)
+                self.assertRegex(out, r"BHTTP {1,18}● ON +80")
+                self.assertIn("7100*,7200*,7300*", out)
+                self.assertIn("? porta não confirmada", out)
+                self.assertIn("[01] . CORE MANAGER", out)
+                self.assertIn("XRAY2026", out)
+                self.assertNotIn("…", out)
+                self.assertLess(out.index("VPS ›"), out.index("┗"))
+                if width >= 70:
+                    self.assertRegex(out, r"\[00\].*│.*\[21\]")
 
     def test_protocol_menu_only_shows_running_services(self):
         out = self.run_shell(r"""
@@ -233,7 +265,7 @@ menu_bhttp(){ echo TEST-BHTTP; }
 hcr_turbo_lab_menu(){ echo TEST-FORJADO; }
 btun_stack_menu(){ echo TEST-BTUN; }
 menu_instaladores
-''', "3\n6\n19\n21\n0\n")
+''', "03\n06\n19\n21\n00\n")
         for token in ("TEST-HCR", "TEST-BHTTP", "TEST-FORJADO", "TEST-BTUN"):
             self.assertEqual(out.count(token), 1)
 

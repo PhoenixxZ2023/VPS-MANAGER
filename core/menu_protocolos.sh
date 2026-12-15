@@ -4,14 +4,29 @@ if ! declare -F vmt_init >/dev/null; then
     source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
 fi
 
+vmt_protocol_line() {
+    if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
+        vmt_box_line "$1"
+    else
+        printf ' %s\n' "$1"
+    fi
+}
+
+vmt_protocol_choice() {
+    printf '%s[%02d]%s . %s%s%s' "$VMT_A" "$1" "$VMT_RESET" "$VMT_B$VMT_TEXT" "$2" "$VMT_RESET"
+}
+
 vmt_protocol_choices() {
-    local i j left left_width=0 right_width=0 n cell padding
+    local i j left left_width=0 right_width=0 n cell padding head row rest cut
     local -a labels=(
-        "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER · XRAY2026' 'OPENVPN' 'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT'
-        'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN' 'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
+        "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER XRAY2026' 'OPENVPN'
+        'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
+        'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
         'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)'
     )
+    local available=$((VMT_COLS-2)) prefix=7
+    if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
     for (( i=1; i<=11; i++ )); do
         left=$((i%11)) j=$((i+10))
         n=${#labels[left]}
@@ -19,39 +34,72 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    # Measure labels (not ANSI bytes), keeping one spare column after the right option.
-    cell=$((VMT_COLS/2-2))
+    # Conte apenas as colunas visíveis: dois atalhos, espaços e divisor.
+    cell=$(( (available-3)/2 ))
     (( cell <= 36 )) || cell=36
-    (( cell >= left_width+5 )) || cell=$((left_width+5))
-
-    vmt_heading "$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')"
-    if (( cell+right_width+6 < VMT_COLS )); then
+    (( cell >= left_width+prefix )) || cell=$((left_width+prefix))
+    head=$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')
+    if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
+        vmt_box_border ┣ ┫
+        vmt_protocol_line "$VMT_A$head$VMT_RESET"
+    else
+        vmt_heading "$head"
+    fi
+    if (( cell+right_width+prefix+3 <= available )); then
         for (( i=1; i<=11; i++ )); do
             left=$((i%11)) j=$((i+10))
-            padding=$((cell-4-${#labels[left]}))
-            printf ' %s%2d.%s %s%s%s%*s%s│%s %s%2d.%s %s%s%s\n' \
-                "$VMT_A" "$left" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[left]}" "$VMT_RESET" "$padding" '' \
-                "$VMT_D" "$VMT_RESET" "$VMT_A" "$j" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[j]}" "$VMT_RESET"
+            printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
+            vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding $VMT_D│$VMT_RESET $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
-        for (( i=1; i<=21; i++ )); do
-            printf ' %s%2d.%s %s%s%s\n' "$VMT_A" "$i" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[i]}" "$VMT_RESET"
+        for (( i=1; i<=22; i++ )); do
+            left=$((i%22))
+            rest=${labels[left]}
+            row=$(vmt_protocol_choice "$left" '')
+            while (( ${#rest} > available-prefix && available-prefix > 0 )); do
+                cut=${rest:0:available-prefix}
+                [[ $cut != *' '* ]] || cut=${cut% *}
+                vmt_protocol_line "$row$VMT_B$VMT_TEXT$cut$VMT_RESET"
+                rest=${rest:${#cut}}
+                rest=${rest# }
+                printf -v row '%*s' "$prefix" ''
+            done
+            vmt_protocol_line "$row$VMT_B$VMT_TEXT$rest$VMT_RESET"
         done
-        printf ' %s 0.%s %s%s%s\n' "$VMT_A" "$VMT_RESET" "$VMT_B$VMT_TEXT" "${labels[0]}" "$VMT_RESET"
     fi
 }
 
+vmt_protocol_box_status() {
+    local row VMT_EMBED_STATUS=1 VMT_COLS=$((VMT_FRAME_WIDTH-4))
+    vmt_box_border ┣ ┫
+    while IFS= read -r row; do
+        [[ -z $row ]] || vmt_box_line "${row# }"
+    done < <(vmt_connections)
+}
+
 menu_instaladores() {
-local VMT_SCREEN=protocolos hopt
+local VMT_SCREEN=protocolos VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 hopt title
 while true; do
 clear
 vmt_init
-vmt_header "$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')"
+VMT_FRAME_WIDTH=0
+title=$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')
+if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
+    VMT_FRAME_WIDTH=$((VMT_COLS-1))
+    (( VMT_FRAME_WIDTH <= 72 )) || VMT_FRAME_WIDTH=72
+    vmt_box_border ┏ ┓
+    vmt_box_line "${VMT_A}VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
+    vmt_box_line "$VMT_B$VMT_TEXT$title"
+else
+    vmt_header "$title"
+fi
 vmt_snapshot
-vmt_connections
+if (( VMT_FRAME_WIDTH > 0 )); then vmt_protocol_box_status; else vmt_connections; fi
 vmt_protocol_choices
-vmt_prompt
+if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_prompt; else vmt_prompt; fi
 IFS= read -r hopt || return 0
+vmt_after_box_input
+case $hopt in 0[0-9]) hopt=${hopt#0};; esac
 case $hopt in
 1) bash /etc/vps-manager/core/xray/core_manager.sh ;;
 

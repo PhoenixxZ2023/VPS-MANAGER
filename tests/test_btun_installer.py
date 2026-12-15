@@ -123,7 +123,7 @@ exit 2
         out = self.run_menu("update/menu", "6\n0\n18\n0\n0\n").stdout
         legacy = out.split("INSTALAR BHTTP PROXY", 1)[1].split("GERENCIADOR", 1)[0]
         self.assertNotIn("NATIVO (BTUN)", legacy.split("TURBOPROXY-VPN", 1)[1].split("Volver al Menú Anterior", 1)[0])
-        self.assertIn("18. ", out)
+        self.assertIn("[18] . BHTTP V2 NATIVO", out)
         self.assertIn("VOLTAR PARA PROTOCOLOS", out)
 
     @unittest.skipUnless(shutil.which("script"), "util-linux script is required")

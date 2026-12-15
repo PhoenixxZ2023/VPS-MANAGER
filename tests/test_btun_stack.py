@@ -16,7 +16,7 @@ class BtunStack(unittest.TestCase):
         out = self.shell('declare -A T TP; clear(){ :; }; source core/menu_protocolos.sh; menu_instaladores', '21\n0\n0\n')
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn('BTUN COMPLETO 1.0.44', out.stdout)
-        self.assertIn('18.', out.stdout)
+        self.assertIn('[18] . BHTTP V2 NATIVO', out.stdout)
         for name in ('menu_protocolos.sh', 'btun-stack/install.sh', 'btun-stack/menu.sh', 'btun-stack/routing.sh'):
             digest = hashlib.sha256((ROOT / 'core' / name).read_bytes()).hexdigest()
             for bootstrap in ('menu.sh', 'update/menu'):

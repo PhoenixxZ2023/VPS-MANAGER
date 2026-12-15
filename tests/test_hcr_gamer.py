@@ -31,7 +31,7 @@ class HcrGamerTests(unittest.TestCase):
           menu_instaladores
         ''', '20\n0\n0\n')
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn('20.', out.stdout)
+        self.assertIn('[20] . HCR GAMER', out.stdout)
         self.assertIn('VPS-MANAGER  /  PROTOCOLOS', out.stdout)
         self.assertIn('PORTA:', out.stdout)
 
