@@ -125,25 +125,46 @@ vps_ssh_online_summary() { :; }
 CPU_PER=12 RAM_PER=38 DISK_PER=24% CONECTADOS=3 USERS_CREADOS=20
 OS="Ubuntu 22.04.5 LTS" M_CREATED=CRIADOS IP=192.0.2.10 SUBDOMINIO=vpn.example.org
 vmt_main_view
-vmt_prompt
+vmt_prompt main
 """
-        for width in (36, 40, 48, 70, 100):
+        for width in (32, 36, 40, 48, 70, 100):
             with self.subTest(width=width):
                 out = self.run_shell(code, args=(width,))
                 lines = out.splitlines()
-                self.assertTrue(lines[0].startswith("╭") and lines[0].endswith("╮"))
-                self.assertEqual(len(lines[0]), len(lines[1]))
-                self.assertEqual(len(lines[0]), len(lines[2]))
+                self.assertTrue(lines[0].startswith("VPS-MANAGER / CIANO"))
                 self.assertTrue(all(len(line) < width for line in lines), out)
-                self.assertIn("ESTADO", out)
-                self.assertIn("PORTA", out)
-                self.assertRegex(out, r"BHTTP +● ON +80")
-                self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
-                self.assertIn("4430,8443,12443* +", out)
-                self.assertEqual(re.findall(r"^ +([0-9]+) {3}", out, re.M),
-                                 ["1", "2", "6", "8", "9", "3", "4", "5", "7", "88", "0"])
-                self.assertLess(out.index("VISÃO GERAL"), out.index("STATUS DAS CONEXÕES"))
-                self.assertLess(out.index("STATUS DAS CONEXÕES"), out.index("MENU PRINCIPAL"))
+                self.assertLessEqual(len(lines), 23, out)
+                self.assertIn("SSH ON 22", out)
+                self.assertIn("BHTTP ON 80", out)
+                self.assertIn("HCR FORJADO ON 4430", out)
+                self.assertNotIn("HCR 2.0", out)
+                self.assertIn("1 OFF", out)
+                self.assertIn("DETALHES: 2", out)
+                self.assertEqual(re.findall(r"^ +([0-9]+)[.] ", out, re.M),
+                                 ["1", "2", "3", "4", "5", "6", "7", "8", "9", "88", "0"])
+                self.assertLess(out.index("CONEXÕES ATIVAS"), out.index("MENU PRINCIPAL"))
+
+    def test_ciano_summary_bounds_rows_and_protocol_menu_keeps_them_all(self):
+        out = self.run_shell(r"""
+source core/menu_theme.sh
+VMT_THEME=ciano VMT_COLS=62
+declare -A VMT_STATE=([ssh.service]=active [bhttp.service]=active [hcr.service]=active
+                      [hcr-server.service]=inactive [xray.service]=active)
+declare -A VMT_PID=([ssh.service]=11 [bhttp.service]=12 [hcr.service]=13 [xray.service]=14)
+declare -A VMT_BIND=([11]=22 [12]=80 [13]='8080*' [14]=443)
+active=0 inactive=0 unknown=0
+VMT_SCREEN=main VMT_SUMMARIZE=1
+vmt_connections
+printf 'counts %s/%s/%s\n' "$active" "$inactive" "$unknown"
+VMT_SCREEN=protocolos VMT_SUMMARIZE=0
+vmt_connections
+""")
+        summary, full = out.split("counts 4/1/8\n")
+        self.assertIn("HCR 1.0 ON 8080*", summary)
+        self.assertNotIn("XRAY", summary)
+        self.assertRegex(full, r"XRAY +● ON +443")
+        self.assertRegex(full, r"HCR 2[.]0 +○ OFF +—")
+        self.assertIn("BADVPN", full)
 
     def test_protocol_shortcuts_open_existing_handlers(self):
         out = self.run_shell(r'''
@@ -196,7 +217,7 @@ menu_instaladores
                     return result.stdout
                 out = run("1\n0\n2\n0\n9\n2\n0\n")
                 self.assertNotIn("╔", out)
-                self.assertIn("VPS-MANAGER  /  CIANO", out)
+                self.assertIn("VPS-MANAGER / CIANO", out)
                 self.assertIn("GESTÃO DE USUÁRIOS SSH", out)
                 self.assertIn("CONEXÕES E PROTOCOLOS", out)
                 self.assertIn("VPS-MANAGER  /  GRADE", out)
