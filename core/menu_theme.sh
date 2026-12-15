@@ -15,13 +15,16 @@ vmt_init() {
     if [[ ! $cols =~ ^[1-9][0-9]{0,3}$ && -t 1 ]]; then cols=$(tput cols 2>/dev/null) || cols=; fi
     [[ $cols =~ ^[1-9][0-9]{0,3}$ ]] || cols=48
     VMT_COLS=$cols
-    VMT_A= VMT_B= VMT_D= VMT_OK= VMT_WARN= VMT_RESET=
+    VMT_A= VMT_B= VMT_D= VMT_OK= VMT_WARN= VMT_RESET= VMT_TEXT= VMT_LINE=
     if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR+x} ]]; then
         VMT_B=$'\e[1m' VMT_D=$'\e[90m' VMT_OK=$'\e[1;32m' VMT_WARN=$'\e[1;31m' VMT_RESET=$'\e[0m'
         case $VMT_THEME in
             grade) VMT_A=$'\e[1;35m';;
             classico) VMT_A=$'\e[1;33m';;
-            *) VMT_A=$'\e[1;36m';;
+            *)
+                VMT_A=$'\e[1;38;5;80m' VMT_TEXT=$'\e[38;5;255m' VMT_D=$'\e[38;5;109m'
+                VMT_OK=$'\e[1;38;5;114m' VMT_LINE=$'\e[38;5;60m'
+                ;;
         esac
     fi
 }
@@ -39,16 +42,33 @@ vmt_rule() {
     (( width > 76 )) && width=76
     (( width > 4 )) && width=$((width-2))
     printf -v sep '%*s' "$width" ''
-    printf '%s%s%s\n' "$VMT_D" "${sep// /─}" "$VMT_RESET"
+    printf '%s%s%s\n' "${VMT_LINE:-$VMT_D}" "${sep// /─}" "$VMT_RESET"
 }
 
 vmt_header() {
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]]; then
+        local width=$((VMT_COLS - 4)) span title
+        (( width > 72 )) && width=72
+        title="VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
+        printf -v span '%*s' "$width" ''
+        printf '%s╭%s╮%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
+        printf '%s│%s %s%s%s%*s%s│%s\n' "$VMT_LINE" "$VMT_RESET" "$VMT_A" "$title" "$VMT_RESET" \
+            "$((width - 1 - ${#title}))" '' "$VMT_LINE" "$VMT_RESET"
+        printf '%s╰%s╯%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
+        [[ ${VMT_SCREEN:-} == main ]] || printf ' %s%s%s\n' "$VMT_B$VMT_TEXT" "$1" "$VMT_RESET"
+        return 0
+    fi
     printf '\n%sVPS-MANAGER%s  /  %s\n' "$VMT_A" "$VMT_RESET" "$(vmt_theme_name "$VMT_THEME")"
     printf '%s%s%s\n' "$VMT_B" "$1" "$VMT_RESET"
     vmt_rule
 }
 
 vmt_heading() {
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]]; then
+        vmt_rule
+        printf ' %s%s%s\n' "$VMT_A" "$1" "$VMT_RESET"
+        return 0
+    fi
     [[ $VMT_THEME == classico ]] && vmt_rule
     printf '\n%s%s%s\n' "$VMT_A" "$1" "$VMT_RESET"
 }
@@ -75,6 +95,13 @@ vmt_group() {
                     fi
                 fi
                 printf ' %s[%s]%s %s%s%s\n' "$VMT_A" "$n" "$VMT_RESET" "$colour" "$label" "$VMT_RESET";;
+            ciano)
+                [[ $colour != "$VMT_WARN" || -z $VMT_WARN ]] && colour=$VMT_B$VMT_TEXT
+                if [[ ${VMT_SCREEN:-} == main && $VMT_COLS -ge 36 ]]; then
+                    printf ' %s%2s%s   %s%s%s\n' "$VMT_A" "$n" "$VMT_RESET" "$colour" "$label" "$VMT_RESET"
+                else
+                    printf ' %s%2s.%s %s%s%s\n' "$VMT_A" "$n" "$VMT_RESET" "$colour" "$label" "$VMT_RESET"
+                fi;;
             classico) printf ' %s%2s.%s %s%s%s\n' "$VMT_A" "$n" "$VMT_RESET" "$colour" "$label" "$VMT_RESET";;
             *) printf ' %s%2s.%s %s%s%s\n' "$VMT_A" "$n" "$VMT_RESET" "$colour" "$label" "$VMT_RESET";;
         esac
@@ -82,6 +109,12 @@ vmt_group() {
 }
 
 vmt_prompt() {
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]]; then
+        vmt_rule
+        printf ' %sVPS ›%s %s%s%s ' "$VMT_A" "$VMT_RESET" "$VMT_TEXT" \
+            "$(vmt_lang 'DIGITE A OPÇÃO:' 'ESCRIBA LA OPCIÓN:' 'ENTER AN OPTION:')" "$VMT_RESET"
+        return 0
+    fi
     printf '\n%sVPS ›%s %s ' "$VMT_A" "$VMT_RESET" "$(vmt_lang 'SELECIONE UMA OPÇÃO:' 'SELECCIONE UNA OPCIÓN:' 'SELECT AN OPTION:')"
 }
 
@@ -206,15 +239,46 @@ vmt_service() {
     vmt_state "$@"
     colour=$VMT_D
     [[ $VMT_RESULT != ON ]] || colour=$VMT_OK
-    if (( VMT_COLS >= 40 )); then
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 && ${VMT_SCREEN:-} =~ ^(main|protocolos)$ ]]; then
+        local icon=○ width ports=$VMT_PORTS
+        [[ $VMT_RESULT != ON ]] || icon=●
+        [[ $VMT_RESULT != '?' ]] || icon='·'
+        width=$(vmt_status_width)
+        (( width + 8 + ${#ports} < VMT_COLS )) || ports=''
+        printf ' %s%-*s%s %s%s %-3s%s  %s%s%s\n' "$VMT_TEXT" "$width" "$label" "$VMT_RESET" \
+            "$colour" "$icon" "$VMT_RESULT" "$VMT_RESET" "$VMT_TEXT" "$ports" "$VMT_RESET"
+        [[ -n $ports ]] || printf '   %s↳ %s%s\n' "$VMT_TEXT" "$VMT_PORTS" "$VMT_RESET"
+    elif (( VMT_COLS >= 40 )); then
         printf ' %-17s %s%-3s%s  %s\n' "$label" "$colour" "$VMT_RESULT" "$VMT_RESET" "$VMT_PORTS"
     else
         printf ' %s: %s%s%s %s\n' "$label" "$colour" "$VMT_RESULT" "$VMT_RESET" "$VMT_PORTS"
     fi
 }
 
+vmt_status_width() {
+    local width=$((VMT_COLS - 24))
+    (( width >= 18 )) || width=18
+    (( width <= 42 )) || width=42
+    printf '%s' "$width"
+}
+
 vmt_connections() {
-    vmt_heading "$(vmt_lang 'STATUS DAS CONEXÕES' 'ESTADO DE CONEXIONES' 'CONNECTION STATUS')"
+    local title
+    title=$(vmt_lang 'STATUS DAS CONEXÕES' 'ESTADO DE CONEXIONES' 'CONNECTION STATUS')
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 ]]; then
+        local left column
+        column=$(vmt_status_width)
+        vmt_rule
+        if (( ${#title} <= column )); then left=$title; else
+            printf ' %s%s%s\n' "$VMT_A" "$title" "$VMT_RESET"
+            left=$(vmt_lang 'PROTOCOLO' 'PROTOCOLO' 'PROTOCOL')
+        fi
+        printf ' %s%s%*s%s %s%-6s %s%s\n' "$VMT_A" "$left" "$((column - ${#left}))" '' "$VMT_RESET" "$VMT_D" \
+            "$(vmt_lang 'ESTADO' 'ESTADO' 'STATE')" "$(vmt_lang 'PORTA' 'PUERTO' 'PORT')" "$VMT_RESET"
+        vmt_rule
+    else
+        vmt_heading "$title"
+    fi
     vmt_service 'BHTTP' bhttp.service bhttp-dtunnel.service superflash-bhttp.service turboproxy.service vps-btun-ssh-bhttp.service
     vmt_service 'BHTTP V2 NATIVO' btun-bhttp2.service
     vmt_service 'HCR 1.0' hcr.service
@@ -238,10 +302,64 @@ vmt_clean_label() {
     printf '%s' "$s"
 }
 
+vmt_compact_value() {
+    local label=$1 value=$2 max
+    max=$((VMT_COLS - ${#label} - 5))
+    (( max >= 2 )) || return 0
+    value=${value//$'\r'/}; value=${value//$'\n'/ }
+    if (( ${#value} > max )); then value="${value:0:max-1}…"; fi
+    printf ' %s%s:%s %s%s%s\n' "$VMT_D" "$label" "$VMT_RESET" "$VMT_TEXT" "$value" "$VMT_RESET"
+}
+
+vmt_main_ciano() {
+    local state icon colour ssh stats online uptime=''
+    vmt_snapshot
+    vmt_state ssh.service sshd.service ssh.socket
+    state=$VMT_RESULT colour=$VMT_D icon=○
+    case $state in
+        ON) colour=$VMT_OK icon=●;;
+        '?') icon='·';;
+    esac
+    ssh="SSH $state $VMT_PORTS"
+    stats="CPU $CPU_PER%"
+    online="$(vmt_lang 'USUÁRIOS ONLINE' 'USUARIOS EN LÍNEA' 'USERS ONLINE'): $CONECTADOS"
+    printf ' %s%s%s\n' "$VMT_D" "$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')" "$VMT_RESET"
+    vmt_rule
+    printf ' %s%s %s%s    %s%s%s' "$colour" "$icon" "$ssh" "$VMT_RESET" "$VMT_B$VMT_TEXT" "$stats" "$VMT_RESET"
+    if (( ${#ssh} + ${#stats} + ${#online} + 12 < VMT_COLS )); then printf '    '; else printf '\n '; fi
+    printf '%s%s%s\n' "$VMT_B$VMT_TEXT" "$online" "$VMT_RESET"
+    uptime=$(awk '{n=int($1/3600); printf "%dd %02dh",int(n/24),n%24}' /proc/uptime 2>/dev/null) || :
+    printf ' %sRAM %s%% · %s %s%s%s\n' "$VMT_D" "$RAM_PER" "$(vmt_lang 'DISCO' 'DISCO' 'DISK')" "$DISK_PER" "${uptime:+ · $uptime}" "$VMT_RESET"
+    vps_ssh_online_summary "$SSH_ONLINE_ROWS"
+    vmt_connections
+    vmt_group "$(vmt_lang 'MENU PRINCIPAL' 'MENÚ PRINCIPAL' 'MAIN MENU')" \
+        1 "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" \
+        2 "$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')" \
+        6 "$(vmt_lang 'ATUALIZAR SCRIPT' 'ACTUALIZAR SCRIPT' 'UPDATE SCRIPT')" \
+        8 "$(vmt_lang 'FERRAMENTAS E SISTEMA' 'HERRAMIENTAS Y SISTEMA' 'TOOLS & SYSTEM')" \
+        9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')"
+    vmt_group "$(vmt_lang 'OUTRAS OPÇÕES' 'OTRAS OPCIONES' 'MORE OPTIONS')" \
+        3 "$(vmt_lang 'CONFIGURAR BANNER HTML' 'CONFIGURAR BANNER HTML' 'CONFIGURE HTML BANNER')" \
+        4 "$(vmt_lang 'MONITOR DE PORTAS' 'MONITOR DE PUERTOS' 'PORT MONITOR')" \
+        5 "$(vmt_lang 'GERENCIAR PAINEL WEB' 'GESTIONAR PANEL WEB' 'MANAGE WEB PANEL')" \
+        7 "$(vmt_lang 'INSTALAR CHECKUSER MULTI-APP' 'INSTALAR CHECKUSER MULTI-APP' 'INSTALL CHECKUSER MULTI-APP')" \
+        88 "$(vmt_lang 'DESINSTALAR SCRIPT' 'DESINSTALAR SCRIPT' 'UNINSTALL SCRIPT')" \
+        0 "$(vmt_lang 'SAIR' 'SALIR' 'EXIT')"
+    vmt_heading "$(vmt_lang 'DADOS DA VPS' 'DATOS DEL VPS' 'VPS DETAILS')"
+    vmt_compact_value "$(vmt_clean_label "$M_CREATED")" "$USERS_CREADOS"
+    vmt_compact_value 'SO' "$OS"
+    vmt_compact_value 'IP' "$IP"
+    vmt_compact_value "$(vmt_lang 'DOMÍNIO' 'DOMINIO' 'DOMAIN')" "$(vmt_clean_label "$SUBDOMINIO")"
+}
+
 vmt_main_view() {
     local VMT_SCREEN=main show2
     vmt_init
     vmt_header "$(vmt_lang 'MENU PRINCIPAL' 'MENÚ PRINCIPAL' 'MAIN MENU')"
+    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 ]]; then
+        vmt_main_ciano
+        return
+    fi
     vmt_heading "$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')"
     vmt_snapshot
     vmt_service 'SSH' ssh.service sshd.service ssh.socket
