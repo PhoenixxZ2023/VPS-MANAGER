@@ -27,7 +27,7 @@ carregar_modulos() {
 a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-e3981309f13950accf0319c558c5f67f5569dc2beb858a0d1d19e028521bee94 menu_theme.sh
+6a6edec15fd449e01daae18f7c2298302bff9328cc09677be64e4180186c9da7 menu_theme.sh
 2fb5a440dab7eea757b91eaa8516dedc20040301af60e1b9277eb1b879891a20 menu_protocolos.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 cb657dd6eac971f8263d2e1963261e825ed2a60578b102234c3f5be9150d2c17 btun-stack/install.sh
@@ -765,6 +765,7 @@ SUBDOMINIO=$( [ -f /etc/vps-manager/dominio ] && cat /etc/vps-manager/dominio ||
 vmt_main_view
 vmt_prompt main
 IFS= read -r opcion || exit 0
+vmt_after_main_input
 case $opcion in
 1) menu_ssh ;;
 2) menu_instaladores ;;
