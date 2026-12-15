@@ -212,7 +212,11 @@ menu_instaladores
                 self.assertNotIn("…", out)
                 self.assertLess(out.index("VPS ›"), out.index("┗"))
                 if width >= 70:
-                    self.assertRegex(out, r"\[00\].*│.*\[21\]")
+                    pairs = [line for line in lines if len(re.findall(r"\[[0-9]{2}\]", line)) == 2]
+                    self.assertEqual(len(pairs), 11)
+                    self.assertTrue(all("│" not in line for line in pairs), out)
+                    self.assertEqual(len({line.rfind("[") for line in pairs}), 1, out)
+                    self.assertRegex(pairs[-1], r"\[00\].* {3,}\[21\]")
 
     def test_protocol_menu_only_shows_running_services(self):
         out = self.run_shell(r"""

@@ -34,7 +34,7 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    # Conte apenas as colunas visíveis: dois atalhos, espaços e divisor.
+    # Conte apenas as colunas visíveis: dois atalhos e três espaços.
     cell=$(( (available-3)/2 ))
     (( cell <= 36 )) || cell=36
     (( cell >= left_width+prefix )) || cell=$((left_width+prefix))
@@ -49,7 +49,7 @@ vmt_protocol_choices() {
         for (( i=1; i<=11; i++ )); do
             left=$((i%11)) j=$((i+10))
             printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
-            vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding $VMT_D│$VMT_RESET $(vmt_protocol_choice "$j" "${labels[j]}")"
+            vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
         for (( i=1; i<=22; i++ )); do
