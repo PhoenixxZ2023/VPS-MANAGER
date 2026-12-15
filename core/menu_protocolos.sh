@@ -1,41 +1,29 @@
 #!/usr/bin/env bash
-protocolo_opcao() {
-    local cor="$C_NEON_YELLOW"
-    [[ $1 == 0 ]] && cor="$C_RED"
-    printf '  %b%2d.%b \033[1m%s%b\n' "$cor" "$1" "$C_RST" "$2" "$C_RST"
-}
+# Permite testar este submenu diretamente a partir de core/.
+if ! declare -F vmt_init >/dev/null; then
+    source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
+fi
 
 menu_instaladores() {
+local VMT_SCREEN=protocolos hopt
 while true; do
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}    🛠️ ${T[GESTOR DE INSTALACIONES Y PROTOCOLOS]:-GESTOR DE INSTALACIONES Y PROTOCOLOS}   ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    protocolo_opcao  1 "CORE MANAGER • XRAY2026"
-    protocolo_opcao  2 "🌐 ${TP[Instalar OpenVPN (Web Perfiles]:-Instalar OpenVPN (Web Perfiles})"
-    protocolo_opcao  3 "🚀 HCR (1.0 / 2.0)"
-    protocolo_opcao  4 "🎮 ${TP[Instalar UDP Custom (Puerto]:-Instalar UDP Custom (Puerto} 25000)"
-    protocolo_opcao  5 "🛸 ${TP[Instalar SlowDNS (DNSTT]:-Instalar SlowDNS (DNSTT})"
-    protocolo_opcao  6 "🌐 BHTTP (v1 / v2 / DTunnel / TURBOProxy-VPN)"
-    protocolo_opcao  7 "🔗 ${TP[Instalar SSHWS / Websocket]:-Instalar SSHWS / Websocket}"
-    protocolo_opcao  8 "🎮 ${TP[Instalar BadVPN]:-Instalar BadVPN} (7100, 7200, 7300)"
-    protocolo_opcao  9 "🐘 ${TP[Instalador PHP]:-Instalador PHP} 8.5.12"
-    protocolo_opcao 10 "🚀 ${TP[Instalar Acelerador BBR]:-Instalar Acelerador BBR}"
-    protocolo_opcao 11 "🛡️ ${TP[Instalar Zivpn UDP (App Zivpn]:-Instalar Zivpn UDP (App Zivpn})"
-    protocolo_opcao 12 "⚡ ${TP[Instalar Hysteria v1 (QUIC Proxy]:-Instalar Hysteria v1 (QUIC Proxy})"
-    protocolo_opcao 13 "🔒 ${TP[Instalar SSL / TLS (Puerto Dinámico]:-Instalar SSL / TLS (Puerto Dinámico})"
-    protocolo_opcao 14 "🐻 ${TP[Instalar Dropbear (Ubuntu]:-Instalar Dropbear (Ubuntu} 20)"
-    protocolo_opcao 15 "🌐 ${TP[Instalar WSProxy (WebSocket Proxy]:-Instalar WSProxy (WebSocket Proxy})"
-    protocolo_opcao 16 "TURBO MULTIPROXY"
-    protocolo_opcao 17 "🧩 ${TP[Motor unificado HAProxy + Xray (avanzado)]:-Motor unificado HAProxy + Xray (avanzado)}"
-    protocolo_opcao 18 "🚀 BHTTP V2 NATIVO (BTUN)"
-    protocolo_opcao 19 "🚀 HCR FORJADO"
-    protocolo_opcao 20 "🎮 HCR GAMER"
-    protocolo_opcao 21 "🌐 BTUN COMPLETO (1.0.44)"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    protocolo_opcao  0 "🔙 ${TP[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-IFS= read -r -p "${T[Seleccione una opción]:-Seleccione una opción}: " hopt || return 0
+vmt_init
+vmt_header "$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')"
+vmt_snapshot
+vmt_connections
+vmt_group "$(vmt_lang 'TÚNEIS E PROXIES' 'TÚNELES Y PROXIES' 'TUNNELS & PROXIES')" \
+    1 'CORE MANAGER · XRAY2026' 3 'HCR (1.0 / 2.0)' 6 'BHTTP' 7 'SSHWS / WEBSOCKET' \
+    15 'WSPROXY' 16 'TURBO MULTIPROXY' 17 'HAPROXY + XRAY' 18 'BHTTP V2 NATIVO (BTUN)' \
+    19 'HCR FORJADO' 20 'HCR GAMER' 21 'BTUN COMPLETO (1.0.44)'
+vmt_group "$(vmt_lang 'REDE E VPN' 'RED Y VPN' 'NETWORK & VPN')" \
+    2 'OPENVPN' 4 'UDP CUSTOM' 5 'SLOWDNS / DNSTT' 8 'BADVPN' 11 'ZIVPN UDP' 12 'HYSTERIA V1'
+vmt_group "$(vmt_lang 'SUPORTE' 'SOPORTE' 'SUPPORT')" \
+    9 'PHP' 10 "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')" 13 'SSL / TLS' 14 'DROPBEAR'
+vmt_group "$(vmt_lang 'NAVEGAÇÃO' 'NAVEGACIÓN' 'NAVIGATION')" \
+    0 "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')"
+vmt_prompt
+IFS= read -r hopt || return 0
 case $hopt in
 1) bash /etc/vps-manager/core/xray/core_manager.sh ;;
 

@@ -138,3 +138,16 @@ O VPS-MANAGER integra o gerenciamento Xray e o bot do XRAY2026, a integração B
 - [XRAY2026](https://github.com/PhoenixxZ2023/XRAY2026)
 - [BHTTP-DTUNNEL](https://github.com/PhoenixxZ2023/BHTTP-DTUNNEL)
 - [SuperFlash BHTTP](https://github.com/apksdemons/BHTTP)
+
+### Temas do menu SSH
+
+No menu principal (`menussh`), abra **9. TEMAS MANAGER**:
+**1. Ciano** (padrão), **2. Grade** ou **3. Console Clássico**. A preferência
+fica salva na VPS e vale para os três menus: principal, Gestão de Usuários SSH
+e Conexões e Protocolos. Em terminais estreitos, a Grade usa uma coluna. As
+opções e os comandos existentes mantêm seus números.
+
+ON/OFF mostra o estado local do serviço. A porta só aparece quando o manager
+consegue associar um socket ativo ao processo da unidade; `*` indica loopback
+e `?` indica que o dado não pôde ser confirmado. O quadro não é um teste de
+acesso externo e trocar o tema não inicia ou para serviços.

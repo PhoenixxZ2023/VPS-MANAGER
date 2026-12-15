@@ -27,7 +27,8 @@ carregar_modulos() {
 a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
 3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
 d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-683cdf77c0f5fde1d06c3361c9cdcf38c1456f735f123da4f3fc4944dd343cc4 menu_protocolos.sh
+570135d3ac70529e4f23d399b66f8c70602f8d3497d818cc87d13c62576c31b3 menu_theme.sh
+2fb5a440dab7eea757b91eaa8516dedc20040301af60e1b9277eb1b879891a20 menu_protocolos.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 cb657dd6eac971f8263d2e1963261e825ed2a60578b102234c3f5be9150d2c17 btun-stack/install.sh
 63212ecbafce8ddff0223c106ecbb342fd18bf4b3da3595d54f815085d7eb0e1 btun-stack/menu.sh
@@ -240,25 +241,15 @@ esac
 # GESTIÓN DE SSH
 # ==========================================
 menu_ssh() {
+local opt
+if [[ ${SYS_LANG:-pt} == pt ]]; then
+    T["VERIFICAR CONEXIONES EN VIVO"]="${PT_B}USUÁRIOS ONLINE${PT_N}"
+fi
 while true; do
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🛰️ ${T[GESTION DE USUARIOS (SSH]:-GESTION DE USUARIOS (SSH})         ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-local criar_ssh="${TP[Crear Usuario SSH]:-CRIAR USUÁRIO SSH}"
-echo -e "  ${C_NEON_YELLOW}1${C_RST} ➔ ${PT_B}${criar_ssh^^}${PT_N}"
-echo -e "  ${C_NEON_YELLOW}2${C_RST} ➔ ${T[Eliminar Usuario]:-Eliminar Usuario}"
-echo -e "  ${C_NEON_YELLOW}3${C_RST} ➔ ${T[Renovar Usuario]:-Renovar Usuario}"
-echo -e "  ${C_NEON_YELLOW}4${C_RST} ➔ ${T[Lista de Usuario y Vencimiento]:-Lista de Usuario y Vencimiento}"
-echo -e "  ${C_NEON_YELLOW}5${C_RST} ➔ ${T[Verificar Usuarios en Vivo]:-Verificar Usuarios en Vivo}"
-echo -e "  ${C_NEON_YELLOW}6${C_RST} ➔ ${T[Cambiar Límite de IPs (Cuenta SSH]:-Cambiar Límite de IPs (Cuenta SSH})"
-echo -e "  ${C_NEON_YELLOW}7${C_RST} ➔ ${T[Bloquear Usuario SSH]:-Bloquear Usuario SSH}"
-echo -e "  ${C_NEON_YELLOW}8${C_RST} ➔ ${T[Desbloquear Usuario SSH]:-Desbloquear Usuario SSH}"
-echo -e "  ${C_NEON_YELLOW}9${C_RST} ➔ ${T[AutoKill (Desconectar multi-logins]:-AutoKill (Desconectar multi-logins})"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}0${C_RST} ➔ ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt
+vmt_ssh_view
+vmt_prompt
+IFS= read -r opt || return 0
 case $opt in
 1) vps_ssh_create || : ;;
 2) read -p "${T[Usuario a eliminar]:-Usuario a eliminar}: " user; userdel -f $user 2>/dev/null; rm -f /etc/vps-manager/banner_${user}.net /etc/vps-manager/limite_${user} /etc/vps-manager/hwid_${user}; sed -i "/Match User $user/,+1d" /etc/ssh/sshd_config; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Eliminado]:-Eliminado}.${C_RST}"; sleep 2 ;;
@@ -927,63 +918,24 @@ M_ERR="Opción inválida."
 fi
 OS=$(cat /etc/os-release | grep -w PRETTY_NAME | head -n 1 | cut -d "=" -f 2 | sed 's/"//g')
 IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
-RAM_TOTAL=$(free -m | awk 'NR==2{print $2}'); RAM_USED=$(free -m | awk 'NR==2{print $3}')
-RAM_PER=$((RAM_USED * 100 / RAM_TOTAL)); RAM_STR=$(free -m | awk 'NR==2{printf "%s / %s MB", $3,$2}')
-RAM_BAR=$(draw_bar $RAM_PER)
-read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ < /proc/stat; sleep 0.5; read -r _ u2 n2 s2 i2 w2 q2 sq2 st2 _ < /proc/stat
-CPU_TOT=$(( (u2+n2+s2+i2+w2+q2+sq2+st2) - (u1+n1+s1+i1+w1+q1+sq1+st1) ))
-CPU_IDLE=$(( (i2+w2) - (i1+w1) ))
-if [ "$CPU_TOT" -gt 0 ]; then CPU_PER=$(( (100 * (CPU_TOT - CPU_IDLE)) / CPU_TOT )); else CPU_PER=0; fi
-[ "$CPU_PER" -gt 100 ] && CPU_PER=100; [ "$CPU_PER" -lt 0 ] && CPU_PER=0
-CPU_BAR=$(draw_bar $CPU_PER)
+read -r RAM_TOTAL RAM_USED < <(LC_ALL=C free -m | awk 'NR==2 {print $2, $3}')
+RAM_PER=0
+if [[ $RAM_TOTAL =~ ^[1-9][0-9]*$ && $RAM_USED =~ ^[0-9]+$ ]]; then RAM_PER=$(( RAM_USED * 100 / RAM_TOTAL )); fi
+CPU_PER=$(LC_ALL=C top -bn1 | awk '/Cpu[(]s[)]/ {for(i=1;i<NF;i++) if($(i+1) ~ /^id[,]*$/) {printf "%d",100-$i; exit}}')
+CPU_PER=${CPU_PER:-0}
+DISK_PER=$(LC_ALL=C df -P / | awk 'NR==2 {print $5}')
+DISK_PER=${DISK_PER:-?}
 if SSH_ONLINE_ROWS=$(vps_ssh_online_rows); then
-    CONECTADOS=$(printf '%s\n' "$SSH_ONLINE_ROWS" | awk 'NF {n++} END {print n+0}')
+    CONECTADOS=$(awk 'NF {n++} END {print n+0}' <<< "$SSH_ONLINE_ROWS")
 else
-    SSH_ONLINE_ROWS=""
-    CONECTADOS="?"
+    SSH_ONLINE_ROWS=''
+    CONECTADOS='?'
 fi
-USERS_CREADOS=$(awk -F: '$3 >= 1000 && $1 != "nobody" {c++} END{print c+0}' /etc/passwd)
-ST_SSH=$(chk_svc ssh sshd)
-ST_NGINX=$(chk_svc nginx)
-ST_XRAY=$(chk_svc xray)
-ST_BHTTP=$(chk_svc turboproxy bhttp-dtunnel superflash-bhttp bhttp)
-ST_STUNNEL=$(chk_svc stunnel4)
-ST_WS=$(chk_svc wsproxy)
-ST_HCR=$(chk_svc hcr-server hcr)
-ST_UDPGW=$(chk_svc badvpn-7300)
-ST_DROPBEAR=$(chk_svc dropbear)
+USERS_CREADOS=$(awk -F: '$3 >= 1000 && $1 != "nobody" {c++} END {print c+0}' /etc/passwd)
 SUBDOMINIO=$( [ -f /etc/vps-manager/dominio ] && cat /etc/vps-manager/dominio || echo "${T[No Configurado]:-No Configurado}" )
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE}  ${C_NEON_YELLOW}${M_TITLE}   ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_OS}: ${C_RST} $OS"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_IP}: ${C_RST} $IP"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_DOM}: ${C_RST} $SUBDOMINIO"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_CPU}: ${C_RST} $CPU_BAR"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_RAM}:${C_RST} $RAM_BAR ($RAM_STR)"
-echo -e "${C_NEON_BLUE}  ${C_NEON_GREEN}${M_USR}: ${C_RST} ${C_NEON_YELLOW}${USERS_CREADOS}${C_RST} ${M_CREATED} ${C_NEON_BLUE}|${C_RST} ${C_NEON_YELLOW}${CONECTADOS}${C_RST} ${M_ONLINE}"
-vps_ssh_online_summary "$SSH_ONLINE_ROWS"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_BLUE}SSH: ${ST_SSH} ${C_NEON_BLUE}BADVPN: ${ST_UDPGW} ${C_NEON_BLUE}XRAY: ${ST_XRAY} ${C_NEON_BLUE}BHTTP: ${ST_BHTTP}"
-echo -e "  ${C_NEON_BLUE}SSL: ${ST_STUNNEL} ${C_NEON_BLUE}WS: ${ST_WS} ${C_NEON_BLUE}DROPBEAR: ${ST_DROPBEAR} ${C_NEON_BLUE}HCR: ${ST_HCR}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "${C_NEON_PURPLE}  ${M_CAT1}${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} ${M_OPT1}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "${C_NEON_PURPLE}  ${M_CAT2}${C_RST}"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} ${M_OPT2}"
-echo -e "  ${C_NEON_YELLOW}3.${C_RST} ${M_OPT3}"
-echo -e "  ${C_NEON_YELLOW}4.${C_RST} ${M_OPT4}"
-echo -e "  ${C_NEON_YELLOW}5.${C_RST} ${M_OPT5}"
-echo -e "  ${C_NEON_YELLOW}6.${C_RST} ${M_OPT6}"
-echo -e "  ${C_NEON_YELLOW}7.${C_RST} ${M_OPT7}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}8.${C_RST} ${M_OPT8}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}88.${C_RST} ${M_OPT88}   |   ${C_RED}0.${C_RST} ${M_OPT0}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-echo -n -e "${C_YELLOW}${M_SEL}${C_RST} "
-read opcion
+vmt_main_view
+vmt_prompt
+IFS= read -r opcion || exit 0
 case $opcion in
 1) menu_ssh ;;
 2) menu_instaladores ;;
@@ -993,6 +945,7 @@ case $opcion in
 6) menu_update ;;
 7) menu_checkuser_multi ;;
 8) menu_herramientas ;;
+9) vmt_theme_menu || : ;;
 88) uninstall_script ;;
 0) clear; exit 0 ;;
 *) echo -e "

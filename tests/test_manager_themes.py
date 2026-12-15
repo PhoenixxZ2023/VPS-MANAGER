@@ -1,0 +1,174 @@
+"""Tests for the menu themes, dispatch, and read-only tunnel display."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+THEME = ROOT / "core/menu_theme.sh"
+PORTS = ROOT / "core/menu_protocolos.sh"
+
+
+class ManagerThemes(unittest.TestCase):
+    def run_shell(self, code, keys="", args=()):
+        run = subprocess.run(["bash", "-c", code, "_", *map(str, args)], cwd=ROOT,
+                             text=True, input=keys, capture_output=True, timeout=12,
+                             env={**os.environ, "TERM": "dumb", "NO_COLOR": "1"})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        return run.stdout
+
+    def test_install_and_update_pin_the_same_modules(self):
+        for entry in ("menu.sh", "update/menu"):
+            text = (ROOT / entry).read_text()
+            self.assertIn("9) vmt_theme_menu || : ;;", text)
+            for f in (THEME, PORTS):
+                self.assertIn(f"{hashlib.sha256(f.read_bytes()).hexdigest()} {f.name}",
+                              text.splitlines())
+
+    def test_theme_choices_persist_invalid_file_falls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            fixture = Path(d) / "module"
+            fixture.write_text(THEME.read_text().replace("/etc/vps-manager", d))
+            code = r'''
+source "$1"
+vmt_init; printf 'theme=%s\n' "$VMT_THEME"
+vmt_theme_menu || exit
+vmt_init; printf 'theme=%s\n' "$VMT_THEME"
+'''
+            out = self.run_shell(code, "2\n", (fixture,))
+            self.assertIn("theme=ciano", out)
+            self.assertIn("theme=grade", out)
+            self.assertIn("theme=classico", self.run_shell(code, "3\n", (fixture,)))
+            self.assertIn("theme=ciano", self.run_shell(code, "1\n", (fixture,)))
+            (Path(d) / "manager-theme").write_text("invalid\n")
+            self.assertEqual(self.run_shell(code, "0\n", (fixture,)).count("theme=ciano"), 2)
+            self.assertEqual((Path(d) / "manager-theme").read_text(), "invalid\n")
+
+    def test_grid_falls_back_and_no_colour_is_plain(self):
+        out = self.run_shell(r'''
+source core/menu_theme.sh
+vmt_init
+VMT_THEME=grade VMT_COLS=36
+vmt_group 'TESTE' 1 BHTTP 2 HCR
+VMT_COLS=90
+vmt_group 'TESTE' 1 BHTTP 2 HCR
+VMT_THEME=classico
+vmt_group 'TESTE' 1 BHTTP 2 HCR
+''')
+        self.assertIn("[1] BHTTP\n [2] HCR", out)
+        self.assertRegex(out, r"\[1\] BHTTP +│ \[2\] HCR")
+        self.assertIn("1. BHTTP", out)
+        self.assertNotIn("\x1b", out)
+
+    def test_ports_belong_to_active_units_and_loopback_is_marked(self):
+        out = self.run_shell(r'''
+source core/menu_theme.sh
+timeout(){ shift; "$@"; }
+systemctl(){
+    cat <<'UNITS'
+MainPID=18
+Id=hcr-turbo.service
+Names=hcr-turbo.service
+ActiveState=active
+
+Id=hcr-server.service
+ActiveState=inactive
+MainPID=0
+
+Id=bhttp.service
+ActiveState=active
+MainPID=24
+
+Id=xray.service
+ActiveState=active
+MainPID=48
+UNITS
+}
+ss(){
+    cat <<'SOCKETS'
+tcp LISTEN 0 128 [::1]:8080 [::]:* users:(("hcr",pid=18,fd=3))
+tcp LISTEN 0 128 0.0.0.0:8888 0.0.0.0:* users:(("other",pid=180,fd=3))
+tcp LISTEN 0 128 0.0.0.0:80 0.0.0.0:* users:(("bhttp",pid=24,fd=3))
+udp UNCONN 0 0 0.0.0.0:7301 0.0.0.0:* users:(("bhttp",pid=24,fd=5),("other",pid=40,fd=7))
+SOCKETS
+}
+vmt_init
+vmt_snapshot
+vmt_service 'FORJADO' hcr-turbo.service
+vmt_service 'HCR 2.0' hcr-server.service
+vmt_service 'BHTTP' bhttp.service
+vmt_service 'XRAY' xray.service
+vmt_service 'GAMER' hcr-gamer.service
+''')
+        self.assertRegex(out, r"FORJADO +ON +8080\*")
+        self.assertRegex(out, r"HCR 2\.0 +OFF +—")
+        self.assertRegex(out, r"BHTTP +ON +80,7301")
+        self.assertRegex(out, r"XRAY +ON +\?")
+        self.assertRegex(out, r"GAMER +\? +—")
+        self.assertNotIn("8888", out)
+
+    def test_protocol_shortcuts_open_existing_handlers(self):
+        out = self.run_shell(r'''
+clear(){ :; }
+source core/menu_protocolos.sh
+vmt_snapshot(){ declare -gA VMT_STATE=() VMT_PID=() VMT_BIND=(); }
+menu_hcr(){ echo TEST-HCR; }
+menu_bhttp(){ echo TEST-BHTTP; }
+hcr_turbo_lab_menu(){ echo TEST-FORJADO; }
+btun_stack_menu(){ echo TEST-BTUN; }
+menu_instaladores
+''', "3\n6\n19\n21\n0\n")
+        for token in ("TEST-HCR", "TEST-BHTTP", "TEST-FORJADO", "TEST-BTUN"):
+            self.assertEqual(out.count(token), 1)
+
+
+    def test_both_entry_points_open_the_submenus_and_keep_theme(self):
+        for rel in ("menu.sh", "update/menu"):
+            with self.subTest(entry=rel), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                config = root / "manager"
+                source = root / "source"
+                mock = root / "bin"
+                mock.mkdir()
+                for name, code in {"clear": "exit 0", "curl": "echo 192.0.2.10",
+                                   "systemctl": 'test "$1" = show', "ss": "exit 0"}.items():
+                    exe = mock / name
+                    exe.write_text("#!/bin/sh\n" + code + "\n")
+                    exe.chmod(0o755)
+                entry = (ROOT / rel).read_text().replace("/etc/vps-manager", str(config))
+                for digest, name in re.findall(r"^([a-f0-9]{64}) ([a-z0-9/_.-]+)$", entry, re.M):
+                    data = (ROOT / "core" / name).read_bytes()
+                    self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
+                    if name == "menu_theme.sh":
+                        data = data.replace(b"/etc/vps-manager", str(config).encode())
+                        entry = entry.replace(digest, hashlib.sha256(data).hexdigest())
+                    dest = source / "core" / name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+                panel = root / "menussh"
+                panel.write_text(entry)
+                prepare = subprocess.run(["bash", panel, "--preparar-modulos", source],
+                                         text=True, capture_output=True, timeout=8)
+                self.assertEqual(prepare.returncode, 0, prepare.stderr)
+                env = {**os.environ, "PATH": f"{mock}:{os.environ['PATH']}", "NO_COLOR": "1"}
+                def run(keys):
+                    result = subprocess.run(["bash", panel], text=True, input=keys,
+                                            env=env, capture_output=True, timeout=12)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    return result.stdout
+                out = run("1\n0\n2\n0\n9\n2\n0\n")
+                self.assertIn("VPS-MANAGER  /  CIANO", out)
+                self.assertIn("GESTÃO DE USUÁRIOS SSH", out)
+                self.assertIn("CONEXÕES E PROTOCOLOS", out)
+                self.assertIn("VPS-MANAGER  /  GRADE", out)
+                self.assertEqual((config / "manager-theme").read_text(), "grade\n")
+                self.assertIn("VPS-MANAGER  /  GRADE", run("0\n"))
+                self.assertIn("VPS-MANAGER  /  CONSOLE CLÁSSICO", run("9\n3\n0\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()
