@@ -8,19 +8,22 @@ menu_hcr() {
         clear
         local hcr2_ind=" 🔴 "
         systemctl is-active --quiet hcr-server.service 2>/dev/null && hcr2_ind=" 🟢 "
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[INSTALAR HCR NATIVO]:-INSTALAR HCR NATIVO}               ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}1.0)"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}2.0)  ${C_GREEN}${hcr2_ind}${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[INSTALAR HCR NATIVO]:-INSTALAR HCR NATIVO}               ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}1.0)"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar HCR (v]:-Instalar HCR (v}2.0)  ${C_GREEN}${hcr2_ind}${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}3.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}4.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hcr_opt; fi
         case $hcr_opt in
-            1) clear; wget -qO /tmp/hcr.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr.sh && chmod +x /tmp/hcr.sh && bash /tmp/hcr.sh ;;
+            1) clear; vmt_run_program hcr.sh ;;
             2) menu_hcr_v2 ;;
             3) vps_ssh_fingerprint_menu HCR ;;
             4) vps_ssh_fingerprint_menu HCR outras ;;
@@ -48,21 +51,24 @@ menu_hcr_v2() {
         elif systemctl is-active --quiet hcr-server.service 2>/dev/null; then estado="🟢 ${T[ACTIVO]:-ACTIVO}"
         else estado="🔴 DETENIDO"; fi
         port=$(cat /etc/vps-manager/hcr_port 2>/dev/null)
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[HCR v2.0 - GESTIÓN]:-HCR v2.0 - GESTIÓN}                ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${T[Estado]:-Estado} : $estado"
-        hcr2_instalado && echo -e "  ${T[Puerto]:-Puerto} : ${C_NEON_YELLOW}${port:-N/D}${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR v]:-Instalar HCR v}2.0"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔧 ${T[Cambiar puerto]:-Cambiar puerto}"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar]:-Reiniciar}"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} ⏹️ ${T[Detener]:-Detener}"
-        echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🗑️ ${T[Desinstalar]:-Desinstalar}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr2_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[HCR v2.0 - GESTIÓN]:-HCR v2.0 - GESTIÓN}                ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${T[Estado]:-Estado} : $estado"
+            hcr2_instalado && echo -e "  ${T[Puerto]:-Puerto} : ${C_NEON_YELLOW}${port:-N/D}${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar HCR v]:-Instalar HCR v}2.0"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔧 ${T[Cambiar puerto]:-Cambiar puerto}"
+            echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar]:-Reiniciar}"
+            echo -e "  ${C_NEON_YELLOW}4.${C_RST} ⏹️ ${T[Detener]:-Detener}"
+            echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🗑️ ${T[Desinstalar]:-Desinstalar}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr2_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hcr2_opt; fi
         case $hcr2_opt in
             1) hcr2_instalar ;;
             2) hcr2_cambiar_puerto ;;

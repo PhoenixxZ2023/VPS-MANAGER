@@ -225,9 +225,7 @@ UNIT
     painel() {
         local estado='NÃO INSTALADO' entrada='' destino='' porta_txt=— ssh_txt=—
         local ouro='' claro='' contorno='' verde='' vermelho='' reset='' cor=''
-        if terminal_interativo; then
-            # Limpa só a área visível, preservando o histórico do terminal.
-            printf '\033[H\033[2J'
+        if (( ${menu_tty:-0} )); then
             claro=$'\033[1m'; reset=$'\033[0m'
             if [[ -z ${NO_COLOR:-} ]]; then
                 ouro=$'\033[1;93m'; claro=$'\033[1;97m'; contorno=$'\033[1;90m'
@@ -296,10 +294,15 @@ UNIT
     }
 
     if (( EUID != 0 )); then aviso 'Abra o menussh como root.'; return 1; fi
-    local opcao
+    local opcao menu_tty=0
+    terminal_interativo && menu_tty=1
     while true; do
-        painel
+        (( ! menu_tty )) || printf '\033[H\033[2J'
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            painel
+        )
         ler_menu 'ESCOLHA UMA OPÇÃO: ' opcao || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opcao; fi
         case $opcao in
             1) alterar configurar instalar; limpar ;;
             2) alterar configurar portas; limpar ;;

@@ -174,21 +174,24 @@ desactivar_swap() {
 
 while true; do
     clear
-    echo -e "${C_NEON_BLUE}╔${LINEA}╗${C_RST}"
-    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      💾 ${T[ADMINISTRAR MEMORIA VIRTUAL (SWAP]:-ADMINISTRAR MEMORIA VIRTUAL (SWAP})   ${C_NEON_BLUE} ${C_RST}"
-    echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
-    mostrar_estado
-    echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
-    echo -e "  ${C_YELLOW}${T[Swap amplía la RAM (recomendado en VPS con poca RAM]:-Swap amplía la RAM (recomendado en VPS con poca RAM}).${C_RST}"
-    echo -e "  ${C_YELLOW}${T[Deja siempre espacio libre en disco para evitar problemas]:-Deja siempre espacio libre en disco para evitar problemas}.${C_RST}"
-    echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} ${T[Activar Swap / Modificar valor de Swap]:-Activar Swap / Modificar valor de Swap}"
-    echo -e "  ${C_NEON_YELLOW}2.${C_RST} ${T[Desactivar Swap]:-Desactivar Swap}"
-    echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
-    echo -e "  ${C_RED}0.${C_RST} ${T[Regresar]:-Regresar}"
-    echo -e "${C_NEON_BLUE}╚${LINEA}╝${C_RST}"
+    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        echo -e "${C_NEON_BLUE}╔${LINEA}╗${C_RST}"
+        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      💾 ${T[ADMINISTRAR MEMORIA VIRTUAL (SWAP]:-ADMINISTRAR MEMORIA VIRTUAL (SWAP})   ${C_NEON_BLUE} ${C_RST}"
+        echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
+        mostrar_estado
+        echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
+        echo -e "  ${C_YELLOW}${T[Swap amplía la RAM (recomendado en VPS con poca RAM]:-Swap amplía la RAM (recomendado en VPS con poca RAM}).${C_RST}"
+        echo -e "  ${C_YELLOW}${T[Deja siempre espacio libre en disco para evitar problemas]:-Deja siempre espacio libre en disco para evitar problemas}.${C_RST}"
+        echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} ${T[Activar Swap / Modificar valor de Swap]:-Activar Swap / Modificar valor de Swap}"
+        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ${T[Desactivar Swap]:-Desactivar Swap}"
+        echo -e "${C_NEON_BLUE}╠${LINEA}╣${C_RST}"
+        echo -e "  ${C_RED}0.${C_RST} ${T[Regresar]:-Regresar}"
+        echo -e "${C_NEON_BLUE}╚${LINEA}╝${C_RST}"
+    )
     echo -n -e "${C_YELLOW}${T[Seleccione una opción]:-Seleccione una opción}:${C_RST} "
-    read -r opcion
+    read -r opcion || exit 0
+    if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opcion; fi
     case "$opcion" in
         1) activar_swap ;;
         2) desactivar_swap ;;

@@ -116,18 +116,21 @@ btun_stack_pick() {
     btun_stack_action_theme "$frame_style"
     while true; do
         btun_stack_clear
-        btun_stack_title
-        btun_stack_frame line
-        btun_stack_row "$2" "$accent"
-        btun_stack_frame line
-        btun_stack_row 'BHTTP PARA SSH' "$white" '1. '
-        btun_stack_row 'SSH_XHTTP (TLS)' "$white" '2. '
-        btun_stack_row 'DTPROTO TCP (LOCAL, PORTA 17300)' "$white" '3. '
-        btun_stack_row 'DTPROTO BHTTP (LOCAL)' "$white" '4. '
-        btun_stack_row 'DTPROTO XHTTP (TLS)' "$white" '5. '
-        btun_stack_row 'VOLTAR PARA BTUN COMPLETO' "$white" '0. '
-        btun_stack_frame end
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            btun_stack_title
+            btun_stack_frame line
+            btun_stack_row "$2" "$accent"
+            btun_stack_frame line
+            btun_stack_row 'BHTTP PARA SSH' "$white" '1. '
+            btun_stack_row 'SSH_XHTTP (TLS)' "$white" '2. '
+            btun_stack_row 'DTPROTO TCP (LOCAL, PORTA 17300)' "$white" '3. '
+            btun_stack_row 'DTPROTO BHTTP (LOCAL)' "$white" '4. '
+            btun_stack_row 'DTPROTO XHTTP (TLS)' "$white" '5. '
+            btun_stack_row 'VOLTAR PARA BTUN COMPLETO' "$white" '0. '
+            btun_stack_frame end
+        )
         IFS= read -r -p 'ESCOLHA UM PERFIL: ' value || return 1
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice value; fi
         [[ $value != 0 ]] || return 1
         if [[ $value == [1-5] ]] && selected=$(btun_stack_type "$value"); then return 0; fi
         echo 'PERFIL INVÁLIDO.'
@@ -172,8 +175,11 @@ btun_stack_menu() (
     fi
     while true; do
         btun_stack_clear
-        btun_stack_header
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            btun_stack_header
+        )
         IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
         case "$choice" in
             1) btun_stack_action_header 'INSTALAR / ATUALIZAR BINÁRIOS'
                btun_stack_prepare || : ;;

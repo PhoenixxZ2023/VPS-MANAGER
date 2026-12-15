@@ -53,14 +53,17 @@ tramitar_ssl() {
 }
 
 clear
-echo -e "${C_CYAN}================================================${C_NC}"
-echo -e "${C_GREEN}     ${T[GESTOR DE DOMINIO Y CERTIFICADO SSL]:-GESTOR DE DOMINIO Y CERTIFICADO SSL}        ${C_NC}"
-echo -e "${C_CYAN}================================================${C_NC}"
-echo -e "  ${C_YELLOW}1.${C_NC} 🌐 ${T[Configurar Nuevo Subdominio y Certificar]:-Configurar Nuevo Subdominio y Certificar}"
-echo -e "  ${C_YELLOW}2.${C_NC} 🔄 ${T[Re-certificar Subdominio Actual (Solución Errores]:-Re-certificar Subdominio Actual (Solución Errores})"
-echo -e "  ${C_RED}0.${C_NC} 🚪 ${T[Salir]:-Salir}"
-echo -e "${C_CYAN}================================================${C_NC}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " optdom
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_CYAN}================================================${C_NC}"
+    echo -e "${C_GREEN}     ${T[GESTOR DE DOMINIO Y CERTIFICADO SSL]:-GESTOR DE DOMINIO Y CERTIFICADO SSL}        ${C_NC}"
+    echo -e "${C_CYAN}================================================${C_NC}"
+    echo -e "  ${C_YELLOW}1.${C_NC} 🌐 ${T[Configurar Nuevo Subdominio y Certificar]:-Configurar Nuevo Subdominio y Certificar}"
+    echo -e "  ${C_YELLOW}2.${C_NC} 🔄 ${T[Re-certificar Subdominio Actual (Solución Errores]:-Re-certificar Subdominio Actual (Solución Errores})"
+    echo -e "  ${C_RED}0.${C_NC} 🚪 ${T[Salir]:-Salir}"
+    echo -e "${C_CYAN}================================================${C_NC}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " optdom || exit 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice optdom; fi
 
 case $optdom in
     1)

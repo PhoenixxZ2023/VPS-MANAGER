@@ -33,8 +33,11 @@ print(n)
 vps_firewall_menu() {
     local choice
     while true; do
-        printf '\nVPS-MANAGER / FIREWALL\n\n1. PERMITIR UMA PORTA POR IP OU REDE (UFW)\n2. BLOQUEIO DE TORRENTS (OPCIONAL)\n3. CONSULTAR REGRAS ATUAIS\n0. VOLTAR\n'
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            printf '\nVPS-MANAGER / FIREWALL\n\n1. PERMITIR UMA PORTA POR IP OU REDE (UFW)\n2. BLOQUEIO DE TORRENTS (OPCIONAL)\n3. CONSULTAR REGRAS ATUAIS\n0. VOLTAR\n'
+        )
         IFS= read -r -p 'Escolha: ' choice || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
         case "$choice" in
             1) vps_firewall_allow_one || : ;;
             2)

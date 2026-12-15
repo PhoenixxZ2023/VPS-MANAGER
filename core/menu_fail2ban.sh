@@ -161,19 +161,22 @@ fail2ban_desinstalar() {
 menu_fail2ban() {
     while true; do
         clear
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[FAIL2BAN (ANTI FUERZA BRUTA]:-FAIL2BAN (ANTI FUERZA BRUTA})       ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_GREEN}${T[Estado]:-Estado}:${C_RST} $(fail2ban_estado_texto)"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🛡️ ${T[Instalar / Configurar Fail2ban]:-Instalar / Configurar Fail2ban}"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 📋 ${T[Ver estado e IPs bloqueadas]:-Ver estado e IPs bloqueadas}"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔓 ${T[Desbloquear una IP]:-Desbloquear una IP}"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar Fail2ban]:-Desinstalar Fail2ban}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " f2b_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[FAIL2BAN (ANTI FUERZA BRUTA]:-FAIL2BAN (ANTI FUERZA BRUTA})       ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_GREEN}${T[Estado]:-Estado}:${C_RST} $(fail2ban_estado_texto)"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🛡️ ${T[Instalar / Configurar Fail2ban]:-Instalar / Configurar Fail2ban}"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} 📋 ${T[Ver estado e IPs bloqueadas]:-Ver estado e IPs bloqueadas}"
+            echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔓 ${T[Desbloquear una IP]:-Desbloquear una IP}"
+            echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar Fail2ban]:-Desinstalar Fail2ban}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " f2b_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice f2b_opt; fi
         case $f2b_opt in
             1) fail2ban_instalar ;;
             2) fail2ban_ver ;;

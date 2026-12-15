@@ -957,17 +957,21 @@ cert_menu() {
 menu_principal() {
     local op
     while true; do
-        cabecera "${T[MOTOR UNIFICADO HAPROXY + XRAY + SSH-WS]:-MOTOR UNIFICADO HAPROXY + XRAY + SSH-WS}"
-        if motor_activo; then echo -e " ${T[Estado]:-Estado}: ${C_GREEN}${T[Activo]:-Activo}${C_NC}"; else echo -e " ${T[Estado]:-Estado}: ${C_YELLOW}${T[No instalado]:-No instalado}${C_NC}"; fi
-        echo -e "$LINE"
-        echo -e " 1. 🚀 ${T[Instalar / Reinstalar motor unificado]:-Instalar / Reinstalar motor unificado}"
-        echo -e " 2. 📊 ${T[Ver estado]:-Ver estado}"
-        echo -e " 3. 🔍 ${T[Diagnóstico de rutas]:-Diagnóstico de rutas}"
-        echo -e " 4. 🔐 ${T[Sincronizar certificado]:-Sincronizar certificado}"
-        echo -e " 5. ⏪ ${T[Restaurar backup / Desactivar motor]:-Restaurar backup / Desactivar motor}"
-        echo -e " 0. 🚪 ${T[VOLVER]:-VOLVER}"
-        echo -e "$LINE"
-        read -r -p "${T[Selecciona una opción]:-Selecciona una opción}: " op
+        [[ ! -t 1 ]] || clear
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            cabecera "${T[MOTOR UNIFICADO HAPROXY + XRAY + SSH-WS]:-MOTOR UNIFICADO HAPROXY + XRAY + SSH-WS}"
+            if motor_activo; then echo -e " ${T[Estado]:-Estado}: ${C_GREEN}${T[Activo]:-Activo}${C_NC}"; else echo -e " ${T[Estado]:-Estado}: ${C_YELLOW}${T[No instalado]:-No instalado}${C_NC}"; fi
+            echo -e "$LINE"
+            echo -e " 1. 🚀 ${T[Instalar / Reinstalar motor unificado]:-Instalar / Reinstalar motor unificado}"
+            echo -e " 2. 📊 ${T[Ver estado]:-Ver estado}"
+            echo -e " 3. 🔍 ${T[Diagnóstico de rutas]:-Diagnóstico de rutas}"
+            echo -e " 4. 🔐 ${T[Sincronizar certificado]:-Sincronizar certificado}"
+            echo -e " 5. ⏪ ${T[Restaurar backup / Desactivar motor]:-Restaurar backup / Desactivar motor}"
+            echo -e " 0. 🚪 ${T[VOLVER]:-VOLVER}"
+            echo -e "$LINE"
+        )
+        read -r -p "${T[Selecciona una opción]:-Selecciona una opción}: " op || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice op; fi
         case $op in
             1) instalar_motor ;;
             2) mostrar_estado ;;

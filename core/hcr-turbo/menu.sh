@@ -63,8 +63,11 @@ hcr_turbo_lab_menu() {
     fi
     while true; do
         [[ ! -t 1 ]] || printf '\033[H\033[2J'
-        hcr_forjado_header
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            hcr_forjado_header
+        )
         IFS= read -r -p 'ESCOLHA UMA OPÇÃO: ' choice || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
         case "$choice" in
             1) IFS= read -r -p 'PORTA LOCAL (80 A 65535) [18880]: ' port || return 0
                hcr_turbo_install "" "${port:-18880}" || echo 'INSTALAÇÃO NÃO CONCLUÍDA.' ;;

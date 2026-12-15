@@ -76,6 +76,17 @@ vmt_heading() {
 vmt_group() {
     local title=$1 n label next_n next_label left right colour cell=38
     shift
+    if (( ${VMT_SUBMENU:-0} && ${VMT_FRAME_WIDTH:-0} > 0 )); then
+        vmt_box_border ┣ ┫
+        vmt_submenu_row "$title" '' "$VMT_A"
+        while (( $# >= 2 )); do
+            colour=$VMT_B$VMT_TEXT
+            [[ ${VMT_SCREEN:-}:$1 != ssh:2 ]] || colour=$VMT_WARN
+            vmt_submenu_choice "$1" "$2" "$colour"
+            shift 2
+        done
+        return 0
+    fi
     vmt_heading "$title"
     while (( $# >= 2 )); do
         n=$1 label=$2; shift 2
@@ -105,7 +116,7 @@ vmt_group() {
 }
 
 vmt_prompt() {
-    if [[ ${1:-} == main && ${VMT_FRAME_WIDTH:-0} -gt 0 ]]; then
+    if [[ ${VMT_FRAME_WIDTH:-0} -gt 0 ]]; then
         vmt_box_prompt
         return 0
     fi
@@ -128,18 +139,23 @@ vmt_save_theme() (
 )
 
 vmt_theme_menu() {
-    local opt selected default
+    local opt selected default VMT_SUBMENU=1 VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+    local title
     while true; do
         [[ ! -t 1 ]] || clear
         vmt_init
-        vmt_header "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')"
-        printf ' %s: %s\n' "$(vmt_lang 'TEMA ATUAL' 'TEMA ACTUAL' 'CURRENT THEME')" "$(vmt_theme_name "$VMT_THEME")"
+        title=$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')
+        vmt_submenu_open
+        vmt_submenu_title "$title"
+        vmt_submenu_info "$(vmt_lang 'TEMA ATUAL' 'TEMA ACTUAL' 'CURRENT THEME'): $(vmt_theme_name "$VMT_THEME")"
         default=$(vmt_lang 'PADRÃO' 'PREDETERMINADO' 'DEFAULT')
         vmt_group "$(vmt_lang 'ESCOLHER TEMA' 'ELEGIR TEMA' 'CHOOSE THEME')" \
             1 "$(vmt_theme_name ciano) ($default)" 2 "$(vmt_theme_name grade)" 3 "$(vmt_theme_name classico)" \
             0 "$(vmt_lang 'VOLTAR' 'VOLVER' 'BACK')"
         vmt_prompt
         IFS= read -r opt || return 0
+        vmt_after_box_input
+        vmt_normalize_choice opt
         case $opt in 1) selected=ciano;; 2) selected=grade;; 3) selected=classico;; 0) return 0;; *) continue;; esac
         if vmt_save_theme "$selected"; then return 0; fi
         printf '%s%s%s\n' "$VMT_WARN" "$(vmt_lang 'NÃO FOI POSSÍVEL SALVAR O TEMA.' 'NO SE PUDO GUARDAR EL TEMA.' 'COULD NOT SAVE THE THEME.')" "$VMT_RESET" >&2
@@ -385,6 +401,111 @@ vmt_box_options() {
     done
 }
 
+
+# Abre uma moldura única para menus Ciano; os outros temas mantêm seu visual.
+vmt_submenu_open() {
+    VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+    [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]] || return 0
+    VMT_FRAME_WIDTH=$((VMT_COLS-1))
+    (( VMT_FRAME_WIDTH <= 68 )) || VMT_FRAME_WIDTH=68
+    vmt_box_border ┏ ┓
+}
+
+# Uma linha que não cabe é continuada, não cortada. wc -L mede a largura
+# das linhas antigas com ícones (que podem ocupar duas colunas).
+vmt_submenu_row() {
+    local LC_ALL=C.UTF-8 label=$1 prefix=${2:-} style=${3:-$VMT_B$VMT_TEXT}
+    local fill=$((VMT_FRAME_WIDTH-4)) base indent chunk measure span continuation
+    base=$(vmt_plain "$prefix")
+    indent=${#base}
+    printf -v continuation '%*s' "$indent" ''
+    while :; do
+        span=$((fill-indent))
+        chunk=${label:0:span}
+        measure=$(printf '%s' "$chunk" | wc -L)
+        while (( measure > span )); do
+            chunk=${chunk%?}
+            measure=$(printf '%s' "$chunk" | wc -L)
+        done
+        printf '%s┃%s %s%s%s%s%*s %s┃%s\n' "$VMT_A" "$VMT_RESET" "$prefix" "$style" "$chunk" "$VMT_RESET" \
+            "$((span-measure))" '' "$VMT_A" "$VMT_RESET"
+        label=${label:${#chunk}}
+        [[ -n $label ]] || break
+        label=${label# }
+        [[ -n $label ]] || break
+        prefix=$continuation
+    done
+}
+
+vmt_plain() {
+    local s=$1 sgr=$'\e\[[0-9;]*[mHJ]'
+    while [[ $s =~ $sgr ]]; do s=${s/"${BASH_REMATCH[0]}"/}; done
+    # Não reaplique controles do terminal vindos de valores exibidos.
+    s=${s//[[:cntrl:]]/}
+    printf '%s' "$s"
+}
+
+vmt_submenu_choice() {
+    local num=$1 label=$2 style=${3:-$VMT_B$VMT_TEXT} num_mark
+    printf -v num_mark '[%02d]' "$((10#$num))"
+    vmt_submenu_row "$label" "$VMT_A$num_mark$VMT_RESET . " "$style"
+}
+
+# Adaptador apenas para a saída de apresentação dos módulos antigos.
+# O prompt e o case continuam no shell original, fora deste renderizador.
+vmt_legacy_screen() {
+    local VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 row plain opts='^(\[([0-9]{1,2})\]|([0-9]{1,2})(\.| +➔))[[:blank:]]*(.*)$'
+    local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0
+    if [[ $VMT_THEME != ciano ]] || (( VMT_COLS < 32 )); then
+        cat
+        return
+    fi
+    vmt_submenu_open
+    while IFS= read -r row; do
+        plain=$(vmt_plain "$row")
+        plain=${plain#"${plain%%[! ]*}"}
+        plain=${plain%"${plain##*[! ]}"}
+        case "$plain" in
+            ''|[╔╚╭╰┏┗]*[╗╝╮╯┓┛]) continue ;;
+        esac
+        if [[ $plain =~ $bar ]]; then pending=$rendered; continue; fi
+        while [[ $plain =~ $boundary ]]; do
+            plain=${plain#${BASH_REMATCH[0]}}
+            plain=${plain%${BASH_REMATCH[0]}}
+            plain=${plain#"${plain%%[! ]*}"}
+            plain=${plain%"${plain##*[! ]}"}
+        done
+        if (( pending )); then vmt_box_border ┣ ┫; pending=0; fi
+        style=$VMT_B$VMT_TEXT
+        if [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
+        elif (( ! rendered )); then style=$VMT_A; fi
+        if [[ $plain =~ $opts ]]; then
+            num=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} label=${BASH_REMATCH[5]}
+            case ${label^^} in
+                *DESINSTALAR*|*ELIMINAR*|*REMOVER*|*UNINSTALL*|*DELETE*) style=$VMT_WARN ;;
+            esac
+            vmt_submenu_choice "$num" "$label" "$style"
+        else
+            vmt_submenu_row "$plain" '' "$style"
+        fi
+        rendered=1
+    done
+    vmt_box_border ┗ ┛
+}
+
+# Não capture stdin do usuário. As funções de desenho escrevem num descritor
+# separado; a leitura continua usando o terminal original.
+vmt_draw_legacy() {
+    local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
+    vmt_init
+    vmt_legacy_screen
+}
+
+vmt_normalize_choice() {
+    local -n selection=$1
+    [[ ${selection:-} != 0[0-9] ]] || selection=${selection#0}
+}
+
 vmt_main_ciano() {
     local overview online cpu stats uptime names
     # Deixe margem à direita no celular, mas aproveite terminais estreitos.
@@ -464,13 +585,28 @@ vmt_main_view() {
         88 "$(vmt_clean_label "$M_OPT88")" 0 "$(vmt_clean_label "$M_OPT0")"
 }
 
+vmt_submenu_title() {
+    if (( VMT_FRAME_WIDTH > 0 )); then
+        vmt_submenu_row "VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")" '' "$VMT_A"
+        vmt_submenu_row "$1"
+    else
+        vmt_header "$1"
+    fi
+}
+
+vmt_submenu_info() {
+    if (( VMT_FRAME_WIDTH > 0 )); then vmt_submenu_row "$1" '' "$VMT_D"
+    else printf ' %s\n' "$1"; fi
+}
+
 vmt_ssh_view() {
-    local VMT_SCREEN=ssh rows count='?' created
+    local VMT_SCREEN=ssh VMT_SUBMENU=1 rows count='?' created
     vmt_init
-    vmt_header "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')"
+    vmt_submenu_open
+    vmt_submenu_title "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')"
     created=$(awk -F: '$3 >= 1000 && $1 != "nobody" {n++} END {print n+0}' /etc/passwd)
     if rows=$(vps_ssh_online_rows); then count=$(awk 'NF {n++} END {print n+0}' <<< "$rows"); fi
-    printf ' %s: %s  |  %s: %s\n' "$(vmt_lang 'CADASTRADOS' 'REGISTRADOS' 'REGISTERED')" "$created" "$(vmt_lang 'ONLINE' 'EN LÍNEA' 'ONLINE')" "$count"
+    vmt_submenu_info "$(vmt_lang 'CADASTRADOS' 'REGISTRADOS' 'REGISTERED'): $created  |  $(vmt_lang 'ONLINE' 'EN LÍNEA' 'ONLINE'): $count"
     if [[ ${SYS_LANG:-pt} == pt ]]; then
         vmt_group 'CADASTRO E VALIDADE' 1 'CRIAR USUÁRIO SSH' 2 'ELIMINAR USUÁRIO' 3 'RENOVAR USUÁRIO'
         vmt_group 'CONSULTAS' 4 'LISTA DE USUÁRIOS E VENCIMENTOS' 5 'USUÁRIOS ONLINE'
@@ -488,4 +624,24 @@ vmt_ssh_view() {
             9 "$(vmt_lang '' 'AUTOKILL · DESCONECTAR MULTILOGIN' 'AUTOKILL · DISCONNECT MULTI-LOGINS')"
     fi
     vmt_group "$(vmt_lang 'NAVEGAÇÃO' 'NAVEGACIÓN' 'NAVIGATION')" 0 "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')"
+}
+
+# O cache versionado também entrega submenus executados em outro shell. O
+# caminho lógico mantém o diretório dos arquivos do protocolo já instalado.
+vmt_run_program() {
+    local program=$1 script theme ui=''
+    shift
+    script=${VMT_PROGRAMS[$program]:-}
+    theme=${VMT_PROGRAMS[menu_theme.sh]:-}
+    case "$program" in
+        dtunnel/menu.sh|turbo-multiproxy/menu.sh) ui=${VMT_PROGRAMS[bhttp_menu_ui.sh]:-} ;;
+    esac
+    [[ -f $script && -f $theme ]] || return 1
+    bash -c '
+        source "$1" || exit 1
+        if [[ -n $2 ]]; then source "$2" || exit 1; fi
+        program=$3
+        shift 3
+        source "$program" "$@"
+    ' "/etc/vps-manager/core/$program" "$theme" "$ui" "$script" "$@"
 }

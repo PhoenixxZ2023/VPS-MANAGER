@@ -56,7 +56,7 @@ UNIT
     echo "BHTTP DTunnel ativo na porta $port."
 )
 
-source "$(dirname -- "${BASH_SOURCE[0]}")/../bhttp_menu_ui.sh" || exit 1
+declare -F bhttp_tela >/dev/null || source "$(dirname -- "$0")/../bhttp_menu_ui.sh" || exit 1
 
 remover_dtunnel() {
     [[ -f $unit_path && -f $dest/port ]] || { echo 'Serviço não instalado.'; return 1; }
@@ -67,18 +67,22 @@ remover_dtunnel() {
 }
 
 while true; do
-    bhttp_tela 'BHTTP DTUNNEL (SSH)'
-    bhttp_acoes "$unit"
-    [[ ! -r $dest/port ]] || printf '  \033[1mPORTA PÚBLICA: %s\033[0m\n' "$(<"$dest/port")"
-    printf '\n'
-    bhttp_opcao 1 INSTALAR
-    bhttp_opcao 2 'INICIAR OU REINICIAR'
-    bhttp_opcao 3 PARAR
-    bhttp_opcao 4 'VER LOGS'
-    bhttp_opcao 5 DESINSTALAR
-    bhttp_opcao 0 'VOLTAR AO MENU BHTTP'
-    printf '\n\033[1mSELECIONE UMA OPÇÃO: \033[0m'
+    [[ ! -t 1 ]] || clear
+    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        bhttp_tela 'BHTTP DTUNNEL (SSH)'
+        bhttp_acoes "$unit"
+        [[ ! -r $dest/port ]] || printf '  \033[1mPORTA PÚBLICA: %s\033[0m\n' "$(<"$dest/port")"
+        printf '\n'
+        bhttp_opcao 1 INSTALAR
+        bhttp_opcao 2 'INICIAR OU REINICIAR'
+        bhttp_opcao 3 PARAR
+        bhttp_opcao 4 'VER LOGS'
+        bhttp_opcao 5 DESINSTALAR
+        bhttp_opcao 0 'VOLTAR AO MENU BHTTP'
+        printf '\n\033[1mSELECIONE UMA OPÇÃO: \033[0m'
+    )
     read -r choice || exit 0
+    if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
     [[ $choice != 0 ]] || exit 0
     bhttp_tela 'BHTTP DTUNNEL (SSH)'
     case $choice in

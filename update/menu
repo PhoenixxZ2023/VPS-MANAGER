@@ -2,6 +2,7 @@
 CHECKUSER_MIN_PORT=1024
 # Módulos da mesma revisão deste painel. O cache por conteúdo permite atualizar
 # o painel sem substituir os módulos usados por outra sessão.
+declare -A VMT_PROGRAMS=()
 carregar_modulos() {
     local origem="$1" arquivo hash destino temporario
     local cache=/etc/vps-manager/core/menus
@@ -22,30 +23,43 @@ carregar_modulos() {
             fi
             mv -f "$temporario" "$destino" || return 1
         fi
-        source "$destino" || return 1
+        case "$arquivo" in
+            menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
+            hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            *) source "$destino" || return 1 ;;
+        esac
     done <<'MODULOS'
-a0d40d74ac64a9ee161c7616551b63562806db77a88f586800403e02e505a198 menu_dropbear.sh
-3c6a76c7b105533a31585939de757cebe6fcb48a552e9d770727d8c60af13d12 menu_wsproxy.sh
-d65141f1834ca4e81b0247d3f8ad0d64503d1cdca50cbcdc32f6e5ecb1f5313d menu_checkuser.sh
-abd68740f5360de20e7692591bdb3c2fc9c9af6394c969c364cf2339a4a46257 menu_theme.sh
-28e504e56a2ea4d939b166acdd61379d2058775c3271780d14a2aeb503ea2e21 menu_protocolos.sh
+e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
+d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
+0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
+04e2fb0c4c1dc018b8ea6e1d521adde93f756984d8e2ac13c9fa03928fa5f0da menu_theme.sh
+333cc287e62ca7f2047cb201237c698f0b34d345ef1272996df055ec9e32e71c menu_protocolos.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 cb657dd6eac971f8263d2e1963261e825ed2a60578b102234c3f5be9150d2c17 btun-stack/install.sh
-63212ecbafce8ddff0223c106ecbb342fd18bf4b3da3595d54f815085d7eb0e1 btun-stack/menu.sh
+8bdfe971a05fd7447526939faa31710ada4dd94b13c91f3d6fcaeab487f9a1ee btun-stack/menu.sh
 62842a67799e38fcf5d9626af445739846f6c0d3320723e62207c36381920f1c hcr-gamer/install.sh
-ecd390ee5825cbe8bebf53bafbd8fba8c14b362035062bbf04bdf3ab1ac47a18 hcr-gamer/menu.sh
+25fc3b39f2c8198e9b63cdc15e960a695f904814a77cef6a5203703ba2eeb611 hcr-gamer/menu.sh
 7ec6ad51f168ebbaf0d94034fb773759c716b7f08b17858b04b3d3ee563aec74 hcr-turbo/install.sh
-9e5d386d0761c1aa5da5ca44470bd0c438f18ba8edeab4340d0d71ffd6504b22 hcr-turbo/menu.sh
+18032f2dd0650762e9207371bf418c999470ee16cac43f494fc22509ca372aac hcr-turbo/menu.sh
 cdd3c7c75418f5a0ab5533d0658947a06c75dd590baf89580da96cfe9b6624c4 menu_ssh_fingerprint.sh
-d1ea6d9e0eef24242de5ebba268327046b2cb3cee9df03ca3f0964b4ef61a536 btun-bhttp2.sh
-31d15ea65cb194c8094e7884856c775335d12863cdcd002c8e9023d6c55aff4b menu_bhttp.sh
-433f90150e46a8d837422af841190f76e642b29e768782fc8470ce63de2588fd menu_fail2ban.sh
-68d2f10da7c55ad96f5af9705fe0a0434dc7df18ebe8a2453d84b960a78e2dcf menu_torrents.sh
-39f844665c3e46f20995dab1286865477564f4227bd54d4e1cdd4e67431afa48 menu_hcr.sh
-0064dc3b64fc477cfe5974806b3ef2ab798d350b33fd82f66a89cb69c069f964 webpanel.sh
-b010b195a3945e9e50411169ea55126cfde6930c4009d6a002b271935fef3a4d firewall.sh
+21f8920c62371f750c3dafb6b4386284632e93d7aad929e4f0232ce7a2904661 btun-bhttp2.sh
+e4c59cacbb6a8e5ae647d1ce4e1f8dcdc911dfa559305139a0fcb957e1916e05 menu_bhttp.sh
+343fbdbece38cbfbc7c5c46764a8e9982c05d4b9b4ef55c186662419a7d26691 menu_fail2ban.sh
+b0d6d4c0d3b6ece8dadc663cd681eadc9883d7a016211a2c02a5c9b48c083372 menu_torrents.sh
+19fc5e6f48466feaf476602412681ef2e70ae83b0652d251bf1e094a507fcb9b menu_hcr.sh
+05ee0f8366e232c6c638d29f062d2ff75b3e4482025285c5a41558baf9f5ac88 webpanel.sh
+2304436e8d7d31e0604a2fc8aa618e70a5d041fef6383961b568a628615ca2ef firewall.sh
 537627e670fb8dadf0b9cc154565a4347d9fd58f01eecf10a81571fbfc9bb3c3 menu_ssh_create.sh
-eb35040aa0a30c0d22e1cabe7e851b73ea8317aefaf6b55df61c698be697dcd1 menu_ssh_online.sh
+9926c9c2df7dec411b854e6098e2afb7fe456668521e20ee99d511991550bbfc menu_ssh_online.sh
+52d9542532cd28b3e624f5d5e8a52c88095173e583e7c002c9e597828a36ec87 hcr.sh
+dde3faae87f13856ba0f3d80bca63e3721b34235b079d07e0582ae7e6fd92760 bhttp.sh
+8c080d8bfb943992a5173480860437897aea9c0abc9f5ee7463122191c23e3b1 domain.sh
+a9449bc17b04349c919fc8192d46113241c5bdc9d79bdc88357cec1e114d5d1a swapmemory.sh
+f400a5bf8b5315374b61253564d1dd9d4bd70998ce0385d7980b5241999443c8 xray/core_manager.sh
+ab3d95581f8d7f9b6f103063cec713bdc9bff70d7385d50c839ee5707d2cb58d xray_manager.sh
+9086383173606c5e11b086761e18446bb2e9b2f0ee69fb857bcdfba4b3c5e60f turbo-multiproxy/menu.sh
+3eee0ccaf4023508721de73ba0edca7a789e523ff7b2b4dec77c99c1b3969c2f dtunnel/menu.sh
+c403be39885ef1cef1fe85ea27b771f0afc5a84d4ab876156d3e4f2410f5b03b bhttp_menu_ui.sh
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -161,25 +175,28 @@ H_OPT12="🚫 Bloqueo de Torrents"
 H_OPT0="🔙 Volver al Menú Principal"
 H_SEL="Seleccione una opción: "
 fi
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         ${H_TITLE}             ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} ${H_OPT1}"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} ${H_OPT2}"
-echo -e "  ${C_NEON_YELLOW}3.${C_RST} ${H_OPT3}"
-echo -e "  ${C_NEON_YELLOW}4.${C_RST} ${H_OPT4}"
-echo -e "  ${C_NEON_YELLOW}5.${C_RST} ${H_OPT5}"
-echo -e "  ${C_NEON_YELLOW}6.${C_RST} ${H_OPT6}"
-echo -e "  ${C_NEON_YELLOW}7.${C_RST} ${H_OPT7} ${C_GREEN}${onlineapp_indicator}${C_RST}"
-echo -e "  ${C_NEON_YELLOW}8.${C_RST} ${H_OPT8} ${C_GREEN}${checkuser_indicator}${C_RST}"
-echo -e "  ${C_NEON_YELLOW}9.${C_RST} ${H_OPT9}"
-echo -e "  ${C_NEON_YELLOW}10.${C_RST}${H_OPT10}"
-echo -e "  ${C_NEON_YELLOW}11.${C_RST}${H_OPT11}"
-echo -e "  ${C_NEON_YELLOW}12.${C_RST}${H_OPT12}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "$H_SEL" hopt
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         ${H_TITLE}             ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} ${H_OPT1}"
+    echo -e "  ${C_NEON_YELLOW}2.${C_RST} ${H_OPT2}"
+    echo -e "  ${C_NEON_YELLOW}3.${C_RST} ${H_OPT3}"
+    echo -e "  ${C_NEON_YELLOW}4.${C_RST} ${H_OPT4}"
+    echo -e "  ${C_NEON_YELLOW}5.${C_RST} ${H_OPT5}"
+    echo -e "  ${C_NEON_YELLOW}6.${C_RST} ${H_OPT6}"
+    echo -e "  ${C_NEON_YELLOW}7.${C_RST} ${H_OPT7} ${C_GREEN}${onlineapp_indicator}${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}8.${C_RST} ${H_OPT8} ${C_GREEN}${checkuser_indicator}${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}9.${C_RST} ${H_OPT9}"
+    echo -e "  ${C_NEON_YELLOW}10.${C_RST}${H_OPT10}"
+    echo -e "  ${C_NEON_YELLOW}11.${C_RST}${H_OPT11}"
+    echo -e "  ${C_NEON_YELLOW}12.${C_RST}${H_OPT12}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "$H_SEL" hopt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hopt; fi
 case $hopt in
 1) menu_revendedores ;;
 2) menu_dominio ;;
@@ -216,14 +233,17 @@ instalar_idioma_pt() {
 
 menu_idioma() {
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}   🌐 SELECIONE O IDIOMA / LANGUAGE            ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🇧🇷 Português (Brasil)"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🇬🇹 Español (Spanish)"
-echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🇺🇸 English (Inglés)"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p " Opção / Opción / Option: " lang_opt
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}   🌐 SELECIONE O IDIOMA / LANGUAGE            ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🇧🇷 Português (Brasil)"
+    echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🇬🇹 Español (Spanish)"
+    echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🇺🇸 English (Inglés)"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p " Opção / Opción / Option: " lang_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice lang_opt; fi
 case $lang_opt in
 1) if instalar_idioma_pt; then
        echo "pt" > /etc/vps-manager/lang; load_lang
@@ -241,7 +261,7 @@ esac
 # GESTIÓN DE SSH
 # ==========================================
 menu_ssh() {
-local opt
+local opt VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
 if [[ ${SYS_LANG:-pt} == pt ]]; then
     T["VERIFICAR CONEXIONES EN VIVO"]="${PT_B}USUÁRIOS ONLINE${PT_N}"
 fi
@@ -250,6 +270,8 @@ clear
 vmt_ssh_view
 vmt_prompt
 IFS= read -r opt || return 0
+vmt_after_box_input
+vmt_normalize_choice opt
 case $opt in
 1) vps_ssh_create || : ;;
 2) read -p "${T[Usuario a eliminar]:-Usuario a eliminar}: " user; userdel -f $user 2>/dev/null; rm -f /etc/vps-manager/banner_${user}.net /etc/vps-manager/limite_${user} /etc/vps-manager/hwid_${user}; sed -i "/Match User $user/,+1d" /etc/ssh/sshd_config; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Eliminado]:-Eliminado}.${C_RST}"; sleep 2 ;;
@@ -271,16 +293,19 @@ done
 menu_revendedores() {
 while true; do
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🤝 ${T[GESTIÓN DE REVENDEDORES (BOT]:-GESTIÓN DE REVENDEDORES (BOT})     ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1${C_RST} ➔ ${T[Agregar Revendedor / Recargar Créditos]:-Agregar Revendedor / Recargar Créditos}"
-echo -e "  ${C_NEON_YELLOW}2${C_RST} ➔ ${T[Eliminar Revendedor]:-Eliminar Revendedor}"
-echo -e "  ${C_NEON_YELLOW}3${C_RST} ➔ ${T[Lista de Revendedores Activos]:-Lista de Revendedores Activos}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}0${C_RST} ➔ ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Opción]:-Opción}: " ropt
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🤝 ${T[GESTIÓN DE REVENDEDORES (BOT]:-GESTIÓN DE REVENDEDORES (BOT})     ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1${C_RST} ➔ ${T[Agregar Revendedor / Recargar Créditos]:-Agregar Revendedor / Recargar Créditos}"
+    echo -e "  ${C_NEON_YELLOW}2${C_RST} ➔ ${T[Eliminar Revendedor]:-Eliminar Revendedor}"
+    echo -e "  ${C_NEON_YELLOW}3${C_RST} ➔ ${T[Lista de Revendedores Activos]:-Lista de Revendedores Activos}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_RED}0${C_RST} ➔ ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Opción]:-Opción}: " ropt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice ropt; fi
 RES_FILE="/etc/vps-manager/telegram_bot/resellers.txt"
 case $ropt in
 1) read -p "${T[ID de Telegram del Revendedor]:-ID de Telegram del Revendedor}: " r_id; read -p "${T[Cantidad de Créditos]:-Cantidad de Créditos}: " r_cred; mkdir -p /etc/vps-manager/telegram_bot; touch $RES_FILE; sed -i "/^$r_id:/d" $RES_FILE; echo "$r_id:$r_cred" >> $RES_FILE; echo -e "${C_GREEN}[✔] ${T[Revendedor guardado]:-Revendedor guardado}.${C_RST}"; sleep 2 ;;
@@ -297,19 +322,22 @@ done
 # ==========================================
 instalar_badvpn() {
     clear
-    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      🎮 ${T[INSTALADOR BADVPN (3 PUERTOS]:-INSTALADOR BADVPN (3 PUERTOS})        ${C_NEON_BLUE} ${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${T[Se instalará BadVPN UDP Gateway en los puertos]:-Se instalará BadVPN UDP Gateway en los puertos}:"
-    echo -e "  ${C_NEON_YELLOW}• 7100${C_RST} - BadVPN Game 1"
-    echo -e "  ${C_NEON_YELLOW}• 7200${C_RST} - BadVPN Game 2"
-    echo -e "  ${C_NEON_YELLOW}• 7300${C_RST} - BadVPN Game 3"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar / Reinstalar BadVPN]:-Instalar / Reinstalar BadVPN}"
-    echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener y Desinstalar BadVPN]:-Detener y Desinstalar BadVPN}"
-    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " badvpn_opt
+    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      🎮 ${T[INSTALADOR BADVPN (3 PUERTOS]:-INSTALADOR BADVPN (3 PUERTOS})        ${C_NEON_BLUE} ${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${T[Se instalará BadVPN UDP Gateway en los puertos]:-Se instalará BadVPN UDP Gateway en los puertos}:"
+        echo -e "  ${C_NEON_YELLOW}• 7100${C_RST} - BadVPN Game 1"
+        echo -e "  ${C_NEON_YELLOW}• 7200${C_RST} - BadVPN Game 2"
+        echo -e "  ${C_NEON_YELLOW}• 7300${C_RST} - BadVPN Game 3"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar / Reinstalar BadVPN]:-Instalar / Reinstalar BadVPN}"
+        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener y Desinstalar BadVPN]:-Detener y Desinstalar BadVPN}"
+        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+    )
+    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " badvpn_opt || return 0
+    if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice badvpn_opt; fi
 
     case $badvpn_opt in
         1)
@@ -382,34 +410,37 @@ if command -v stunnel4 >/dev/null 2>&1 && [ -n "$SSL_CONF" ]; then
     systemctl is-active --quiet stunnel4 2>/dev/null && is_running=1
 fi
 
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔒 ${T[GESTIÓN SSL / TLS (STUNNEL]:-GESTIÓN SSL / TLS (STUNNEL})       ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔒 ${T[GESTIÓN SSL / TLS (STUNNEL]:-GESTIÓN SSL / TLS (STUNNEL})       ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
 
-if [ "$is_installed" -eq 1 ]; then
-    if [ "$is_running" -eq 1 ]; then
-        echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
+    if [ "$is_installed" -eq 1 ]; then
+        if [ "$is_running" -eq 1 ]; then
+            echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
+        else
+            echo -e "  ${T[Estado]:-Estado}: ${C_RED}⏹️ ${T[DETENIDO]:-DETENIDO}${C_RST}"
+        fi
+        echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}${SSL_PORT}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🔌 ${T[Cambiar Puerto]:-Cambiar Puerto}"
+        if [ "$is_running" -eq 1 ]; then
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener Servicio]:-Detener Servicio}"
+        else
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} ▶️ ${T[Iniciar Servicio]:-Iniciar Servicio}"
+        fi
+        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar SSL / TLS]:-Desinstalar SSL / TLS}"
     else
-        echo -e "  ${T[Estado]:-Estado}: ${C_RED}⏹️ ${T[DETENIDO]:-DETENIDO}${C_RST}"
+        echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[NO INSTALADO]:-NO INSTALADO}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar SSL / TLS]:-Instalar SSL / TLS}"
     fi
-    echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}${SSL_PORT}${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🔌 ${T[Cambiar Puerto]:-Cambiar Puerto}"
-    if [ "$is_running" -eq 1 ]; then
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener Servicio]:-Detener Servicio}"
-    else
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ▶️ ${T[Iniciar Servicio]:-Iniciar Servicio}"
-    fi
-    echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
-    echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar SSL / TLS]:-Desinstalar SSL / TLS}"
-else
-    echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[NO INSTALADO]:-NO INSTALADO}${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar SSL / TLS]:-Instalar SSL / TLS}"
-fi
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " ssl_opt
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " ssl_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice ssl_opt; fi
 
 if [ "$is_installed" -eq 0 ]; then
     case $ssl_opt in
@@ -507,23 +538,26 @@ systemctl is-active --quiet onlineapp.service 2>/dev/null && is_running=1
 [ "$is_running" -eq 0 ] && [ "$(screen -ls 2>/dev/null | grep -c 'onlineapp')" -gt 0 ] && is_running=1
 
 local IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         📱 ${T[GESTIÓN DE ONLINE APP]:-GESTIÓN DE ONLINE APP}             ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-if [ "$is_running" -gt 0 ]; then
-echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO (systemd]:-ACTIVO (systemd})${C_RST}"
-echo -e "  URL: ${C_NEON_YELLOW}http://$IP:8888/server/online${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desinstalar Online App]:-Detener y Desinstalar Online App}"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
-else
-echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar e Iniciar Online App]:-Instalar e Iniciar Online App}"
-fi
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt_app
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         📱 ${T[GESTIÓN DE ONLINE APP]:-GESTIÓN DE ONLINE APP}             ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    if [ "$is_running" -gt 0 ]; then
+    echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO (systemd]:-ACTIVO (systemd})${C_RST}"
+    echo -e "  URL: ${C_NEON_YELLOW}http://$IP:8888/server/online${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desinstalar Online App]:-Detener y Desinstalar Online App}"
+    echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
+    else
+    echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar e Iniciar Online App]:-Instalar e Iniciar Online App}"
+    fi
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt_app || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opt_app; fi
 case $opt_app in
 1)
 if [ "$is_running" -gt 0 ]; then
@@ -624,10 +658,6 @@ esac
 
 menu_puertos() {
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔍 ${T[ESTADO DE PUERTOS Y SERVICIOS]:-ESTADO DE PUERTOS Y SERVICIOS}      ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-
 PORT_BHTTP=$(cat /etc/vps-manager/bhttp_port 2>/dev/null || echo "8080")
 PORT_HCR=$(cat /etc/vps-manager/hcr_port 2>/dev/null || echo "8880")
 PORT_SSL=$(cat /etc/vps-manager/ssl_port 2>/dev/null || echo "444")
@@ -657,38 +687,43 @@ if [ -f /etc/autostart ]; then
     chk_add_puerto "$(grep -oE "4gcheck\.py [0-9]+" /etc/autostart 2>/dev/null | awk '{print $2}' | head -1)" "CheckUser Conecta4G"
 fi
 
-echo ""
-for i in "${!puertos[@]}"; do
-p=${puertos[$i]}; n=${nombres[$i]}
-if ss -lntp 2>/dev/null | grep -q ":$p " || ss -lnup 2>/dev/null | grep -q ":$p " || netstat -tuln 2>/dev/null | grep -q ":$p "; then
-echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}$p${C_RST} ➔ $n"
-else
-echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}$p${C_RST} ➔ $n"
-fi
-done
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔍 ${T[ESTADO DE PUERTOS Y SERVICIOS]:-ESTADO DE PUERTOS Y SERVICIOS}      ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+    echo ""
+    for i in "${!puertos[@]}"; do
+    p=${puertos[$i]}; n=${nombres[$i]}
+    if ss -lntp 2>/dev/null | grep -q ":$p " || ss -lnup 2>/dev/null | grep -q ":$p " || netstat -tuln 2>/dev/null | grep -q ":$p "; then
+    echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}$p${C_RST} ➔ $n"
+    else
+    echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}$p${C_RST} ➔ $n"
+    fi
+    done
 
-echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
+    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
 
-if ss -lnup 2>/dev/null | grep -q ":5667 " || systemctl is-active --quiet zivpn.service; then
-echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
-else
-echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
-fi
-if systemctl is-active --quiet hysteria.service || ss -lnup 2>/dev/null | grep -q "hysteria"; then
-echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
-else
-echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
-fi
+    if ss -lnup 2>/dev/null | grep -q ":5667 " || systemctl is-active --quiet zivpn.service; then
+    echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
+    else
+    echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
+    fi
+    if systemctl is-active --quiet hysteria.service || ss -lnup 2>/dev/null | grep -q "hysteria"; then
+    echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
+    else
+    echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
+    fi
 
-echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
+    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
+)
 read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
 }
 
 menu_bot() { bash /etc/vps-manager/core/xray/botxray.sh; }
-menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; wget -qO /tmp/domain.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/domain.sh && chmod +x /tmp/domain.sh && bash /tmp/domain.sh; }
+menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; vmt_run_program domain.sh; }
 menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
 menu_firewall() { vps_firewall_menu; }
-menu_swap() { clear; echo -e "${C_YELLOW}[+] ${T[Descargando Gestor de Memoria Virtual]:-Descargando Gestor de Memoria Virtual}...${C_RST}"; if wget -qO /tmp/swapmemory.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/swapmemory.sh && [ -s /tmp/swapmemory.sh ]; then bash /tmp/swapmemory.sh; else echo -e "${C_RED}[!] ${T[No se pudo descargar swapmemory.sh. Revisa tu conexión o la ruta en GitHub]:-No se pudo descargar swapmemory.sh. Revisa tu conexión o la ruta en GitHub}.${C_RST}"; sleep 3; fi; rm -f /tmp/swapmemory.sh; }
+menu_swap() { clear; echo -e "${C_YELLOW}[+] ${T[Descargando Gestor de Memoria Virtual]:-Descargando Gestor de Memoria Virtual}...${C_RST}"; vmt_run_program swapmemory.sh; }
 menu_autostart() {
 clear
 touch /root/.bashrc
@@ -937,6 +972,7 @@ vmt_main_view
 vmt_prompt main
 IFS= read -r opcion || exit 0
 vmt_after_box_input
+vmt_normalize_choice opcion
 case $opcion in
 1) menu_ssh ;;
 2) menu_instaladores ;;
