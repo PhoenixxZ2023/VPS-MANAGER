@@ -47,7 +47,10 @@ class SshOnline(unittest.TestCase):
             text = (ROOT / file).read_text()
             self.assertIn(f"{hashlib.sha256(MODULE.read_bytes()).hexdigest()} {MODULE.name}", text)
             row_count = text[text.index("if SSH_ONLINE_ROWS="):text.index("USERS_CREADOS=$(awk", text.index("if SSH_ONLINE_ROWS="))]
-            preview_call = next(l for l in text.splitlines() if l.startswith("vps_ssh_online_summary "))
+            renderer = (ROOT / "core/menu_theme.sh").read_text()
+            self.assertIn("\nvmt_main_view\n", text)
+            preview_call = next(l.strip() for l in renderer.splitlines()
+                                if l.strip().startswith("vps_ssh_online_summary "))
             option_five = next(l for l in text.splitlines() if l.strip().startswith("5) vps_ssh_online_menu"))
             summary = self.run_view(row_count + 'printf "TOTAL=%s\\n" "$CONECTADOS"; ' + preview_call)
             self.assertIn("TOTAL=4", summary)
