@@ -148,7 +148,9 @@ e Conexões e Protocolos. Em terminais estreitos, a Grade usa uma coluna. As
 opções e os comandos existentes mantêm seus números. O Ciano coloca a visão
 geral e os atalhos em um quadro mais estreito. O status exibe apenas serviços ativos e suas portas em **2. Conexões e
 Protocolos**. Quando há espaço, a coluna esquerda lista 1–10 e 0; a direita
-lista 11–21. Em terminais estreitos, 21 e 0 ficam no fim da lista.
+lista 11–21. No Ciano, todo o submenu fica dentro da moldura. Os itens usam
+a numeração [01], [02] etc.; é possível digitar com ou sem o zero inicial.
+Em terminais estreitos, os atalhos são exibidos em uma coluna.
 
 ON indica que o serviço está ativo localmente. A porta só aparece quando o manager
 consegue associar um socket ativo ao processo da unidade; `*` indica loopback

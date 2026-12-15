@@ -245,7 +245,8 @@ vmt_service() {
     fi
     colour=$VMT_D
     [[ $VMT_RESULT != ON ]] || colour=$VMT_OK
-    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 && ${VMT_SCREEN:-} =~ ^(main|protocolos)$ ]]; then
+    if [[ $VMT_THEME == ciano && ${VMT_SCREEN:-} == protocolos ]] &&
+        (( VMT_COLS >= 36 || ${VMT_EMBED_STATUS:-0} == 1 )); then
         local icon=○ width ports=$VMT_PORTS
         [[ $VMT_RESULT != ON ]] || icon=●
         [[ $VMT_RESULT != '?' ]] || icon='·'
@@ -263,25 +264,29 @@ vmt_service() {
 
 vmt_status_width() {
     local width=$((VMT_COLS - 24))
-    (( width >= 18 )) || width=18
-    (( width <= 42 )) || width=42
+    (( width >= 16 )) || width=16
+    (( width <= 22 )) || width=22
     printf '%s' "$width"
 }
 
 vmt_connections() {
     local title legend='' VMT_ONLY_ACTIVE=1 VMT_SHOWN=0 VMT_LOCAL_PORT=0 VMT_UNKNOWN_PORT=0
     title=$(vmt_lang 'STATUS DAS CONEXÕES' 'ESTADO DE CONEXIONES' 'CONNECTION STATUS')
-    if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 ]]; then
+    if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 36 || ${VMT_EMBED_STATUS:-0} == 1 )); then
         local left column
         column=$(vmt_status_width)
-        vmt_rule
-        if (( ${#title} <= column )); then left=$title; else
+        [[ ${VMT_EMBED_STATUS:-0} == 1 ]] || vmt_rule
+        if (( ${VMT_EMBED_STATUS:-0} == 1 && VMT_COLS < 34 )); then
             printf ' %s%s%s\n' "$VMT_A" "$title" "$VMT_RESET"
-            left=$(vmt_lang 'PROTOCOLO' 'PROTOCOLO' 'PROTOCOL')
+        else
+            if (( ${#title} <= column )); then left=$title; else
+                printf ' %s%s%s\n' "$VMT_A" "$title" "$VMT_RESET"
+                left=$(vmt_lang 'PROTOCOLO' 'PROTOCOLO' 'PROTOCOL')
+            fi
+            printf ' %s%s%*s%s %s%-6s %s%s\n' "$VMT_A" "$left" "$((column - ${#left}))" '' "$VMT_RESET" "$VMT_D" \
+                "$(vmt_lang 'ESTADO' 'ESTADO' 'STATE')" "$(vmt_lang 'PORTA' 'PUERTO' 'PORT')" "$VMT_RESET"
         fi
-        printf ' %s%s%*s%s %s%-6s %s%s\n' "$VMT_A" "$left" "$((column - ${#left}))" '' "$VMT_RESET" "$VMT_D" \
-            "$(vmt_lang 'ESTADO' 'ESTADO' 'STATE')" "$(vmt_lang 'PORTA' 'PUERTO' 'PORT')" "$VMT_RESET"
-        vmt_rule
+        [[ ${VMT_EMBED_STATUS:-0} == 1 ]] || vmt_rule
     else
         vmt_heading "$title"
     fi
@@ -294,7 +299,14 @@ vmt_connections() {
         legend=$(vmt_lang '* só local' '* solo local' '* loopback only')
     fi
     if (( VMT_UNKNOWN_PORT )); then
-        legend="${legend:+$legend · }$(vmt_lang '? porta não confirmada' '? puerto sin confirmar' '? unconfirmed port')"
+        local unknown
+        unknown=$(vmt_lang '? porta não confirmada' '? puerto sin confirmar' '? unconfirmed port')
+        if [[ -n $legend ]] && (( ${#legend}+${#unknown}+4 > VMT_COLS )); then
+            printf ' %s%s%s\n' "$VMT_D" "$legend" "$VMT_RESET"
+            legend=$unknown
+        else
+            legend="${legend:+$legend · }$unknown"
+        fi
     fi
     if [[ -n $legend ]]; then printf ' %s%s%s\n' "$VMT_D" "$legend" "$VMT_RESET"; fi
 }
@@ -358,7 +370,7 @@ vmt_box_prompt() {
     fi
 }
 
-vmt_after_main_input() {
+vmt_after_box_input() {
     if [[ ${VMT_FRAME_CURSOR:-0} == 1 ]]; then printf '\n'; fi
     VMT_FRAME_CURSOR=0
 }
