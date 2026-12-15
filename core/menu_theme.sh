@@ -237,6 +237,12 @@ vmt_service() {
     local label=$1 colour
     shift
     vmt_state "$@"
+    if [[ ${VMT_ONLY_ACTIVE:-0} == 1 ]]; then
+        [[ $VMT_RESULT == ON ]] || return 0
+        VMT_SHOWN=$((VMT_SHOWN+1))
+        [[ $VMT_PORTS != *'*'* ]] || VMT_LOCAL_PORT=1
+        [[ $VMT_PORTS != '?' ]] || VMT_UNKNOWN_PORT=1
+    fi
     colour=$VMT_D
     [[ $VMT_RESULT != ON ]] || colour=$VMT_OK
     if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 && ${VMT_SCREEN:-} =~ ^(main|protocolos)$ ]]; then
@@ -263,7 +269,7 @@ vmt_status_width() {
 }
 
 vmt_connections() {
-    local title
+    local title legend='' VMT_ONLY_ACTIVE=1 VMT_SHOWN=0 VMT_LOCAL_PORT=0 VMT_UNKNOWN_PORT=0
     title=$(vmt_lang 'STATUS DAS CONEXÕES' 'ESTADO DE CONEXIONES' 'CONNECTION STATUS')
     if [[ $VMT_THEME == ciano && $VMT_COLS -ge 36 ]]; then
         local left column
@@ -280,7 +286,17 @@ vmt_connections() {
         vmt_heading "$title"
     fi
     vmt_services
-    printf ' %s\n' "$(vmt_lang '* só local · ? não confirmado' '* solo local · ? sin confirmar' '* loopback only · ? unconfirmed')"
+    if (( VMT_SHOWN == 0 )); then
+        printf ' %s%s%s\n' "$VMT_D" "$(vmt_lang 'Nenhuma conexão ativa.' 'No hay conexiones activas.' 'No active connections.')" "$VMT_RESET"
+        return 0
+    fi
+    if (( VMT_LOCAL_PORT )); then
+        legend=$(vmt_lang '* só local' '* solo local' '* loopback only')
+    fi
+    if (( VMT_UNKNOWN_PORT )); then
+        legend="${legend:+$legend · }$(vmt_lang '? porta não confirmada' '? puerto sin confirmar' '? unconfirmed port')"
+    fi
+    if [[ -n $legend ]]; then printf ' %s%s%s\n' "$VMT_D" "$legend" "$VMT_RESET"; fi
 }
 
 vmt_services() {
