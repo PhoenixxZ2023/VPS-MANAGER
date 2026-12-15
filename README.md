@@ -145,7 +145,8 @@ No menu principal (`menussh`), abra **9. TEMAS MANAGER**:
 **1. Ciano** (padrão), **2. Grade** ou **3. Console Clássico**. A preferência
 fica salva na VPS e vale para os três menus: principal, Gestão de Usuários SSH
 e Conexões e Protocolos. Em terminais estreitos, a Grade usa uma coluna. As
-opções e os comandos existentes mantêm seus números.
+opções e os comandos existentes mantêm seus números. O Ciano reúne o resumo,
+a tabela de estado e portas e os atalhos principais acima dos dados da VPS.
 
 ON/OFF mostra o estado local do serviço. A porta só aparece quando o manager
 consegue associar um socket ativo ao processo da unidade; `*` indica loopback
