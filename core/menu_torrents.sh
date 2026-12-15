@@ -120,18 +120,21 @@ menu_torrents() {
             estado="🟢 ${T[ACTIVO]:-ACTIVO}"
             bloq=$(iptables -nvxL VPS_BLOCK_TORRENT 2>/dev/null | awk '$3=="DROP"{s+=$1} END{print s+0}')
         fi
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚫 ${T[BLOQUEO DE TORRENTS]:-BLOQUEO DE TORRENTS}               ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_GREEN}${T[Estado]:-Estado}             :${C_RST} $estado"
-        [ -n "$bloq" ] && echo -e "  ${C_NEON_GREEN}${T[Paquetes bloqueados]:-Paquetes bloqueados}:${C_RST} $bloq"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚫 ${T[Activar bloqueo de torrents]:-Activar bloqueo de torrents}"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ✅ ${T[Desactivar bloqueo de torrents]:-Desactivar bloqueo de torrents}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " tor_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚫 ${T[BLOQUEO DE TORRENTS]:-BLOQUEO DE TORRENTS}               ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_GREEN}${T[Estado]:-Estado}             :${C_RST} $estado"
+            [ -n "$bloq" ] && echo -e "  ${C_NEON_GREEN}${T[Paquetes bloqueados]:-Paquetes bloqueados}:${C_RST} $bloq"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚫 ${T[Activar bloqueo de torrents]:-Activar bloqueo de torrents}"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} ✅ ${T[Desactivar bloqueo de torrents]:-Desactivar bloqueo de torrents}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " tor_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice tor_opt; fi
         case $tor_opt in
             1) torrent_activar ;;
             2) torrent_desactivar ;;

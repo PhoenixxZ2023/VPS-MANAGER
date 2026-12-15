@@ -1,5 +1,6 @@
 import os
 import pathlib
+import re
 import shutil
 import shlex
 import subprocess
@@ -28,6 +29,8 @@ class BtunMenu(unittest.TestCase):
         inputs = '21\n1\n\n2\n1\n80\n22\n\n3\n2\n\n4\n3\n\n5\n4\n\n6\n5\n\n6\n0\n8\n\n0\n0\n'
         env = os.environ.copy()
         env.pop('NO_COLOR', None)
+        env['TERM'] = 'xterm'
+        env['COLUMNS'] = '70'
         result = subprocess.run(command, cwd=ROOT, input=inputs, text=True, capture_output=True,
                                 timeout=10, env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -35,7 +38,7 @@ class BtunMenu(unittest.TestCase):
         self.assertIn('@@PROTOCOLS@@', screens[0])
         self.assertIn('BTUN COMPLETO 1.0.44', screens[1])
         self.assertNotIn('21. 🌐', screens[1])
-        self.assertIn('╭', screens[1])
+        self.assertIn('┏', screens[1])
         self.assertEqual(result.stdout.count('@@PROTOCOLS@@'), 2)
         for action in ('instalar', 'config:ssh-bhttp:80', 'start:ssh-xhttp',
                        'stop:core', 'status:dt-bhttp', 'logs:dt-xhttp', 'remover'):
@@ -46,21 +49,19 @@ class BtunMenu(unittest.TestCase):
         for screen in [s for s in screens if 'ESCOLHA UM PERFIL' in s]:
             self.assertNotIn('RESULTADO:', screen)
             self.assertNotIn('21. 🌐', screen)
-        for number, label, accent, horizontal, result_marker, other in (
-            ('5', 'VER STATUS', '\x1b[1;96m', '━', 'status:dt-bhttp', '\x1b[1;95m'),
-            ('6', 'VER LOGS', '\x1b[1;95m', '┄', 'logs:dt-xhttp', '\x1b[1;96m'),
+        plain_menu = re.sub(r'\x1b\[[0-9;]*m', '', screens[1])
+        self.assertIn('[05] . VER STATUS', plain_menu)
+        self.assertIn('[06] . VER LOGS', plain_menu)
+        for screen in [s for s in screens if 'ESCOLHA UM PERFIL' in s]:
+            self.assertIn('┏', screen)
+            self.assertIn('┛', screen)
+        # A saída da ação continua separada e mantém o estilo de status e logs.
+        for accent, horizontal, result_marker in (
+            ('\x1b[1;96m', '━', 'status:dt-bhttp'),
+            ('\x1b[1;95m', '┄', 'logs:dt-xhttp'),
         ):
-            self.assertIn(f'{accent}{number}. {accent}{label}', screens[1])
-            title = f'{accent}{number}. {label}'
-            chosen = [screen for screen in screens if title in screen]
-            self.assertTrue(any('ESCOLHA UM PERFIL' in screen for screen in chosen))
-            self.assertTrue(any('RESULTADO:' + result_marker in screen for screen in chosen))
-            for screen in chosen:
-                self.assertIn(accent + '╭' + horizontal * 40 + '╮', screen)
-                self.assertNotIn(other, screen)
-        for screen in [s for s in screens if 'CONFIGURAR PERFIL / ALTERAR PORTA' in s
-                       and 'ESCOLHA UM PERFIL' in s]:
-            self.assertIn('╭' + '─' * 40 + '╮', screen)
+            screen, = [s for s in screens if 'RESULTADO:' + result_marker in s]
+            self.assertIn(accent + '╭' + horizontal * 40 + '╮', screen)
         self.assertIn('@@PROTOCOLS@@', screens[-1])
 
     def test_menu_lists_only_ports_owned_by_active_services(self):

@@ -101,7 +101,7 @@ IFS= read -r hopt || return 0
 vmt_after_box_input
 case $hopt in 0[0-9]) hopt=${hopt#0};; esac
 case $hopt in
-1) bash /etc/vps-manager/core/xray/core_manager.sh ;;
+1) vmt_run_program xray/core_manager.sh ;;
 
 
 2) clear; wget -qO /tmp/setup_openvpn.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/setup_openvpn.sh && chmod +x /tmp/setup_openvpn.sh && bash /tmp/setup_openvpn.sh; read -p "Enter..." ;;
@@ -122,8 +122,8 @@ case $hopt in
 14) menu_dropbear ;;
 #14) clear; echo -e "${C_YELLOW}[+] Descargando e instalando Dropbear...${C_RST}"; wget -qO /tmp/dropbear.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/dropbear.sh && chmod +x /tmp/dropbear.sh && bash /tmp/dropbear.sh ;;
 15) menu_wsproxy ;;
-16) bash /etc/vps-manager/core/turbo-multiproxy/menu.sh ;;
-17) bash /etc/vps-manager/core/xray_manager.sh ;;
+16) vmt_run_program turbo-multiproxy/menu.sh ;;
+17) vmt_run_program xray_manager.sh ;;
 18) btun_bhttp2_menu ;;
 19) hcr_turbo_lab_menu || : ;;
 20) hcr_gamer_menu || : ;;

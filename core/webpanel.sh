@@ -189,8 +189,11 @@ vps_wp_apply() (
 menu_webpanel_gestion() {
     local choice port
     while true; do
-        printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n0. VOLTAR\n'
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n0. VOLTAR\n'
+        )
         IFS= read -r -p 'Escolha: ' choice || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
         case "$choice" in
             1|5) vps_wp_apply install || : ;;
             2) IFS= read -r -p 'Nova porta (1024 a 65535): ' port || return 0

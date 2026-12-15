@@ -24,32 +24,35 @@ local limiter_color="$C_RED"
 
 local IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
 
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🐻 ${T[GESTIÓN DE DROPBEAR SSH]:-GESTIÓN DE DROPBEAR SSH}           ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-
-if [ "$is_running" -gt 0 ]; then
-    echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
-    echo -e "  ${T[Puerto Principal]:-Puerto Principal}: ${C_NEON_YELLOW}${DROPBEAR_PORT_MAIN}${C_RST}"
-    echo -e "  ${T[Puerto Extra]:-Puerto Extra}: ${C_NEON_YELLOW}${DROPBEAR_PORT_EXTRA}${C_RST}"
-    echo -e "  Droplimiter: ${limiter_color}${limiter_status}${C_RST}"
-#    echo -e "  URL: ${C_NEON_YELLOW}ssh://$IP:${DROPBEAR_PORT_MAIN}${C_RST}"
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🐻 ${T[GESTIÓN DE DROPBEAR SSH]:-GESTIÓN DE DROPBEAR SSH}           ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desinstalar Dropbear]:-Detener y Desinstalar Dropbear}"
-    echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔌 ${T[Modificar Puerto Principal]:-Modificar Puerto Principal}"
-    echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔌 ${T[Modificar Puerto Extra]:-Modificar Puerto Extra}"
-    echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🛡️ ${T[Activar/Desactivar Droplimiter]:-Activar/Desactivar Droplimiter}"
-    echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
-else
-    echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
-    echo -e "  ${T[Puerto Principal]:-Puerto Principal}: ${C_NEON_YELLOW}${DROPBEAR_PORT_MAIN}${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar Dropbear]:-Instalar Dropbear}"
-fi
 
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " db_opt
+    if [ "$is_running" -gt 0 ]; then
+        echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
+        echo -e "  ${T[Puerto Principal]:-Puerto Principal}: ${C_NEON_YELLOW}${DROPBEAR_PORT_MAIN}${C_RST}"
+        echo -e "  ${T[Puerto Extra]:-Puerto Extra}: ${C_NEON_YELLOW}${DROPBEAR_PORT_EXTRA}${C_RST}"
+        echo -e "  Droplimiter: ${limiter_color}${limiter_status}${C_RST}"
+    #    echo -e "  URL: ${C_NEON_YELLOW}ssh://$IP:${DROPBEAR_PORT_MAIN}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desinstalar Dropbear]:-Detener y Desinstalar Dropbear}"
+        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔌 ${T[Modificar Puerto Principal]:-Modificar Puerto Principal}"
+        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔌 ${T[Modificar Puerto Extra]:-Modificar Puerto Extra}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🛡️ ${T[Activar/Desactivar Droplimiter]:-Activar/Desactivar Droplimiter}"
+        echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
+    else
+        echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
+        echo -e "  ${T[Puerto Principal]:-Puerto Principal}: ${C_NEON_YELLOW}${DROPBEAR_PORT_MAIN}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar Dropbear]:-Instalar Dropbear}"
+    fi
+
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " db_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice db_opt; fi
 
 case $db_opt in
 1)

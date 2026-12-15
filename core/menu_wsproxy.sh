@@ -19,31 +19,34 @@ local WS_MSG=""
 
 local IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
 
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[GESTIÓN DE WSPROXY (WebSocket]:-GESTIÓN DE WSPROXY (WebSocket})      ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-
-if [ "$is_running" -gt 0 ]; then
-    echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
-    echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}$WS_PORT${C_RST}"
-    echo -e "  ${T[Mensaje]:-Mensaje}: ${C_NEON_YELLOW}$WS_MSG${C_RST}"
-#    echo -e "  URL: ${C_NEON_YELLOW}ws://$IP:$WS_PORT${C_RST}"
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[GESTIÓN DE WSPROXY (WebSocket]:-GESTIÓN DE WSPROXY (WebSocket})      ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desactivar WebSocket]:-Detener y Desactivar WebSocket}"
-    echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
-    echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔌 ${T[Cambiar Puerto de Escucha]:-Cambiar Puerto de Escucha}"
-    echo -e "  ${C_NEON_YELLOW}4.${C_RST} 💬 ${T[Cambiar Mensaje HTTP]:-Cambiar Mensaje HTTP}"
-else
-    echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
-    echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}$WS_PORT${C_RST}"
-    echo -e "  ${T[Mensaje]:-Mensaje}: ${C_NEON_YELLOW}$WS_MSG${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar e Iniciar WebSocket]:-Instalar e Iniciar WebSocket}"
-fi
 
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " ws_opt
+    if [ "$is_running" -gt 0 ]; then
+        echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
+        echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}$WS_PORT${C_RST}"
+        echo -e "  ${T[Mensaje]:-Mensaje}: ${C_NEON_YELLOW}$WS_MSG${C_RST}"
+    #    echo -e "  URL: ${C_NEON_YELLOW}ws://$IP:$WS_PORT${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Detener y Desactivar WebSocket]:-Detener y Desactivar WebSocket}"
+        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
+        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔌 ${T[Cambiar Puerto de Escucha]:-Cambiar Puerto de Escucha}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 💬 ${T[Cambiar Mensaje HTTP]:-Cambiar Mensaje HTTP}"
+    else
+        echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[INACTIVO]:-INACTIVO}${C_RST}"
+        echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}$WS_PORT${C_RST}"
+        echo -e "  ${T[Mensaje]:-Mensaje}: ${C_NEON_YELLOW}$WS_MSG${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar e Iniciar WebSocket]:-Instalar e Iniciar WebSocket}"
+    fi
+
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " ws_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice ws_opt; fi
 
 case $ws_opt in
 1)

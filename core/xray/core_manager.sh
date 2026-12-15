@@ -188,23 +188,26 @@ choose_profile() {
 # --- MENU INTERATIVO ---
 while true; do
     clear
-    echo -e "${TITLE_BAR}   CORE MANAGER — TURBONET XRAY V1.2.6   ${RESET}"
-    echo ""
+    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        echo -e "${TITLE_BAR}   CORE MANAGER — TURBONET XRAY V1.2.6   ${RESET}"
+        echo ""
 
-    if systemctl is-active --quiet xray 2>/dev/null; then
-        echo -e " STATUS DO SERVIÇO: ${TXT_GREEN}ATIVO E RODANDO${RESET}"
-    else
-        echo -e " STATUS DO SERVIÇO: ${TXT_RED}INATIVO${RESET}"
-    fi
-    echo ""
-    echo -e "${TXT_CYAN}[1] Instalar/Configurar (Modo Assistente)${RESET}"
-    echo -e "${TXT_CYAN}[2] Atualizar Binário Oficial do Xray${RESET}"
-    echo -e "${TXT_RED}[3] Parar Xray Core${RESET}"
-    echo -e "${TXT_GREEN}[4] Iniciar/Reiniciar Xray Core${RESET}"
-    echo -e "${TXT_CYAN}[5] Ver Logs de Erro do Xray${RESET}"
-    echo -e "${TXT_CYAN}[0] Voltar${RESET}"
-    echo "-----------------------------------------"
-    read -rp "Opção: " opt
+        if systemctl is-active --quiet xray 2>/dev/null; then
+            echo -e " STATUS DO SERVIÇO: ${TXT_GREEN}ATIVO E RODANDO${RESET}"
+        else
+            echo -e " STATUS DO SERVIÇO: ${TXT_RED}INATIVO${RESET}"
+        fi
+        echo ""
+        echo -e "${TXT_CYAN}[1] Instalar/Configurar (Modo Assistente)${RESET}"
+        echo -e "${TXT_CYAN}[2] Atualizar Binário Oficial do Xray${RESET}"
+        echo -e "${TXT_RED}[3] Parar Xray Core${RESET}"
+        echo -e "${TXT_GREEN}[4] Iniciar/Reiniciar Xray Core${RESET}"
+        echo -e "${TXT_CYAN}[5] Ver Logs de Erro do Xray${RESET}"
+        echo -e "${TXT_CYAN}[0] Voltar${RESET}"
+        echo "-----------------------------------------"
+    )
+    read -rp "Opção: " opt || exit 0
+    if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opt; fi
 
     case "${opt:-0}" in
         1)

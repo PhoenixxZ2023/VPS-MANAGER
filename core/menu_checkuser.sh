@@ -6,19 +6,22 @@ local check_file_exists=$( [ -f /etc/vps-manager/check.py ] && echo "1" || echo 
 local check4g_file_exists=$( [ -f /etc/vps-manager/4gcheck.py ] && echo "1" || echo "0" )
 if [ "$check_file_exists" == "0" ] || [ "$check4g_file_exists" == "0" ]; then
 clear
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[INSTALAR CHECKUSER AVANZADO]:-INSTALAR CHECKUSER AVANZADO}        ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${T[Se descargarán los siguientes archivos]:-Se descargarán los siguientes archivos}:"
-echo -e "  - ${C_NEON_YELLOW}/etc/vps-manager/check.py${C_RST}"
-echo -e "  - ${C_NEON_YELLOW}/etc/vps-manager/4gcheck.py${C_RST}"
-echo -e "  - ${C_NEON_YELLOW}/bin/check${C_RST}"
-echo -e "  ${T[Además se instalarán]:-Además se instalarán}: ${C_NEON_YELLOW}python3-pip, flask${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar archivos de CheckUser]:-Instalar archivos de CheckUser}"
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " inst_opt
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[INSTALAR CHECKUSER AVANZADO]:-INSTALAR CHECKUSER AVANZADO}        ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${T[Se descargarán los siguientes archivos]:-Se descargarán los siguientes archivos}:"
+    echo -e "  - ${C_NEON_YELLOW}/etc/vps-manager/check.py${C_RST}"
+    echo -e "  - ${C_NEON_YELLOW}/etc/vps-manager/4gcheck.py${C_RST}"
+    echo -e "  - ${C_NEON_YELLOW}/bin/check${C_RST}"
+    echo -e "  ${T[Además se instalarán]:-Además se instalarán}: ${C_NEON_YELLOW}python3-pip, flask${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar archivos de CheckUser]:-Instalar archivos de CheckUser}"
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " inst_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice inst_opt; fi
 case $inst_opt in
 1)
 echo -e "${C_YELLOW}[+] ${T[Instalando dependencias (python3-pip, flask]:-Instalando dependencias (python3-pip, flask})...${C_RST}"
@@ -54,15 +57,18 @@ local std_color="$C_RED"
 local status_4g="❌ INACTIVO"
 local color_4g="$C_RED"
 [ "$is_4g_running" -gt 0 ] && { status_4g="✅ ${T[ACTIVO]:-ACTIVO}"; color_4g="$C_GREEN"; }
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[GESTIÓN DE CHECKUSER AVANZADO]:-GESTIÓN DE CHECKUSER AVANZADO}       ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_NEON_YELLOW}1.${C_RST} 👤 ${T[CheckUser (Estándar]:-CheckUser (Estándar}) ......... [ ${std_color}${std_status}${C_RST} ]"
-echo -e "  ${C_NEON_YELLOW}2.${C_RST} 📱 CheckUser (Conecta4G) ........ [ ${color_4g}${status_4g}${C_RST} ]"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " cu_opt
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🛡️ ${T[GESTIÓN DE CHECKUSER AVANZADO]:-GESTIÓN DE CHECKUSER AVANZADO}       ${C_NEON_BLUE} ${C_RST}"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 👤 ${T[CheckUser (Estándar]:-CheckUser (Estándar}) ......... [ ${std_color}${std_status}${C_RST} ]"
+    echo -e "  ${C_NEON_YELLOW}2.${C_RST} 📱 CheckUser (Conecta4G) ........ [ ${color_4g}${status_4g}${C_RST} ]"
+    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " cu_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice cu_opt; fi
 case $cu_opt in
 1)
 if [ "$is_std_running" -gt 0 ]; then
@@ -233,33 +239,36 @@ if [ -f "$CHKM_DIR/check.py" ] && [ -f "$CHKM_UNIT" ]; then
     systemctl is-active --quiet checkuser-multi 2>/dev/null && is_running=1
 fi
 
-echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}        👥 ${T[GESTIÓN CHECKUSER MULTI-APP]:-GESTIÓN CHECKUSER MULTI-APP}         ${C_NEON_BLUE} ${C_RST}"
-echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-if [ "$is_installed" -eq 1 ]; then
-    if [ "$is_running" -eq 1 ]; then
-        echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
-    else
-        echo -e "  ${T[Estado]:-Estado}: ${C_RED}⏹️ ${T[DETENIDO]:-DETENIDO}${C_RST}"
-    fi
-    echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}${CHKM_PORT}${C_RST}"
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+    echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}        👥 ${T[GESTIÓN CHECKUSER MULTI-APP]:-GESTIÓN CHECKUSER MULTI-APP}         ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🔌 ${T[Cambiar Puerto]:-Cambiar Puerto}"
-    if [ "$is_running" -eq 1 ]; then
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener Servicio]:-Detener Servicio}"
+    if [ "$is_installed" -eq 1 ]; then
+        if [ "$is_running" -eq 1 ]; then
+            echo -e "  ${T[Estado]:-Estado}: ${C_GREEN}✅ ${T[ACTIVO]:-ACTIVO}${C_RST}"
+        else
+            echo -e "  ${T[Estado]:-Estado}: ${C_RED}⏹️ ${T[DETENIDO]:-DETENIDO}${C_RST}"
+        fi
+        echo -e "  ${T[Puerto]:-Puerto}: ${C_NEON_YELLOW}${CHKM_PORT}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🔌 ${T[Cambiar Puerto]:-Cambiar Puerto}"
+        if [ "$is_running" -eq 1 ]; then
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener Servicio]:-Detener Servicio}"
+        else
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} ▶️ ${T[Iniciar Servicio]:-Iniciar Servicio}"
+        fi
+        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
+        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar CheckUser Multi-App]:-Desinstalar CheckUser Multi-App}"
     else
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ▶️ ${T[Iniciar Servicio]:-Iniciar Servicio}"
+        echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[NO INSTALADO]:-NO INSTALADO}${C_RST}"
+        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar CheckUser Multi-App]:-Instalar CheckUser Multi-App}"
     fi
-    echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar Servicio]:-Reiniciar Servicio}"
-    echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🗑️ ${T[Desinstalar CheckUser Multi-App]:-Desinstalar CheckUser Multi-App}"
-else
-    echo -e "  ${T[Estado]:-Estado}: ${C_RED}❌ ${T[NO INSTALADO]:-NO INSTALADO}${C_RST}"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-    echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar CheckUser Multi-App]:-Instalar CheckUser Multi-App}"
-fi
-echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " chkm_opt
+    echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
+    echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+)
+read -p "${T[Seleccione una opción]:-Seleccione una opción}: " chkm_opt || return 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice chkm_opt; fi
 
 if [ "$is_installed" -eq 0 ]; then
     case $chkm_opt in

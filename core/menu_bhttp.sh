@@ -231,21 +231,24 @@ menu_bhttp_v2() {
     while true; do
         clear
         local port; port=$(bhttp2_puerto)
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[BHTTP v2.0 - GESTIÓN]:-BHTTP v2.0 - GESTIÓN}             ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${T[Estado]:-Estado} : $(bhttp2_estado_texto)"
-        echo -e "  ${T[Puerto]:-Puerto} : ${C_NEON_YELLOW}${port:-N/D}${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar BHTTP v]:-Instalar BHTTP v}2.0"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔧 ${T[Cambiar puerto]:-Cambiar puerto}"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar]:-Reiniciar}"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} ⏹️ ${T[Detener]:-Detener}"
-        echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🗑️ ${T[Desinstalar]:-Desinstalar}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " b2_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[BHTTP v2.0 - GESTIÓN]:-BHTTP v2.0 - GESTIÓN}             ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${T[Estado]:-Estado} : $(bhttp2_estado_texto)"
+            echo -e "  ${T[Puerto]:-Puerto} : ${C_NEON_YELLOW}${port:-N/D}${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar BHTTP v]:-Instalar BHTTP v}2.0"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🔧 ${T[Cambiar puerto]:-Cambiar puerto}"
+            echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🔄 ${T[Reiniciar]:-Reiniciar}"
+            echo -e "  ${C_NEON_YELLOW}4.${C_RST} ⏹️ ${T[Detener]:-Detener}"
+            echo -e "  ${C_NEON_YELLOW}5.${C_RST} 🗑️ ${T[Desinstalar]:-Desinstalar}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " b2_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice b2_opt; fi
         case $b2_opt in
             1) bhttp2_instalar ;;
             2) bhttp2_cambiar_puerto ;;
@@ -265,31 +268,32 @@ menu_bhttp_v2() {
 menu_bhttp() {
     while true; do
         clear
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[INSTALAR BHTTP PROXY]:-INSTALAR BHTTP PROXY}             ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar BHTTP  (v]:-Instalar BHTTP  (v}1.0)"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar BHTTP  (v2.0 Nuevo]:-Instalar BHTTP  (v2.0 Nuevo})"
-        echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🚀 \033[1mBHTTP DTUNNEL (SSH)${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🚀 \033[1mTURBOPROXY-VPN${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}5.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}6.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " bhttp_opt
+        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+            echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
+            echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[INSTALAR BHTTP PROXY]:-INSTALAR BHTTP PROXY}             ${C_NEON_BLUE} ${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar BHTTP  (v]:-Instalar BHTTP  (v}1.0)"
+            echo -e "  ${C_NEON_YELLOW}2.${C_RST} 🚀 ${T[Instalar BHTTP  (v2.0 Nuevo]:-Instalar BHTTP  (v2.0 Nuevo})"
+            echo -e "  ${C_NEON_YELLOW}3.${C_RST} 🚀 \033[1mBHTTP DTUNNEL (SSH)${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}4.${C_RST} 🚀 \033[1mTURBOPROXY-VPN${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}5.${C_RST} \033[1mVER SHA256 DO SSH${C_RST}"
+            echo -e "  ${C_NEON_YELLOW}6.${C_RST} \033[1mVER OUTRAS CHAVES${C_RST}"
+            echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
+            echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
+            echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
+        )
+        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " bhttp_opt || return 0
+        if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice bhttp_opt; fi
         case $bhttp_opt in
             1)
                 clear
                 echo -e "${C_YELLOW}[+] ${T[Descargando e instalando BHTTP Proxy (Normal]:-Descargando e instalando BHTTP Proxy (Normal})...${C_RST}"
-                wget -qO /tmp/bhttp.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/bhttp.sh
-                chmod +x /tmp/bhttp.sh
-                bash /tmp/bhttp.sh
+                vmt_run_program bhttp.sh
                 read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
                 ;;
             2) menu_bhttp_v2 ;;
-            3) bash /etc/vps-manager/core/dtunnel/menu.sh ;;
-            4) bash /etc/vps-manager/core/turbo-multiproxy/menu.sh vpn ;;
+            3) vmt_run_program dtunnel/menu.sh ;;
+            4) vmt_run_program turbo-multiproxy/menu.sh vpn ;;
             5) vps_ssh_fingerprint_menu BHTTP ;;
             6) vps_ssh_fingerprint_menu BHTTP outras ;;
             0) break ;;

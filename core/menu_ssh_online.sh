@@ -45,15 +45,17 @@ vps_ssh_online_summary() {
 vps_ssh_online_menu() {
     local rows user count
     clear
-    echo -e "${C_YELLOW:-}      ${T[VERIFICAR CONEXIONES EN VIVO]:-VERIFICAR CONEXIONES EN VIVO}      ${C_RST:-}"
-    if ! rows=$(vps_ssh_online_rows); then
-        vps_ssh_online_text error
-    elif [[ -z "$rows" ]]; then
-        vps_ssh_online_text empty
-    else
-        while IFS=$'\t' read -r user count; do
-            printf ' 👤 %s → %s %s\n' "$user" "$count" "${TP[conexión(es)]:-sesión(es) SSH}"
-        done <<< "$rows"
-    fi
+    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        echo -e "${C_YELLOW:-}      ${T[VERIFICAR CONEXIONES EN VIVO]:-VERIFICAR CONEXIONES EN VIVO}      ${C_RST:-}"
+        if ! rows=$(vps_ssh_online_rows); then
+            vps_ssh_online_text error
+        elif [[ -z "$rows" ]]; then
+            vps_ssh_online_text empty
+        else
+            while IFS=$'\t' read -r user count; do
+                printf ' 👤 %s → %s %s\n' "$user" "$count" "${TP[conexión(es)]:-sesión(es) SSH}"
+            done <<< "$rows"
+        fi
+    )
     read -r -p 'Enter...' || :
 }

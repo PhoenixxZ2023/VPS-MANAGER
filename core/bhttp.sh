@@ -20,14 +20,17 @@ load_lang
 C_ORANGE='\033[38;5;214m'; C_BLUE='\033[1;34m'; C_CYAN='\033[1;36m'; C_GREEN='\033[1;32m'; C_RED='\033[1;31m'; C_NC='\033[0m'
 DEFAULT_PORT=8180
 clear
-echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
-echo -e "               ${C_BLUE}${T[GESTOR DE BHTTP PROXY]:-GESTOR DE BHTTP PROXY}${C_NC}"
-echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
-echo -e " ${C_CYAN}1.${C_NC} ${T[Instalar / Cambiar Puerto BHTTP]:-Instalar / Cambiar Puerto BHTTP}"
-echo -e " ${C_RED}2.${C_NC} ${T[Desinstalar y Liberar Puerto]:-Desinstalar y Liberar Puerto}"
-echo -e " ${C_CYAN}0.${C_NC} ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
-echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
-read -p " ${T[Selecciona una opción]:-Selecciona una opción}: " opcion
+$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
+    echo -e "               ${C_BLUE}${T[GESTOR DE BHTTP PROXY]:-GESTOR DE BHTTP PROXY}${C_NC}"
+    echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
+    echo -e " ${C_CYAN}1.${C_NC} ${T[Instalar / Cambiar Puerto BHTTP]:-Instalar / Cambiar Puerto BHTTP}"
+    echo -e " ${C_RED}2.${C_NC} ${T[Desinstalar y Liberar Puerto]:-Desinstalar y Liberar Puerto}"
+    echo -e " ${C_CYAN}0.${C_NC} ${T[Volver al Menú Principal]:-Volver al Menú Principal}"
+    echo -e "${C_ORANGE}------------------------------------------------------${C_NC}"
+)
+read -p " ${T[Selecciona una opción]:-Selecciona una opción}: " opcion || exit 0
+if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opcion; fi
 
 case $opcion in
     2)

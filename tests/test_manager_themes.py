@@ -274,6 +274,30 @@ menu_instaladores
             self.assertEqual(out.count(token), 1)
 
 
+    def test_legacy_frame_wraps_wide_lines_and_has_narrow_fallback(self):
+        code = r"""
+source core/menu_theme.sh
+COLUMNS=$1 vmt_draw_legacy <<'SCREEN'
+╔════════════════════════════════╗
+ STATUS
+╠════════════════════════════════╣
+ 1. 📱 Uma descrição comprida com dados que não podem sumir
+ 0. Voltar
+╚════════════════════════════════╝
+SCREEN
+"""
+        wide = self.run_shell(code, args=(32,))
+        self.assertTrue(wide.startswith("┏") and wide.rstrip().endswith("┛"))
+        self.assertIn("[01] . 📱", wide)
+        self.assertIn("sumir", wide)
+        self.assertNotIn("…", wide)
+        for row in wide.splitlines():
+            width = subprocess.check_output(["wc", "-L"], input=row, text=True)
+            self.assertEqual(int(width), 31)
+        narrow = self.run_shell(code, args=(28,))
+        self.assertNotIn("┏", narrow)
+        self.assertIn("sumir", narrow)
+
     def test_both_entry_points_open_the_submenus_and_keep_theme(self):
         for rel in ("menu.sh", "update/menu"):
             with self.subTest(entry=rel), tempfile.TemporaryDirectory() as d:
@@ -302,12 +326,33 @@ menu_instaladores
                 prepare = subprocess.run(["bash", panel, "--preparar-modulos", source],
                                          text=True, capture_output=True, timeout=8)
                 self.assertEqual(prepare.returncode, 0, prepare.stderr)
-                env = {**os.environ, "PATH": f"{mock}:{os.environ['PATH']}", "NO_COLOR": "1"}
+                (config / "core/turbo-multiproxy").mkdir(parents=True)
+                env = {**os.environ, "PATH": f"{mock}:{os.environ['PATH']}",
+                       "NO_COLOR": "1", "COLUMNS": "70", "TERM": "dumb"}
                 def run(keys):
                     result = subprocess.run(["bash", panel], text=True, input=keys,
                                             env=env, capture_output=True, timeout=12)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     return result.stdout
+                nested = run(
+                    "01\n00\n02\n03\n02\n00\n01\n00\n00\n"
+                    "06\n02\n00\n03\n00\n04\n00\n00\n"
+                    "01\n00\n08\n00\n14\n00\n15\n00\n16\n00\n"
+                    "17\n00\n19\n00\n20\n00\n21\n00\n00\n"
+                    "05\n00\n08\n06\n00\n00\n09\n00\n00\n"
+                )
+                for label in ("GESTÃO DE USUÁRIOS SSH", "CADASTRO E VALIDADE",
+                              "INSTALAR HCR NATIVO", "HCR v2.0 - GESTIÓN", "GESTOR DE HCR PLAIN",
+                              "INSTALAR BHTTP PROXY", "BHTTP v2.0 - GESTIÓN",
+                              "BHTTP DTUNNEL (SSH)", "TURBOPROXY-VPN", "CORE MANAGER",
+                              "TURBO MULTIPROXY |", "MOTOR UNIFICADO HAPROXY",
+                              "PAINEL WEB LOCAL", "FIREWALL", "TEMAS MANAGER"):
+                    self.assertRegex(nested, r"(?m)^┃[^\n]*" + re.escape(label), nested)
+                for option in ("[01] . CRIAR USUÁRIO SSH", "[00] . VOLTAR AO MENU PRINCIPAL",
+                               "[07] . ALTERAR PORTA LOCAL", "[08] . DESINSTALAR BTUN COMPLETO"):
+                    self.assertIn(option, nested)
+                self.assertNotIn("Opção inválida", nested)
+                self.assertEqual(nested.count("┏"), nested.count("┗"))
                 out = run("1\n0\n2\n0\n9\n2\n0\n")
                 self.assertNotIn("╔", out)
                 self.assertRegex(out, r"VPS +CIANO")
