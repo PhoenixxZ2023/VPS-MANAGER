@@ -127,44 +127,51 @@ OS="Ubuntu 22.04.5 LTS" M_CREATED=CRIADOS IP=192.0.2.10 SUBDOMINIO=vpn.example.o
 vmt_main_view
 vmt_prompt main
 """
-        for width in (32, 36, 40, 48, 70, 100):
+        for width in (32, 36, 40, 48, 62, 70, 100):
             with self.subTest(width=width):
                 out = self.run_shell(code, args=(width,))
                 lines = out.splitlines()
-                self.assertTrue(lines[0].startswith("VPS-MANAGER / CIANO"))
-                self.assertTrue(all(len(line) < width for line in lines), out)
-                self.assertLessEqual(len(lines), 23, out)
-                self.assertIn("SSH ON 22", out)
-                self.assertIn("BHTTP ON 80", out)
-                self.assertIn("HCR FORJADO ON 4430", out)
-                self.assertNotIn("HCR 2.0", out)
-                self.assertIn("1 OFF", out)
-                self.assertIn("DETALHES: 2", out)
-                self.assertEqual(re.findall(r"^ +([0-9]+)[.] ", out, re.M),
+                frame_width = min(width - 1, 76)
+                self.assertTrue(lines[0].startswith("╭") and lines[0].endswith("╮"))
+                self.assertTrue(lines[-1].startswith("╰") and lines[-1].endswith("╯"))
+                self.assertTrue(all(len(row) == frame_width for row in lines), out)
+                self.assertTrue(all(row.startswith(("│", "├")) and row.endswith(("│", "┤"))
+                                    for row in lines[1:-1]), out)
+                self.assertIn("VISÃO GERAL", out)
+                self.assertIn("CPU 12%", out)
+                self.assertIn("RAM 38%", out)
+                self.assertIn("DISCO 24%", out)
+                self.assertIn("USUÁRIOS ONLINE: 3", out)
+                self.assertIn("SSH ATIVO 22", out)
+                self.assertRegex(out, r"BHTTP +● ON +80")
+                self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
+                self.assertRegex(out, r"HCR FORJADO +● ON +4430")
+                self.assertRegex(out, r"SSH XHTTP +· [?$]")
+                for port in ("4430", "8443", "12443* +"):
+                    self.assertIn(port, out)
+                self.assertIn("XRAY", out)
+                self.assertIn("ESTADO", out)
+                self.assertIn("PORTA", out)
+                self.assertIn("opção 2", out)
+                self.assertEqual(re.findall(r"^│ +([0-9]{1,2}) {2}", out, re.M),
                                  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "88", "0"])
-                self.assertLess(out.index("CONEXÕES ATIVAS"), out.index("MENU PRINCIPAL"))
+                self.assertLess(out.index("STATUS DAS CONEXÕES"), out.index("MENU PRINCIPAL"))
+                self.assertLess(out.index("VPS ›"), out.index("╰"))
 
-    def test_ciano_summary_bounds_rows_and_protocol_menu_keeps_them_all(self):
+    def test_protocol_menu_retains_extended_status(self):
         out = self.run_shell(r"""
 source core/menu_theme.sh
-VMT_THEME=ciano VMT_COLS=62
-declare -A VMT_STATE=([ssh.service]=active [bhttp.service]=active [hcr.service]=active
-                      [hcr-server.service]=inactive [xray.service]=active)
-declare -A VMT_PID=([ssh.service]=11 [bhttp.service]=12 [hcr.service]=13 [xray.service]=14)
-declare -A VMT_BIND=([11]=22 [12]=80 [13]='8080*' [14]=443)
-active=0 inactive=0 unknown=0
-VMT_SCREEN=main VMT_SUMMARIZE=1
-vmt_connections
-printf 'counts %s/%s/%s\n' "$active" "$inactive" "$unknown"
-VMT_SCREEN=protocolos VMT_SUMMARIZE=0
+VMT_THEME=ciano VMT_COLS=62 VMT_SCREEN=protocolos
+declare -A VMT_STATE=([hcr.service]=active [hcr-server.service]=inactive
+                      [badvpn-7300.service]=active [xray.service]=active)
+declare -A VMT_PID=([hcr.service]=11 [badvpn-7300.service]=13 [xray.service]=14)
+declare -A VMT_BIND=([11]='8080*' [13]='7300*' [14]=443)
 vmt_connections
 """)
-        summary, full = out.split("counts 4/1/8\n")
-        self.assertIn("HCR 1.0 ON 8080*", summary)
-        self.assertNotIn("XRAY", summary)
-        self.assertRegex(full, r"XRAY +● ON +443")
-        self.assertRegex(full, r"HCR 2[.]0 +○ OFF +—")
-        self.assertIn("BADVPN", full)
+        self.assertRegex(out, r"HCR 1[.]0 +● ON +8080[*]")
+        self.assertRegex(out, r"XRAY +● ON +443")
+        self.assertRegex(out, r"HCR 2[.]0 +○ OFF +—")
+        self.assertRegex(out, r"BADVPN +● ON +7300[*]")
 
     def test_protocol_shortcuts_open_existing_handlers(self):
         out = self.run_shell(r'''
@@ -217,7 +224,7 @@ menu_instaladores
                     return result.stdout
                 out = run("1\n0\n2\n0\n9\n2\n0\n")
                 self.assertNotIn("╔", out)
-                self.assertIn("VPS-MANAGER / CIANO", out)
+                self.assertRegex(out, r"SSH / VPS +CIANO")
                 self.assertIn("GESTÃO DE USUÁRIOS SSH", out)
                 self.assertIn("CONEXÕES E PROTOCOLOS", out)
                 self.assertIn("VPS-MANAGER  /  GRADE", out)
