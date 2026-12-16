@@ -159,36 +159,32 @@ acesso externo e trocar o tema não inicia ou para serviços.
 
 ### CheckUser LumeX no OpenSSH
 
-O menu **10. CHECKUSER LUMEX** é separado do CheckUser legado (opção 7).
-O subsistema SSH `lumex-checkuser-v1` não abre porta, usa a conta Linux
-autenticada e informa somente os dados daquela conta. Começa desabilitado.
+Abra **10. CHECKUSER LUMEX** no menu principal; a opção 7 pertence ao instalador legado.
 
-Pré-requisitos: OpenSSH com inclusão de `/etc/ssh/sshd_config.d/*.conf`,
-Python 3, compilador C com bibliotecas estáticas (Debian/Ubuntu: normalmente
-`build-essential`) e ferramentas do pacote `acl`. Use uma conta SSH de teste
-criada no Manager. Verifique **na configuração efetiva para todas as origens
-permitidas daquela conta** que `PermitUserRC no`, `PermitUserEnvironment no`,
-`ForceCommand none` e `MaxSessions` positivo já se aplicam. O Manager recusa
-políticas incompatíveis em sua verificação local; ele não muda essas regras.
-O OpenSSH normalmente usa `PermitUserRC yes` se a diretiva não estiver
-configurada. Nessa situação, revise primeiro a restrição `PermitUserRC no`
-apenas para a conta de teste, não para todos os usuários. Se a pilha PAM
-do OpenSSH exigir `pam_shells`, o Manager recusa a ativação sem mudar
-`/etc/shells` nem desativar módulos PAM.
-Perfis que não permitem canal de subsistema continuam sem aviso.
+- **01. INSTALAR CHECKUSER LUMEX**: instala ou repara o subsistema, instala `acl`
+  e o compilador se faltarem e prepara as permissões das contas SSH gerenciadas.
+  Não liga nem desliga a consulta global.
+- **02. ATIVAR/DESATIVAR CHECKUSER LUMEX**: muda o estado global.
+- **00. VOLTAR AO MENU PRINCIPAL**.
 
-Na opção 10, use **1** para registrar o subsistema com reinício da configuração
-SSH por reload, depois **2** para habilitar somente a conta de teste. O Manager
-aceita apenas conta local gerenciada cujo shell era `/bin/false`: o executável
-estático não é um shell interativo, recusa outros comandos e limpa o ambiente
-antes de executar o leitor não privilegiado. Uma ACL de leitura libera
-somente o arquivo de limite daquela conta. O vencimento vem do `chage` para
-o próprio usuário. Se faltar dado autêntico, a resposta é indisponível.
+Uma instalação nova do VPS-MANAGER executa a preparação automaticamente e deixa
+a consulta global desligada. Atualizações não aplicam a preparação por conta própria.
+Contas criadas pelo menu SSH após a preparação recebem a regra automaticamente,
+mesmo com a consulta desligada. Ao ligar, apenas as contas validadas ganham acesso
+ao subsistema restrito, nunca a um terminal. O menu informa contas com pendências.
 
-A opção **4** verifica localmente a conta. Teste remoto pelo nome do
-subsistema, no mesmo host e na porta padrão do seu perfil:
-`ssh -s -p PORTA usuario@servidor lumex-checkuser-v1`.
-A opção **3** volta o shell daquela conta para `/bin/false` e remove a leitura
-concedida; não mude shell, `MaxSessions` ou `ForceCommand` só para contornar um
-teste que falhou. Se a sessão SSH da VPN não permitir o subsistema, o app deve
-manter a VPN ativa e não exibir o aviso. O sistema não aplica limites novos.
+O Manager aplica `PermitUserRC no` somente às contas locais gerenciadas e
+concede leitura apenas do próprio limite quando necessário. Valida a configuração
+SSH e restaura a anterior se a recarga falhar. Não altera PAM, `ForceCommand`,
+`MaxSessions`, a política dos administradores nem ACLs de terceiros.
+Requer Python 3, o Include padrão `/etc/ssh/sshd_config.d/*.conf` e OpenSSH ativo.
+Políticas dependentes da origem precisam ser verificadas na origem real.
+
+Compatível com SSH direto e SSH + BHTTP clássico quando o painel e o app
+permitem o aviso. Não usa porta adicional nem recebe a senha do cliente.
+Em migrações, a instalação preserva leitores individuais antigos; a primeira
+ativação global conclui a migração para o novo controle.
+
+Ao desligar, o subsistema para de fornecer dados sem reiniciar o SSH ou
+encerrar conexões. A instalação e as restrições ficam prontas para reativação.
+O CheckUser informa o limite; não altera a regra de limite de conexões.
