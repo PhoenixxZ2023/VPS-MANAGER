@@ -96,6 +96,9 @@ vps_ssh_admin_action() {
                 rm -f -- "/etc/vps-manager/limite_$name" "/etc/vps-manager/hwid_$name"
                 vps_ssh_notice ok 'Usuário eliminado.'
                 vps_ssh_remove_banner "$name" || vps_ssh_notice error 'Não foi possível remover o banner do SSH.'
+                if declare -F vps_lxcu_sync >/dev/null; then
+                    vps_lxcu_sync prune || vps_ssh_notice error 'Não foi possível limpar a regra do CheckUser.'
+                fi
             else
                 vps_ssh_notice error 'Não foi possível eliminar o usuário.'
             fi ;;

@@ -159,36 +159,28 @@ acesso externo e trocar o tema não inicia ou para serviços.
 
 ### CheckUser LumeX no OpenSSH
 
-O menu **10. CHECKUSER LUMEX** é separado do CheckUser legado (opção 7).
-O subsistema SSH `lumex-checkuser-v1` não abre porta, usa a conta Linux
-autenticada e informa somente os dados daquela conta. Começa desabilitado.
+Abra **10. CHECKUSER LUMEX** no menu principal; a opção 7 é o instalador legado,
+não faz parte desta integração. Use **1** para ligar ou desligar o recurso para
+as contas SSH gerenciadas, e **0** para voltar. É compatível com LumeX VPN em SSH
+direto e SSH + BHTTP clássico, quando o painel e o app permitem o aviso.
+Não exige nova porta. Modos sem suporte não serão alterados.
 
-Pré-requisitos: OpenSSH com inclusão de `/etc/ssh/sshd_config.d/*.conf`,
-Python 3, compilador C com bibliotecas estáticas (Debian/Ubuntu: normalmente
-`build-essential`) e ferramentas do pacote `acl`. Use uma conta SSH de teste
-criada no Manager. Verifique **na configuração efetiva para todas as origens
-permitidas daquela conta** que `PermitUserRC no`, `PermitUserEnvironment no`,
-`ForceCommand none` e `MaxSessions` positivo já se aplicam. O Manager recusa
-políticas incompatíveis em sua verificação local; ele não muda essas regras.
-O OpenSSH normalmente usa `PermitUserRC yes` se a diretiva não estiver
-configurada. Nessa situação, revise primeiro a restrição `PermitUserRC no`
-apenas para a conta de teste, não para todos os usuários. Se a pilha PAM
-do OpenSSH exigir `pam_shells`, o Manager recusa a ativação sem mudar
-`/etc/shells` nem desativar módulos PAM.
-Perfis que não permitem canal de subsistema continuam sem aviso.
+Ao ligar, o Manager verifica as contas locais com arquivo de limite e shell
+restrito. Configura `PermitUserRC no` para essas contas, nunca para todos os
+logins do sistema. O bloco SSH é validado em separado e restaurado se o reload
+falhar. A conta não ganha terminal. O subsistema reaproveita a sessão OpenSSH
+autenticada; lê o vencimento e o próprio limite, sem receber senha.
+As contas criadas pelo menu SSH enquanto o CheckUser estiver ligado são
+verificadas automaticamente. Se uma conta não passar na verificação, o menu
+indica a pendência sem impedir a conexão normal.
 
-Na opção 10, use **1** para registrar o subsistema com reinício da configuração
-SSH por reload, depois **2** para habilitar somente a conta de teste. O Manager
-aceita apenas conta local gerenciada cujo shell era `/bin/false`: o executável
-estático não é um shell interativo, recusa outros comandos e limpa o ambiente
-antes de executar o leitor não privilegiado. Uma ACL de leitura libera
-somente o arquivo de limite daquela conta. O vencimento vem do `chage` para
-o próprio usuário. Se faltar dado autêntico, a resposta é indisponível.
+Em Debian/Ubuntu, se `getfacl` e `setfacl` estiverem ausentes, o Manager tenta
+instalar `acl` após a confirmação. Não altera PAM, `ForceCommand`,
+`MaxSessions`, política de administradores nem ACLs preexistentes de terceiros.
+São necessários Python 3, compilador C estático na primeira instalação e o
+Include padrão `/etc/ssh/sshd_config.d/*.conf`. Perfis com condições `Match`
+dependentes da origem ainda devem ser validados na origem real.
 
-A opção **4** verifica localmente a conta. Teste remoto pelo nome do
-subsistema, no mesmo host e na porta padrão do seu perfil:
-`ssh -s -p PORTA usuario@servidor lumex-checkuser-v1`.
-A opção **3** volta o shell daquela conta para `/bin/false` e remove a leitura
-concedida; não mude shell, `MaxSessions` ou `ForceCommand` só para contornar um
-teste que falhou. Se a sessão SSH da VPN não permitir o subsistema, o app deve
-manter a VPN ativa e não exibir o aviso. O sistema não aplica limites novos.
+Ao desligar, o subsistema para de fornecer dados sem reiniciar o SSH ou
+encerrar conexões. A instalação e as restrições ficam prontas para reativação.
+O CheckUser informa o limite; não altera a regra de limite de conexões.

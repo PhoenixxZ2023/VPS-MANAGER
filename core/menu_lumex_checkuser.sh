@@ -2,6 +2,9 @@
 # CheckUser LumeX independente; sem processos de escuta ou API HTTP.
 VPS_LXCU_DIR=/usr/local/libexec/vps-lumex-checkuser
 VPS_LXCU_DROPIN=/etc/ssh/sshd_config.d/65-vps-lumex-checkuser.conf
+VPS_LXCU_POLICY=/etc/ssh/sshd_config.d/00-vps-lumex-checkuser-policy.conf
+VPS_LXCU_CONFIG=/etc/ssh/sshd_config
+VPS_LXCU_STATE=/etc/vps-manager
 
 vps_lxcu_c() {
     cat <<'C'
@@ -23,6 +26,7 @@ C
 vps_lxcu_python() {
     cat <<'PY'
 """Somente os dados da conta Unix que executa o subsistema."""
+from pathlib import Path
 import datetime as dt
 import json
 import os
@@ -61,6 +65,8 @@ def payload(uid, today):
 
 if __name__ == "__main__":
     try:
+        if not Path(__file__).with_name("global-on").is_file():
+            raise ValueError("disabled")
         result = payload(os.getuid(), dt.date.today())
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         result = {"schema": 1, "status": "unavailable"}
@@ -79,18 +85,28 @@ vps_lxcu_enabled() {
 }
 
 vps_lxcu_install() (
-    [[ $EUID == 0 && -x /usr/bin/cc && -x /usr/bin/python3 ]] || {
-        echo 'São necessários root, compilador C estático e Python 3.' >&2; return 1;
+    [[ $EUID == 0 && -x /usr/bin/python3 ]] || {
+        echo 'São necessários root e Python 3.' >&2; return 1;
     }
     [[ -d /etc/ssh/sshd_config.d && ! -L /etc/ssh/sshd_config.d ]] || return 1
-    vps_lxcu_lock fd || return 1
+    local sshfd
+    umask 077
+    exec {sshfd}>"$VPS_LXCU_STATE/.ssh-banner.lock" && flock -w 5 "$sshfd" || return 1
     /usr/sbin/sshd -t || return 1
     if [[ -e $VPS_LXCU_DROPIN || -L $VPS_LXCU_DROPIN ]]; then
-        [[ -x $VPS_LXCU_DIR/shell && -x $VPS_LXCU_DIR/read-v1 && -f $VPS_LXCU_DIR/reader.py ]] && vps_lxcu_enabled
+        vps_lxcu_safe_dir "$VPS_LXCU_DIR" && [[ ! -L $VPS_LXCU_DROPIN &&
+            -x $VPS_LXCU_DIR/shell && -x $VPS_LXCU_DIR/read-v1 ]] && vps_lxcu_enabled || return 1
+        local upgrade
+        upgrade=$(mktemp "$VPS_LXCU_DIR/.reader.XXXXXXXX") || return 1
+        trap 'rm -f -- "$upgrade"' EXIT
+        vps_lxcu_python > "$upgrade" && chmod 0644 "$upgrade" &&
+            mv -fT -- "$upgrade" "$VPS_LXCU_DIR/reader.py"
         return
     fi
-    local tmp conf fd
-    umask 077
+    [[ -x /usr/bin/cc ]] || {
+        echo 'A primeira instalação requer um compilador C com bibliotecas estáticas.' >&2; return 1;
+    }
+    local tmp conf
     tmp=$(mktemp -d /var/tmp/vps-lxcu.XXXXXXXX) || return 1
     trap 'rm -rf -- "$tmp"' EXIT
     vps_lxcu_c > "$tmp/main.c" || return 1
@@ -161,92 +177,214 @@ PY_PAM
 vps_lxcu_account_config() {
     local effective name=$1
     # Validação auxiliar; Match por endereço pode ser diferente para o cliente real.
-    effective=$(/usr/sbin/sshd -T -C "user=$name,host=localhost,addr=127.0.0.1,laddr=127.0.0.1,lport=22") || return 1
+    effective=$(/usr/sbin/sshd -T -f "${2:-$VPS_LXCU_CONFIG}" -C "user=$name,host=localhost,addr=127.0.0.1,laddr=127.0.0.1,lport=22") || return 1
     grep -Fxq 'forcecommand none' <<< "$effective" &&
         grep -Eq '^maxsessions [1-9][0-9]*$' <<< "$effective" &&
         grep -Fxq 'permituserrc no' <<< "$effective" &&
         grep -Fxq 'permituserenvironment no' <<< "$effective" || return 1
-    if grep -Fxq 'usepam yes' <<< "$effective"; then vps_lxcu_pam_safe; fi
 }
 
 vps_lxcu_lock() {
     local -n _lxcu_lockfd=$1
     local owner mode
-    read -r owner mode < <(stat -c '%u %a' -- /etc/vps-manager) || return 1
-    [[ -d /etc/vps-manager && ! -L /etc/vps-manager && $owner == 0 && $mode =~ ^[0-7]{3,4}$ ]] || return 1
+    read -r owner mode < <(stat -c '%u %a' -- "$VPS_LXCU_STATE") || return 1
+    [[ -d $VPS_LXCU_STATE && ! -L $VPS_LXCU_STATE && $owner == 0 && $mode =~ ^[0-7]{3,4}$ ]] || return 1
     (( (8#$mode & 8#022) == 0 )) || return 1
-    exec {_lxcu_lockfd}< /etc/vps-manager && flock -w 5 "$_lxcu_lockfd"
+    exec {_lxcu_lockfd}< "$VPS_LXCU_STATE" && flock -w 5 "$_lxcu_lockfd"
 }
 
-vps_lxcu_drop_grant() {
-    local marker=$1 uid=$2 acl
-    acl=$(getfacl -cn -- "$marker") || return 1
-    # Se a única ACL extra é a que criamos, remova também a máscara residual.
-    if ! grep -Ev "^user:$uid:" <<< "$acl" | grep -Eq '^(user:[0-9]+:|group:[0-9]+:)'; then
-        setfacl -b -- "$marker"
-    else
-        setfacl -x "u:$uid" -- "$marker"
-    fi
+vps_lxcu_safe_dir() {
+    local owner mode
+    [[ -d $1 && ! -L $1 ]] || return 1
+    read -r owner mode < <(stat -c '%u %a' -- "$1") || return 1
+    [[ $owner == 0 && $mode =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 8#022) == 0 ))
 }
 
-vps_lxcu_change_account() (
-    local action=$1 name=$2 uid marker owner mode current response fd
-    [[ $EUID == 0 ]] && command -v setfacl >/dev/null && command -v getfacl >/dev/null || {
-        echo 'Precisa de root e do pacote acl (getfacl/setfacl).' >&2; return 1;
-    }
-    uid=$(vps_ssh_local_uid "$name") || return 1
-    awk -F: -v uid="$uid" '$3==uid {n++} END {exit n!=1}' /etc/passwd || return 1
-    marker="/etc/vps-manager/limite_$name"
+vps_lxcu_on() {
+    [[ -f $VPS_LXCU_DIR/global-on && ! -L $VPS_LXCU_DIR/global-on ]]
+}
+
+vps_lxcu_candidates() {
+    local name shell marker uid
+    for marker in "$VPS_LXCU_STATE"/limite_*; do
+        [[ -f $marker && ! -L $marker ]] || continue
+        name=${marker##*/limite_}
+        uid=$(vps_ssh_local_uid "$name") || continue
+        awk -F: -v uid="$uid" '$3==uid {n++} END {exit n!=1}' /etc/passwd || continue
+        shell=$(vps_lxcu_shell_of "$name")
+        [[ $shell == /bin/false || $shell == "$VPS_LXCU_DIR/shell" ]] || continue
+        printf '%s\n' "$name"
+    done
+}
+
+# Only the manager's policy is replaced. Validate the full SSH config with
+# the candidate in the same include order before putting it in service.
+vps_lxcu_policy() (
+    local dir=${VPS_LXCU_POLICY%/*} stage file name old='' fd
+    vps_lxcu_safe_dir "$dir" || return 1
+    [[ ! -L $VPS_LXCU_CONFIG && -f $VPS_LXCU_CONFIG && ! -L $VPS_LXCU_POLICY ]] || return 1
     umask 077
-    vps_lxcu_lock fd || return 1
-    current=$(vps_lxcu_shell_of "$name") || return 1
-    if [[ $action == disable ]]; then
-        [[ $current == "$VPS_LXCU_DIR/shell" ]] || return 1
-        usermod --shell /bin/false -- "$name" || return 1
-        if [[ -f $marker && ! -L $marker ]]; then
-            vps_lxcu_drop_grant "$marker" "$uid" || { echo 'Shell revertido; confira a ACL do limite.' >&2; return 1; }
+    exec {fd}>"$VPS_LXCU_STATE/.ssh-banner.lock" && flock -w 5 "$fd" || return 1
+    stage=$(mktemp -d "$dir/.checkuser.XXXXXXXX") || return 1
+    trap 'rm -rf -- "$stage"' EXIT
+    [[ ! -e $VPS_LXCU_POLICY ]] || {
+        [[ $(head -n1 "$VPS_LXCU_POLICY") == '# Gerenciado pelo CheckUser LumeX' ]] || return 1
+        cp -p -- "$VPS_LXCU_POLICY" "$stage/old" || return 1
+        old=$stage/old
+    }
+    for file in "$dir"/*.conf; do
+        [[ -e $file && $file != "$VPS_LXCU_POLICY" ]] || continue
+        ln -s -- "$file" "$stage/${file##*/}" || return 1
+    done
+    file="$stage/${VPS_LXCU_POLICY##*/}"
+    {
+        printf '%s\n' '# Gerenciado pelo CheckUser LumeX'
+        for name; do
+            vps_ssh_local_uid "$name" >/dev/null || return 1
+            printf 'Match User %s\n    PermitUserRC no\n' "$name"
+        done
+    } > "$file" || return 1
+    awk -v dir="$dir" -v stage="$stage" '
+        tolower($1)=="include" && $2==dir "/*.conf" && (NF==2 || $3 ~ /^#/) {
+            print "Include " stage "/*.conf"; n++; next
+        }
+        {print}
+        END {exit n!=1}
+    ' "$VPS_LXCU_CONFIG" > "$stage/main" || {
+        echo 'Include padrão do OpenSSH não encontrado; nenhuma regra foi aplicada.' >&2
+        return 1
+    }
+    /usr/sbin/sshd -t -f "$stage/main" || return 1
+    if [[ -n $old ]] && cmp -s -- "$old" "$file"; then return 0; fi
+    chmod 0644 "$file" && mv -fT -- "$file" "$VPS_LXCU_POLICY" || return 1
+    if /usr/sbin/sshd -t -f "$VPS_LXCU_CONFIG" &&
+       { systemctl reload ssh.service || systemctl reload sshd.service; }; then return 0; fi
+    if [[ -n $old ]]; then mv -fT -- "$old" "$VPS_LXCU_POLICY" || return 1
+    else rm -f -- "$VPS_LXCU_POLICY" || return 1; fi
+    /usr/sbin/sshd -t -f "$VPS_LXCU_CONFIG" &&
+       { systemctl reload ssh.service || systemctl reload sshd.service; } || :
+    echo 'Política do CheckUser rejeitada; arquivo anterior restaurado.' >&2
+    return 1
+)
+
+vps_lxcu_prepare_account() (
+    local name=$1 uid marker owner mode current response acl grant=0
+    uid=$(vps_ssh_local_uid "$name") || return 1
+    marker="$VPS_LXCU_STATE/limite_$name"
+    [[ -f $marker && ! -L $marker ]] || return 1
+    current=$(vps_lxcu_shell_of "$name")
+    [[ $current == /bin/false || $current == "$VPS_LXCU_DIR/shell" ]] || return 1
+    vps_lxcu_account_config "$name" || {
+        echo "$name: política SSH incompatível (MaxSessions, ForceCommand, PermitUserRC ou PermitUserEnvironment)." >&2
+        return 1
+    }
+    read -r owner mode < <(stat -c '%u %a' -- "$marker") || return 1
+    [[ $owner == 0 && $mode =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 8#022) == 0 )) || return 1
+    if ! runuser -u "$name" -- test -r "$marker"; then
+        runuser -u "$name" -- test -x "$VPS_LXCU_STATE" || {
+            echo "$name: o diretório dos limites não permite travessia." >&2; return 1;
+        }
+        acl=$(getfacl -np -- "$marker") || return 1
+        if grep -Eq '^(user:[0-9]+:|group:[0-9]+:|mask:)' <<< "$acl"; then
+            echo "$name: ACL existente preservada; o limite não está legível para a própria conta." >&2
+            return 1
         fi
+        setfacl -m "u:$uid:r--" -- "$marker" || return 1
+        grant=1
+    fi
+    # Executa o mesmo leitor localmente, sem habilitar a consulta SSH antes da validação.
+    if response=$(runuser -u "$name" -- /usr/bin/python3 -I -c '
+import datetime, os, runpy, sys
+result = runpy.run_path(sys.argv[1])["payload"](os.getuid(), datetime.date.today())
+if result.get("status") == "ok":
+    print(result["username"])
+' "$VPS_LXCU_DIR/reader.py" 2>/dev/null) && [[ $response == "$name" ]] &&
+       { [[ $current == "$VPS_LXCU_DIR/shell" ]] || usermod --shell "$VPS_LXCU_DIR/shell" -- "$name"; }; then
         return 0
     fi
-    [[ $action == enable && $current == /bin/false && -f $marker && ! -L $marker ]] || return 1
-    [[ -x $VPS_LXCU_DIR/shell && -x $VPS_LXCU_DIR/read-v1 && -f $VPS_LXCU_DIR/reader.py ]] && vps_lxcu_enabled || return 1
-    if ! vps_lxcu_account_config "$name"; then
-        echo 'A conta exige MaxSessions > 0, ForceCommand desativado e PermitUserRC/PermitUserEnvironment no. Confira também o PAM.' >&2
-        return 1
+    if (( grant )); then setfacl --restore=- <<< "$acl" || setfacl -x "u:$uid" -- "$marker" || :; fi
+    echo "$name: não foi possível confirmar vencimento e limite com a permissão da própria conta." >&2
+    return 1
+)
+
+vps_lxcu_sync() (
+    local action=${1:-sync} target=${2:-} fd name ok=0 failures=0
+    local -a names=()
+    case $action in on|off|sync|prune) ;; *) return 1 ;; esac
+    [[ $EUID == 0 ]] || { echo 'Abra o Manager como root.' >&2; return 1; }
+    vps_lxcu_lock fd || return 1
+    if [[ $action == off ]]; then
+        vps_lxcu_safe_dir "$VPS_LXCU_DIR" && rm -f -- "$VPS_LXCU_DIR/global-on"
+        return
     fi
-    read -r owner mode < <(stat -c '%u %a' -- "$marker") || return 1
-    [[ $owner == 0 && $mode =~ ^[0-7]{3,4}$ && $mode != *[1-7] ]] || return 1
-    (( (8#$mode & 8#022) == 0 )) || return 1
-    # Não recalcule a máscara para ACLs que pertencem a outro gerenciador.
-    local acl
-    acl=$(getfacl -cn -- "$marker") || return 1
-    if grep -Eq '^(user:[0-9]+:|group:[0-9]+:|mask:)' <<< "$acl"; then return 1; fi
-    setfacl -m "u:$uid:r--" -- "$marker" || return 1
-    if ! response=$(runuser -u "$name" -- "$VPS_LXCU_DIR/shell" -c "$VPS_LXCU_DIR/read-v1") ||
-       ! grep -Fq '"status":"ok"' <<< "$response" ||
-       ! grep -Fq '"username":"'"$name"'"' <<< "$response" ||
-       ! usermod --shell "$VPS_LXCU_DIR/shell" -- "$name"; then
-        vps_lxcu_drop_grant "$marker" "$uid" || :
-        return 1
+    # Remover entradas obsoletas mesmo se o recurso tiver sido desligado.
+    if [[ $action == prune && ! -f $VPS_LXCU_POLICY ]]; then return 0; fi
+    if [[ $action == sync ]] && ! vps_lxcu_on; then return 0; fi
+    mapfile -t names < <(vps_lxcu_candidates)
+    if [[ $action == prune ]]; then vps_lxcu_policy "${names[@]}"; return; fi
+    (( ${#names[@]} )) || { echo 'Nenhuma conta SSH gerenciada compatível encontrada.' >&2; return 1; }
+    vps_lxcu_pam_safe || return 1
+    if ! command -v setfacl >/dev/null || ! command -v getfacl >/dev/null; then
+        [[ $action == on ]] && command -v apt-get >/dev/null &&
+            NEEDRESTART_MODE=l apt-get install --no-install-recommends -y acl || {
+            echo 'Não foi possível instalar ou localizar as ferramentas do pacote acl.' >&2; return 1;
+        }
+    fi
+    if [[ $action == on ]]; then
+        local old_reader='' activation_done=0
+        # Preserve the old, individually configured reader if migration fails.
+        if vps_lxcu_safe_dir "$VPS_LXCU_DIR" &&
+           [[ -f $VPS_LXCU_DIR/reader.py && ! -L $VPS_LXCU_DIR/reader.py ]]; then
+            old_reader=$(mktemp "$VPS_LXCU_DIR/.previous.XXXXXXXX") || return 1
+            trap '
+                if (( ! activation_done )); then
+                    mv -fT -- "$old_reader" "$VPS_LXCU_DIR/reader.py" ||
+                        echo "Não foi possível restaurar o leitor anterior." >&2
+                else rm -f -- "$old_reader"; fi
+            ' EXIT
+            if ! cp -p -- "$VPS_LXCU_DIR/reader.py" "$old_reader"; then
+                trap - EXIT
+                rm -f -- "$old_reader"
+                return 1
+            fi
+        fi
+        if ! vps_lxcu_install; then
+            echo 'O subsistema não pôde ser instalado ou atualizado.' >&2
+            return 1
+        fi
+    fi
+    vps_lxcu_policy "${names[@]}" || return 1
+    for name in "${names[@]}"; do
+        [[ -z $target || $name == "$target" ]] || continue
+        if vps_lxcu_prepare_account "$name"; then ((ok+=1)); else ((failures+=1)); fi
+    done
+    if [[ -n $target ]] && (( ! ok )); then return 1; fi
+    if [[ $action == on ]]; then
+        printf '%s\n' "$ok conta(s) pronta(s); $failures com pendências."
+        (( ok )) || return 1
+        local flag
+        flag=$(mktemp "$VPS_LXCU_DIR/.enabled.XXXXXXXX") || return 1
+        chmod 0644 "$flag" && mv -fT -- "$flag" "$VPS_LXCU_DIR/global-on" || {
+            rm -f -- "$flag"; return 1;
+        }
+        activation_done=1
     fi
 )
 
 vps_lumex_checkuser_menu() {
     local VMT_SCREEN=lumex-checkuser VMT_SUBMENU=1 VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
-    local choice user confirm status result
+    local choice confirm status label
     while :; do
         [[ ! -t 1 ]] || clear
         vmt_init
         vmt_submenu_open
         vmt_submenu_title 'CHECKUSER LUMEX'
-        status='NÃO REGISTRADO'
-        vps_lxcu_enabled && status='CONFIGURADO (confirmar sessão)'
-        vmt_submenu_info "Subsistema SSH: $status"
-        vmt_submenu_info 'Sem porta nova; utiliza a sessão SSH autenticada.'
-        vmt_group 'GERENCIAMENTO' 1 'REGISTRAR SUBSISTEMA NO OPENSSH' \
-            2 'HABILITAR UMA CONTA SSH' 3 'DESABILITAR UMA CONTA SSH' \
-            4 'CONFERIR CONTA NO SERVIDOR'
-        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
+        status='OFF'; label='ATIVAR CHECKUSER PARA TODOS OS CLIENTES SSH'
+        if vps_lxcu_on; then status='ON'; label='DESATIVAR CHECKUSER'; fi
+        vmt_submenu_info "CheckUser: $status"
+        vmt_submenu_info 'SSH direto e SSH + BHTTP clássico · sem porta nova.'
+        vmt_group 'GERENCIAMENTO' 1 "$label"
+        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR'
         vmt_prompt
         IFS= read -r choice || return 0
         vmt_after_box_input
@@ -254,34 +392,16 @@ vps_lumex_checkuser_menu() {
         case $choice in
             0) return 0 ;;
             1)
-                vps_ssh_form_start 'REGISTRAR SUBSISTEMA CHECKUSER LUMEX'
-                vps_ssh_ask confirm 'Validar e recarregar a configuração do OpenSSH? [s/N]:' || return
+                vps_ssh_form_start "$label"
+                vps_ssh_ask confirm 'Confirma a alteração global? [s/N]:' || return 0
                 [[ $confirm =~ ^[sS]([iI][mM])?$ ]] || continue
-                if vps_lxcu_install; then vps_ssh_notice ok 'Subsistema configurado. Ative uma conta para testar.';
-                else vps_ssh_notice error 'Não foi possível registrar o subsistema.'; fi
-                vps_ssh_pause ;;
-            2|3|4)
-                vps_ssh_form_start 'CONTA SSH · CHECKUSER LUMEX'
-                vps_ssh_ask user 'Usuário (0 para voltar):' || return
-                [[ $user == 0 ]] && continue
-                if ! vps_ssh_local_uid "$user" >/dev/null; then
-                    vps_ssh_notice error 'Conta inexistente ou inválida.'; vps_ssh_pause; continue
-                fi
-                if [[ $choice == 4 ]]; then
-                    if [[ $(vps_lxcu_shell_of "$user") == "$VPS_LXCU_DIR/shell" ]] &&
-                       result=$(runuser -u "$user" -- "$VPS_LXCU_DIR/shell" -c "$VPS_LXCU_DIR/read-v1"); then
-                        vmt_draw_legacy <<< "$result"
-                    else vps_ssh_notice error 'Conta ainda não habilitada.'; fi
-                    vps_ssh_pause; continue
-                fi
-                vps_ssh_ask confirm 'Confirma mudar o CheckUser somente para esta conta? [s/N]:' || return
-                [[ $confirm =~ ^[sS]([iI][mM])?$ ]] || continue
-                if [[ $choice == 2 ]]; then
-                    vps_lxcu_change_account enable "$user" && vps_ssh_notice ok 'Consulta habilitada nesta conta.' ||
-                        vps_ssh_notice error 'Não foi possível habilitar; confira os pré-requisitos.'
+                if [[ $status == ON ]]; then
+                    vps_lxcu_sync off && vps_ssh_notice ok 'Consulta desativada; conexões não foram encerradas.' ||
+                        vps_ssh_notice error 'Não foi possível desativar.'
+                elif vps_lxcu_sync on; then
+                    vps_ssh_notice ok 'CheckUser ligado para as contas prontas.'
                 else
-                    vps_lxcu_change_account disable "$user" && vps_ssh_notice ok 'Consulta desabilitada nesta conta.' ||
-                        vps_ssh_notice error 'Não foi possível concluir a desativação.'
+                    vps_ssh_notice error 'Ativação global não concluída. Confira o diagnóstico acima.'
                 fi
                 vps_ssh_pause ;;
         esac
