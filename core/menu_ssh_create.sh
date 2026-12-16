@@ -79,27 +79,88 @@ vps_ssh_create_banner() (
     fi
 )
 
+# Formulários usam a paleta do tema, sem moldura enquanto se digita.
+vps_ssh_form_start() {
+    [[ ! -t 1 ]] || clear
+    if declare -F vmt_init >/dev/null; then vmt_init; fi
+    printf '\n%sVPS-MANAGER  /  GESTÃO DE USUÁRIOS SSH%s\n' "${VMT_D:-}" "${VMT_RESET:-}"
+    printf '%s%s%s\n\n' "${VMT_A:-}" "$1" "${VMT_RESET:-}"
+}
+
+vps_ssh_notice() {
+    local tone=$1 style=''
+    [[ $tone != error ]] || style=${VMT_WARN:-}
+    [[ $tone != ok ]] || style=${VMT_OK:-}
+    printf '%s%s%s\n' "$style" "$2" "${VMT_RESET:-}"
+}
+
+vps_ssh_ask() {
+    local -n field=$1
+    printf '%s%s%s ' "${VMT_A:-}" "$2" "${VMT_RESET:-}"
+    IFS= read -r field && [[ $field != 0 ]]
+}
+
+vps_ssh_pause() {
+    local answer
+    printf '\nPressione Enter para voltar...'
+    IFS= read -r answer || :
+}
+
+vps_ssh_num() {
+    local -n value=$1
+    local label=$2 max=$3 candidate
+    while vps_ssh_ask candidate "$label"; do
+        if [[ $candidate =~ ^[1-9][0-9]{0,4}$ ]] && (( candidate <= max )); then
+            value=$candidate
+            return 0
+        fi
+        vps_ssh_notice error "Digite um número de 1 a $max e tente novamente."
+    done
+    return 1
+}
+
+vps_ssh_summary() {
+    printf 'USUÁRIO SSH CRIADO\n'
+    printf 'Usuário: %s\nVencimento: %s (%s dias)\nLimite SSH: %s conexões\n' \
+        "$user" "$expiry" "$dias" "$limite"
+    printf '────────────────────\n'
+    printf 'CONEXÕES ATIVAS QUE USAM O SSH LOCAL\n'
+    if [[ -n $rows ]]; then printf '%s\n' "$rows"; else echo 'Nenhuma escuta compatível confirmada.'; fi
+    echo 'Escuta ativa não confirma acesso de fora da VPS.'
+    if [[ -n $xray_info ]]; then printf '────────────────────\nXRAY · ACESSO SEPARADO (UUID)\n%s\n' "$xray_info"; fi
+    if [[ -n $banner_notice ]]; then printf '%s\n' "$banner_notice"; fi
+}
+
 vps_ssh_create() (
     set +x
+    local LC_ALL=C.UTF-8
     local user senha dias limite expiry result reply rows xray_info='' banner_notice=''
-    command -v clear >/dev/null && clear
-    printf '\n%s\n' '╭─ 👤 CRIAR USUÁRIO SSH ─────────────'
-    IFS= read -r -p '👤 Usuário: ' user || return 1
-    IFS= read -r -p '🔑 Senha (visível): ' senha || return 1
-    IFS= read -r -p '📅 Validade em dias: ' dias || return 1
-    IFS= read -r -p '👥 Limite de conexões [1]: ' limite || return 1
-    limite=${limite:-1}
-    if [[ ! $user =~ ^[a-z][a-z0-9_-]{1,31}$ || ! $dias =~ ^[1-9][0-9]{0,3}$ || $dias -gt 3650 ||
-          ! $limite =~ ^[1-9][0-9]{0,4}$ || $limite -gt 65535 || -z $senha ]]; then
-        echo 'Confira o usuário, a senha, a validade e o limite.'
-        IFS= read -r -p 'Enter para voltar...' reply
-        return 1
-    fi
+    vps_ssh_form_start 'CRIAR USUÁRIO SSH'
+    printf '%sDigite 0 em qualquer campo para voltar.%s\n\n' "${VMT_D:-}" "${VMT_RESET:-}"
+    while :; do
+        vps_ssh_ask user '[1/4] Usuário:' || return 0
+        if [[ ! $user =~ ^[a-z][a-z0-9]{4,11}$ ]]; then
+            vps_ssh_notice error 'Usuário inválido. Use 5 a 12 letras minúsculas ou números e comece com uma letra. Digite novamente.'
+        elif getent passwd "$user" >/dev/null || [[ -e /etc/vps-manager/limite_$user ]]; then
+            vps_ssh_notice error 'Esse usuário já existe. Digite outro nome.'
+        else
+            break
+        fi
+    done
+    while :; do
+        vps_ssh_ask senha '[2/4] Senha (visível):' || return 0
+        if [[ $senha =~ ^[[:alnum:][:punct:]]{5,12}$ && $senha != *:* ]]; then
+            break
+        fi
+        vps_ssh_notice error 'Senha inválida. Use 5 a 12 letras, números ou símbolos, sem espaços nem dois-pontos (:). Digite novamente.'
+    done
+    vps_ssh_num dias '[3/4] Validade em dias:' 3650 || return 0
+    vps_ssh_num limite '[4/4] Limite de conexões:' 65535 || return 0
     expiry=$(date -d "+$dias days" +%F) || return 1
     if ! result=$(vps_ssh_api ssh "$user" "$senha" "$dias" "$limite" 2>&1); then
         # Do not echo arbitrary helper output that could contain a password.
-        echo 'Não foi possível criar a conta. Confira se o usuário já existe e se a senha é válida.'
-        IFS= read -r -p 'Enter para voltar...' reply
+        vps_ssh_notice error 'Não foi possível criar a conta SSH. Nenhum resumo de sucesso foi gerado.'
+        vps_ssh_pause
         return 1
     fi
     unset senha
@@ -117,17 +178,12 @@ vps_ssh_create() (
                 xray_info='O SSH foi criado, mas não foi possível criar o acesso Xray.'
         fi
     fi
-    rows=$(vps_ssh_active_rows)
-    command -v clear >/dev/null && clear
-    printf '\n%s\n' '╭─ ✅ USUÁRIO SSH CRIADO ─────────────'
-    printf '│ 👤 Usuário      %s\n│ 📅 Vencimento   %s (%s dias)\n│ 👥 Limite SSH   %s conexões\n' \
-        "$user" "$expiry" "$dias" "$limite"
-    printf '%s\n' '╰───────────────────────────────────'
-    printf '\n%s\n' '🔌 CONEXÕES ATIVAS QUE USAM O SSH LOCAL'
-    if [[ -n $rows ]]; then printf '%s\n' "$rows"; else echo '  Nenhuma escuta compatível confirmada.'; fi
-    echo 'ℹ️  Escuta ativa não confirma acesso de fora da VPS.'
-    if [[ -n $xray_info ]]; then printf '\n🧩 XRAY · ACESSO SEPARADO (UUID)\n%s\n' "$xray_info"; fi
-    if [[ -n $banner_notice ]]; then printf '\n⚠️  %s\n' "$banner_notice"; fi
-    printf '\n'
-    IFS= read -r -p 'Pressione Enter para voltar...' reply || :
+    rows=$(vps_ssh_active_rows) || rows=''
+    [[ ! -t 1 ]] || clear
+    if declare -F vmt_draw_legacy >/dev/null; then
+        vmt_draw_legacy --frame < <(vps_ssh_summary)
+    else
+        vps_ssh_summary
+    fi
+    vps_ssh_pause
 )

@@ -456,7 +456,7 @@ vmt_submenu_choice() {
 vmt_legacy_screen() {
     local VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 row plain opts='^(\[([0-9]{1,2})\]|([0-9]{1,2})(\.| +➔))[[:blank:]]*(.*)$'
     local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0
-    if [[ $VMT_THEME != ciano ]] || (( VMT_COLS < 32 )); then
+    if [[ $VMT_THEME != ciano && ${1:-} != --frame ]] || (( VMT_COLS < 32 )); then
         cat
         return
     fi
@@ -498,7 +498,7 @@ vmt_legacy_screen() {
 vmt_draw_legacy() {
     local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
     vmt_init
-    vmt_legacy_screen
+    vmt_legacy_screen "$@"
 }
 
 vmt_normalize_choice() {
