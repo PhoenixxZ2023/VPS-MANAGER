@@ -60,24 +60,78 @@ vps_ssh_api() {
         /etc/vps-manager/core/xray/provision
 }
 
-vps_ssh_create_banner() (
-    local cfg=/etc/ssh/sshd_config backup fd
-    [[ -f $cfg && ! -L $cfg ]] && sshd -t >/dev/null 2>&1 || return 1
+# Só aceita um login literal; nunca gera um Match sem usuário nem com padrões.
+vps_ssh_banner_login_ok() {
+    local LC_ALL=C
+    [[ ${1:-} =~ ^[a-zA-Z_][a-zA-Z0-9_.-]{0,31}$ ]]
+}
+
+# Caminhos passados explicitamente para o teste; produção usa os padrões.
+vps_ssh_banner_change() (
+    local action=$1 name=${2:-} expiry=${3:-} days=${4:-} limit=${5:-}
+    local cfg=${6:-/etc/ssh/sshd_config} dir=${7:-/etc/vps-manager} base=${8:-/etc/issue.net}
+    local banner backup='' staged='' body='' fd
+    vps_ssh_banner_login_ok "$name" || return 1
+    case $action in
+        set) [[ $expiry =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ &&
+                $days =~ ^[0-9]{1,5}$ && $limit =~ ^[1-9][0-9]{0,4}$ ]] || return 1 ;;
+        remove) ;;
+        *) return 1 ;;
+    esac
+    banner="$dir/banner_${name}.net"
+    [[ -f $cfg && ! -L $cfg ]] || return 1
     umask 077
-    exec {fd}>/etc/vps-manager/.ssh-banner.lock || return 1
+    exec {fd}>"$dir/.ssh-banner.lock" || return 1
     flock -w 5 "$fd" || return 1
-    backup=$(mktemp /etc/ssh/.menussh-banner.XXXXXXXX) || return 1
-    trap 'rm -f -- "$backup"' EXIT
-    cp -p -- "$cfg" "$backup" || return 1
-    if ! generar_banner_usuario "$@" >/dev/null 2>&1 || ! sshd -t >/dev/null 2>&1; then
-        mv -fT -- "$backup" "$cfg"
-        return 1
+    sshd -t -f "$cfg" || return 1
+    trap 'rm -f -- "$backup" "$staged" "$body"' EXIT
+    backup=$(mktemp "${cfg%/*}/.menussh-backup.XXXXXXXX") || return 1
+    staged=$(mktemp "${cfg%/*}/.menussh-banner.XXXXXXXX") || return 1
+    cp -p -- "$cfg" "$backup" && cp -p -- "$backup" "$staged" || return 1
+    awk -v action="$action" -v match_line="Match User $name" -v banner="Banner $banner" '
+        function trimmed(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
+        { lines[NR]=$0 }
+        END {
+            for (i=1; i<=NR; i++) {
+                if (trimmed(lines[i])==match_line && trimmed(lines[i+1])==banner) {
+                    found=1
+                    if (action=="remove") {
+                        # Mantenha a condição se houver outras regras no mesmo Match.
+                        for (j=i+2; j<=NR && lines[j] ~ /^[[:blank:]]*(#.*)?$/; j++) {}
+                        if (j<=NR && tolower(trimmed(lines[j])) !~ /^match[[:blank:]]/) print lines[i]
+                        i++
+                        continue
+                    }
+                }
+                print lines[i]
+            }
+            if (!found && action=="set") { print ""; print match_line; print banner }
+        }' "$backup" > "$staged" || return 1
+    sshd -t -f "$staged" && cmp -s "$cfg" "$backup" || return 1
+    if [[ $action == set ]]; then
+        body=$(mktemp "$dir/.banner.XXXXXXXX") || return 1
+        {
+            if [[ -r $base ]]; then cat -- "$base" || return 1; fi
+            printf '<br><font color="cyan">=======================</font><br>\n'
+            printf '<font color="yellow">👤 Usuario:</font> <font color="white">%s</font><br>\n' "$name"
+            printf '<font color="yellow">📅 Expira:</font> <font color="white">%s (%s Días)</font><br>\n' "$expiry" "$days"
+            printf '<font color="yellow">🔒 Límite:</font> <font color="white">%s Conexiones</font><br>\n' "$limit"
+        } > "$body" || return 1
+        chmod 0644 "$body" && mv -fT -- "$body" "$banner" || return 1
     fi
-    if ! { systemctl reload ssh.service || systemctl reload sshd.service; } >/dev/null 2>&1; then
-        mv -fT -- "$backup" "$cfg"
-        return 1
+    if ! cmp -s "$backup" "$staged"; then
+        mv -fT -- "$staged" "$cfg" || return 1
+        if ! { systemctl reload ssh.service || systemctl reload sshd.service; }; then
+            mv -fT -- "$backup" "$cfg"
+            return 1
+        fi
     fi
+    if [[ $action == remove ]]; then rm -f -- "$banner" || return 1; fi
 )
+
+vps_ssh_create_banner() {
+    vps_ssh_banner_change set "$@" >/dev/null 2>&1
+}
 
 # Formulários usam a paleta do tema, sem moldura enquanto se digita.
 vps_ssh_form_start() {
