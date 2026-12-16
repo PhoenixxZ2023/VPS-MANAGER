@@ -49,8 +49,8 @@ b0d6d4c0d3b6ece8dadc663cd681eadc9883d7a016211a2c02a5c9b48c083372 menu_torrents.s
 19fc5e6f48466feaf476602412681ef2e70ae83b0652d251bf1e094a507fcb9b menu_hcr.sh
 05ee0f8366e232c6c638d29f062d2ff75b3e4482025285c5a41558baf9f5ac88 webpanel.sh
 2304436e8d7d31e0604a2fc8aa618e70a5d041fef6383961b568a628615ca2ef firewall.sh
-f77de939d436e1e38491a721ad5bd342813cbb997719c986b48c68bd49db069e menu_ssh_create.sh
-d2c6f8e6129431e88c94e0e027846040627d00348dad3e9bb03d400ded93bebe menu_ssh_admin.sh
+932f60de360625dff25047c3af814f6481b36905f6bd5b1ddaf1a36b68da4972 menu_ssh_create.sh
+d70b9f66a88e5f1d14a4c5de18b4efd5a14c2ce63d2dc19044d43f3c9c3797b1 menu_ssh_admin.sh
 9926c9c2df7dec411b854e6098e2afb7fe456668521e20ee99d511991550bbfc menu_ssh_online.sh
 52d9542532cd28b3e624f5d5e8a52c88095173e583e7c002c9e597828a36ec87 hcr.sh
 dde3faae87f13856ba0f3d80bca63e3721b34235b079d07e0582ae7e6fd92760 bhttp.sh
@@ -92,17 +92,6 @@ mkdir -p /etc/vps-manager
 [ ! -f /etc/vps-manager/lang ] && echo "pt" > /etc/vps-manager/lang
 if [ -f /etc/os-release ]; then . /etc/os-release; UBUNTU_VERSION=$VERSION_ID; else UBUNTU_VERSION="24.04"; fi
 
-generar_banner_usuario() {
-local u=$1; local exp=$2; local dias=$3; local limit=$4
-local base=$(cat /etc/issue.net 2>/dev/null)
-local banner_file="/etc/vps-manager/banner_${u}.net"
-echo -e "${base}<br><font color='cyan'>=======================</font><br><font color='yellow'>👤 Usuario:</font> <font color='white'>${u}</font><br><font color='yellow'>📅 Expira:</font> <font color='white'>${exp} (${dias} Días)</font><br><font color='yellow'>🔒 Límite:</font> <font color='white'>${limit} Conexiones</font><br><font color='cyan'>=======================</font><br>" > "$banner_file"
-local literal=${u//./\\.}
-sed -i "\|^Match User $literal\$|d; \|^Banner /etc/vps-manager/banner_${literal}\\.net\$|d" /etc/ssh/sshd_config
-echo -e "
-Match User $u
-Banner $banner_file" >> /etc/ssh/sshd_config
-}
 
 # ==========================================
 # FUNCIÓN CHECKUSER AVANZADO

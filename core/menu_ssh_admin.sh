@@ -39,37 +39,9 @@ vps_ssh_users_report() {
     done < <(awk -F: '$3 >= 1000 && $3 < 65534 {print $1}' /etc/passwd)
 }
 
-vps_ssh_remove_banner() (
-    local name=$1 cfg=/etc/ssh/sshd_config backup staged fd
-    local banner="/etc/vps-manager/banner_${name}.net"
-    [[ -f $cfg && ! -L $cfg ]] || return 1
-    umask 077
-    exec {fd}>/etc/vps-manager/.ssh-banner.lock || return 1
-    flock -w 5 "$fd" || return 1
-    backup=$(mktemp /etc/ssh/.menussh-backup.XXXXXXXX) || return 1
-    staged=$(mktemp /etc/ssh/.menussh-banner.XXXXXXXX) || { rm -f -- "$backup"; return 1; }
-    trap 'rm -f -- "$backup" "$staged"' EXIT
-    cp -p -- "$cfg" "$backup" && cp -p -- "$cfg" "$staged" || return 1
-    # Retire apenas o bloco exato criado pelo Manager, nunca um Match parecido.
-    awk -v match="Match User $name" -v banner="Banner $banner" '
-        pending {
-            pending=0
-            if ($0==banner) next
-            print match
-        }
-        $0==match {pending=1; next}
-        {print}
-        END {if (pending) print match}
-    ' "$backup" > "$staged" || return 1
-    if ! cmp -s "$cfg" "$staged"; then
-        sshd -t -f "$staged" && mv -fT -- "$staged" "$cfg" || return 1
-        if ! { systemctl reload ssh.service || systemctl reload sshd.service; }; then
-            mv -fT -- "$backup" "$cfg"
-            return 1
-        fi
-    fi
-    rm -f -- "$banner"
-)
+vps_ssh_remove_banner() {
+    vps_ssh_banner_change remove "${1:-}" '' '' '' >/dev/null 2>&1
+}
 
 vps_ssh_autokill() {
     local rows name count max uid found=0
