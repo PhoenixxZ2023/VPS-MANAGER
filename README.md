@@ -156,3 +156,39 @@ ON indica que o serviço está ativo localmente. A porta só aparece quando o ma
 consegue associar um socket ativo ao processo da unidade; `*` indica loopback
 e `?` indica que o dado não pôde ser confirmado. O quadro não é um teste de
 acesso externo e trocar o tema não inicia ou para serviços.
+
+### CheckUser LumeX no OpenSSH
+
+O menu **10. CHECKUSER LUMEX** é separado do CheckUser legado (opção 7).
+O subsistema SSH `lumex-checkuser-v1` não abre porta, usa a conta Linux
+autenticada e informa somente os dados daquela conta. Começa desabilitado.
+
+Pré-requisitos: OpenSSH com inclusão de `/etc/ssh/sshd_config.d/*.conf`,
+Python 3, compilador C com bibliotecas estáticas (Debian/Ubuntu: normalmente
+`build-essential`) e ferramentas do pacote `acl`. Use uma conta SSH de teste
+criada no Manager. Verifique **na configuração efetiva para todas as origens
+permitidas daquela conta** que `PermitUserRC no`, `PermitUserEnvironment no`,
+`ForceCommand none` e `MaxSessions` positivo já se aplicam. O Manager recusa
+políticas incompatíveis em sua verificação local; ele não muda essas regras.
+O OpenSSH normalmente usa `PermitUserRC yes` se a diretiva não estiver
+configurada. Nessa situação, revise primeiro a restrição `PermitUserRC no`
+apenas para a conta de teste, não para todos os usuários. Se a pilha PAM
+do OpenSSH exigir `pam_shells`, o Manager recusa a ativação sem mudar
+`/etc/shells` nem desativar módulos PAM.
+Perfis que não permitem canal de subsistema continuam sem aviso.
+
+Na opção 10, use **1** para registrar o subsistema com reinício da configuração
+SSH por reload, depois **2** para habilitar somente a conta de teste. O Manager
+aceita apenas conta local gerenciada cujo shell era `/bin/false`: o executável
+estático não é um shell interativo, recusa outros comandos e limpa o ambiente
+antes de executar o leitor não privilegiado. Uma ACL de leitura libera
+somente o arquivo de limite daquela conta. O vencimento vem do `chage` para
+o próprio usuário. Se faltar dado autêntico, a resposta é indisponível.
+
+A opção **4** verifica localmente a conta. Teste remoto pelo nome do
+subsistema, no mesmo host e na porta padrão do seu perfil:
+`ssh -s -p PORTA usuario@servidor lumex-checkuser-v1`.
+A opção **3** volta o shell daquela conta para `/bin/false` e remove a leitura
+concedida; não mude shell, `MaxSessions` ou `ForceCommand` só para contornar um
+teste que falhou. Se a sessão SSH da VPN não permitir o subsistema, o app deve
+manter a VPN ativa e não exibir o aviso. O sistema não aplica limites novos.

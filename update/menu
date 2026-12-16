@@ -32,7 +32,8 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-ce548e1e185c5403edf29670d8bafaccb39a3ac3d084523f2714ab9e1dbeca91 menu_theme.sh
+eabea9425e1fb74cbab0c024449f2c200b7ff1cf4d11791c391de3129becc7c8 menu_theme.sh
+b0f7b731cf7091ccef512a55e0ec2eb7e619ea02d64ba6be26d93bc633b5f389 menu_lumex_checkuser.sh
 333cc287e62ca7f2047cb201237c698f0b34d345ef1272996df055ec9e32e71c menu_protocolos.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 cb657dd6eac971f8263d2e1963261e825ed2a60578b102234c3f5be9150d2c17 btun-stack/install.sh
@@ -975,6 +976,7 @@ case $opcion in
 7) menu_checkuser_multi ;;
 8) menu_herramientas ;;
 9) vmt_theme_menu || : ;;
+10) vps_lumex_checkuser_menu ;;
 88) uninstall_script ;;
 0) clear; exit 0 ;;
 *) echo -e "
