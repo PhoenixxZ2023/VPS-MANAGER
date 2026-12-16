@@ -32,7 +32,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-04e2fb0c4c1dc018b8ea6e1d521adde93f756984d8e2ac13c9fa03928fa5f0da menu_theme.sh
+ce548e1e185c5403edf29670d8bafaccb39a3ac3d084523f2714ab9e1dbeca91 menu_theme.sh
 333cc287e62ca7f2047cb201237c698f0b34d345ef1272996df055ec9e32e71c menu_protocolos.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 cb657dd6eac971f8263d2e1963261e825ed2a60578b102234c3f5be9150d2c17 btun-stack/install.sh
@@ -49,7 +49,8 @@ b0d6d4c0d3b6ece8dadc663cd681eadc9883d7a016211a2c02a5c9b48c083372 menu_torrents.s
 19fc5e6f48466feaf476602412681ef2e70ae83b0652d251bf1e094a507fcb9b menu_hcr.sh
 05ee0f8366e232c6c638d29f062d2ff75b3e4482025285c5a41558baf9f5ac88 webpanel.sh
 2304436e8d7d31e0604a2fc8aa618e70a5d041fef6383961b568a628615ca2ef firewall.sh
-537627e670fb8dadf0b9cc154565a4347d9fd58f01eecf10a81571fbfc9bb3c3 menu_ssh_create.sh
+f77de939d436e1e38491a721ad5bd342813cbb997719c986b48c68bd49db069e menu_ssh_create.sh
+d2c6f8e6129431e88c94e0e027846040627d00348dad3e9bb03d400ded93bebe menu_ssh_admin.sh
 9926c9c2df7dec411b854e6098e2afb7fe456668521e20ee99d511991550bbfc menu_ssh_online.sh
 52d9542532cd28b3e624f5d5e8a52c88095173e583e7c002c9e597828a36ec87 hcr.sh
 dde3faae87f13856ba0f3d80bca63e3721b34235b079d07e0582ae7e6fd92760 bhttp.sh
@@ -96,8 +97,8 @@ local u=$1; local exp=$2; local dias=$3; local limit=$4
 local base=$(cat /etc/issue.net 2>/dev/null)
 local banner_file="/etc/vps-manager/banner_${u}.net"
 echo -e "${base}<br><font color='cyan'>=======================</font><br><font color='yellow'>👤 Usuario:</font> <font color='white'>${u}</font><br><font color='yellow'>📅 Expira:</font> <font color='white'>${exp} (${dias} Días)</font><br><font color='yellow'>🔒 Límite:</font> <font color='white'>${limit} Conexiones</font><br><font color='cyan'>=======================</font><br>" > "$banner_file"
-sed -i "/Match User $u/d" /etc/ssh/sshd_config
-sed -i "/Banner \/etc\/vps-manager\/banner_${u}.net/d" /etc/ssh/sshd_config
+local literal=${u//./\\.}
+sed -i "\|^Match User $literal\$|d; \|^Banner /etc/vps-manager/banner_${literal}\\.net\$|d" /etc/ssh/sshd_config
 echo -e "
 Match User $u
 Banner $banner_file" >> /etc/ssh/sshd_config
@@ -274,16 +275,7 @@ vmt_after_box_input
 vmt_normalize_choice opt
 case $opt in
 1) vps_ssh_create || : ;;
-2) read -p "${T[Usuario a eliminar]:-Usuario a eliminar}: " user; userdel -f $user 2>/dev/null; rm -f /etc/vps-manager/banner_${user}.net /etc/vps-manager/limite_${user} /etc/vps-manager/hwid_${user}; sed -i "/Match User $user/,+1d" /etc/ssh/sshd_config; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Eliminado]:-Eliminado}.${C_RST}"; sleep 2 ;;
-3) read -p "${T[Usuario a renovar]:-Usuario a renovar}: " user; read -p "${T[Nuevos días]:-Nuevos días}: " dias; EXP_DATE=$(date -d "+$dias days" +"%Y-%m-%d"); chage -E $EXP_DATE $user; limite=$(cat /etc/vps-manager/limite_${user} 2>/dev/null || echo "1"); generar_banner_usuario "$user" "$EXP_DATE" "$dias" "$limite"; systemctl restart ssh 2>/dev/null; echo -e "${C_GREEN}[✔] ${T[Renovado]:-Renovado}.${C_RST}"; sleep 2 ;;
-4) clear; echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗
- ${C_GREEN}       📋 LISTA DE USUARIOS Y VENCIMIENTO     ${C_NEON_BLUE} 
-╚══════════════════════════════════════════════╝${C_RST}"; printf "${C_YELLOW}%-15s %-15s %-15s${C_RST}\n" "${TP[USUARIO]:-USUARIO}" "EXPIRA" "${TP[DÍAS RESTANTES]:-DÍAS RESTANTES}"; echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"; for user in $(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd); do exp_date=$(chage -l $user | grep "Account expires" | awk -F": " '{print $2}'); if [[ "$exp_date" != "never" && -n "$exp_date" ]]; then exp_fmt=$(date -d "$exp_date" "+%Y-%m-%d" 2>/dev/null); sec_exp=$(date -d "$exp_date" +%s 2>/dev/null); sec_now=$(date +%s); dias=$(( (sec_exp - sec_now) / 86400 )); [ $dias -lt 0 ] && dias=0; printf "%-15s %-15s %-15s\n" "$user" "$exp_fmt" "$dias ${TP[Días]:-Días}"; else printf "%-15s %-15s %-15s\n" "$user" "Ilimitado" "∞"; fi; done; read -p "Enter..." ;;
-5) vps_ssh_online_menu ;;
-6) read -p "${T[Usuario]:-Usuario}: " user; read -p "${T[Nuevo Límite de IPs]:-Nuevo Límite de IPs}: " n_limite; echo "$n_limite" > "/etc/vps-manager/limite_${user}"; echo -e "${C_GREEN}[✔] ${T[Actualizado]:-Actualizado}.${C_RST}"; sleep 2 ;;
-7) read -p "${T[Usuario a Bloquear]:-Usuario a Bloquear}: " user; usermod -L $user; pkill -u $user; echo -e "${C_RED}[✔] ${T[BLOQUEADO]:-BLOQUEADO}.${C_RST}"; sleep 2 ;;
-8) read -p "${T[Usuario a Desbloquear]:-Usuario a Desbloquear}: " user; usermod -U $user; echo -e "${C_GREEN}[✔] ${T[DESBLOQUEADO]:-DESBLOQUEADO}.${C_RST}"; sleep 2 ;;
-9) clear; echo -e "${C_YELLOW}[+] ${T[AutoKill (Buscando Multilogins]:-AutoKill (Buscando Multilogins})...${C_RST}"; for user in $(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd); do limite=$(cat /etc/vps-manager/limite_${user} 2>/dev/null || echo "999"); conexiones=$(ps -ef | grep sshd | grep "$user" | grep -v root | grep -v grep | wc -l); if [ "$conexiones" -gt "$limite" ]; then echo -e "${C_RED} ➔ $user ${T[excedió el límite. Desconectando]:-excedió el límite. Desconectando}...${C_RST}"; pkill -u "$user"; fi; done; echo -e "${C_GREEN}[✔] ${T[Listo]:-Listo}.${C_RST}"; read -p "Enter..." ;;
+[2-9]) vps_ssh_admin_action "$opt" || : ;;
 0) break ;;
 *) sleep 1 ;;
 esac
