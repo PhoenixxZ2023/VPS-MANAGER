@@ -159,27 +159,31 @@ acesso externo e trocar o tema não inicia ou para serviços.
 
 ### CheckUser LumeX no OpenSSH
 
-Abra **10. CHECKUSER LUMEX** no menu principal; a opção 7 é o instalador legado,
-não faz parte desta integração. Use **1** para ligar ou desligar o recurso para
-as contas SSH gerenciadas, e **0** para voltar. É compatível com LumeX VPN em SSH
-direto e SSH + BHTTP clássico, quando o painel e o app permitem o aviso.
-Não exige nova porta. Modos sem suporte não serão alterados.
+Abra **10. CHECKUSER LUMEX** no menu principal; a opção 7 pertence ao instalador legado.
 
-Ao ligar, o Manager verifica as contas locais com arquivo de limite e shell
-restrito. Configura `PermitUserRC no` para essas contas, nunca para todos os
-logins do sistema. O bloco SSH é validado em separado e restaurado se o reload
-falhar. A conta não ganha terminal. O subsistema reaproveita a sessão OpenSSH
-autenticada; lê o vencimento e o próprio limite, sem receber senha.
-As contas criadas pelo menu SSH enquanto o CheckUser estiver ligado são
-verificadas automaticamente. Se uma conta não passar na verificação, o menu
-indica a pendência sem impedir a conexão normal.
+- **01. INSTALAR CHECKUSER LUMEX**: instala ou repara o subsistema, instala `acl`
+  e o compilador se faltarem e prepara as permissões das contas SSH gerenciadas.
+  Não liga nem desliga a consulta global.
+- **02. ATIVAR/DESATIVAR CHECKUSER LUMEX**: muda o estado global.
+- **00. VOLTAR AO MENU PRINCIPAL**.
 
-Em Debian/Ubuntu, se `getfacl` e `setfacl` estiverem ausentes, o Manager tenta
-instalar `acl` após a confirmação. Não altera PAM, `ForceCommand`,
-`MaxSessions`, política de administradores nem ACLs preexistentes de terceiros.
-São necessários Python 3, compilador C estático na primeira instalação e o
-Include padrão `/etc/ssh/sshd_config.d/*.conf`. Perfis com condições `Match`
-dependentes da origem ainda devem ser validados na origem real.
+Uma instalação nova do VPS-MANAGER executa a preparação automaticamente e deixa
+a consulta global desligada. Atualizações não aplicam a preparação por conta própria.
+Contas criadas pelo menu SSH após a preparação recebem a regra automaticamente,
+mesmo com a consulta desligada. Ao ligar, apenas as contas validadas ganham acesso
+ao subsistema restrito, nunca a um terminal. O menu informa contas com pendências.
+
+O Manager aplica `PermitUserRC no` somente às contas locais gerenciadas e
+concede leitura apenas do próprio limite quando necessário. Valida a configuração
+SSH e restaura a anterior se a recarga falhar. Não altera PAM, `ForceCommand`,
+`MaxSessions`, a política dos administradores nem ACLs de terceiros.
+Requer Python 3, o Include padrão `/etc/ssh/sshd_config.d/*.conf` e OpenSSH ativo.
+Políticas dependentes da origem precisam ser verificadas na origem real.
+
+Compatível com SSH direto e SSH + BHTTP clássico quando o painel e o app
+permitem o aviso. Não usa porta adicional nem recebe a senha do cliente.
+Em migrações, a instalação preserva leitores individuais antigos; a primeira
+ativação global conclui a migração para o novo controle.
 
 Ao desligar, o subsistema para de fornecer dados sem reiniciar o SSH ou
 encerrar conexões. A instalação e as restrições ficam prontas para reativação.

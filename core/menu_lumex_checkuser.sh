@@ -90,12 +90,16 @@ vps_lxcu_install() (
     }
     [[ -d /etc/ssh/sshd_config.d && ! -L /etc/ssh/sshd_config.d ]] || return 1
     local sshfd
+    vps_lxcu_safe_dir "$VPS_LXCU_STATE" || return 1
     umask 077
     exec {sshfd}>"$VPS_LXCU_STATE/.ssh-banner.lock" && flock -w 5 "$sshfd" || return 1
     /usr/sbin/sshd -t || return 1
     if [[ -e $VPS_LXCU_DROPIN || -L $VPS_LXCU_DROPIN ]]; then
         vps_lxcu_safe_dir "$VPS_LXCU_DIR" && [[ ! -L $VPS_LXCU_DROPIN &&
             -x $VPS_LXCU_DIR/shell && -x $VPS_LXCU_DIR/read-v1 ]] && vps_lxcu_enabled || return 1
+        # Preparar não troca o leitor legado nem altera seu estado de consulta.
+        [[ ! -L $VPS_LXCU_DIR/reader.py ]] || return 1
+        if [[ ${1:-} == preserve && -f $VPS_LXCU_DIR/reader.py ]]; then return 0; fi
         local upgrade
         upgrade=$(mktemp "$VPS_LXCU_DIR/.reader.XXXXXXXX") || return 1
         trap 'rm -f -- "$upgrade"' EXIT
@@ -103,6 +107,7 @@ vps_lxcu_install() (
             mv -fT -- "$upgrade" "$VPS_LXCU_DIR/reader.py"
         return
     fi
+    [[ ${1:-} != update ]] || return 1
     [[ -x /usr/bin/cc ]] || {
         echo 'A primeira instalação requer um compilador C com bibliotecas estáticas.' >&2; return 1;
     }
@@ -268,7 +273,7 @@ vps_lxcu_policy() (
 )
 
 vps_lxcu_prepare_account() (
-    local name=$1 uid marker owner mode current response acl grant=0
+    local name=$1 mode_action=${2:-activate} uid marker owner mode current response acl grant=0
     uid=$(vps_ssh_local_uid "$name") || return 1
     marker="$VPS_LXCU_STATE/limite_$name"
     [[ -f $marker && ! -L $marker ]] || return 1
@@ -299,7 +304,7 @@ result = runpy.run_path(sys.argv[1])["payload"](os.getuid(), datetime.date.today
 if result.get("status") == "ok":
     print(result["username"])
 ' "$VPS_LXCU_DIR/reader.py" 2>/dev/null) && [[ $response == "$name" ]] &&
-       { [[ $current == "$VPS_LXCU_DIR/shell" ]] || usermod --shell "$VPS_LXCU_DIR/shell" -- "$name"; }; then
+       { [[ $mode_action == prepare || $current == "$VPS_LXCU_DIR/shell" ]] || usermod --shell "$VPS_LXCU_DIR/shell" -- "$name"; }; then
         return 0
     fi
     if (( grant )); then setfacl --restore=- <<< "$acl" || setfacl -x "u:$uid" -- "$marker" || :; fi
@@ -307,10 +312,35 @@ if result.get("status") == "ok":
     return 1
 )
 
+vps_lxcu_ready() {
+    [[ -x $VPS_LXCU_DIR/shell && -r $VPS_LXCU_DIR/reader.py &&
+       -f $VPS_LXCU_POLICY && ! -L $VPS_LXCU_POLICY ]] &&
+        [[ $(head -n1 "$VPS_LXCU_POLICY") == '# Gerenciado pelo CheckUser LumeX' ]]
+}
+
+vps_lxcu_dependencies() {
+    local -a packages=()
+    if ! command -v getfacl >/dev/null || ! command -v setfacl >/dev/null; then
+        packages+=(acl)
+    fi
+    if [[ ! -e $VPS_LXCU_DROPIN ]]; then
+        if [[ ! -x /usr/bin/cc ]] || [[ ! -r $(/usr/bin/cc -print-file-name=libc.a) ]]; then
+            packages+=(gcc libc6-dev)
+        fi
+    fi
+    if (( ${#packages[@]} )); then
+        command -v apt-get >/dev/null &&
+            { DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install --no-install-recommends -y "${packages[@]}" ||
+              { apt-get update && DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install --no-install-recommends -y "${packages[@]}"; }; } ||
+            { echo 'Não foi possível instalar as dependências do CheckUser.' >&2; return 1; }
+    fi
+    command -v getfacl >/dev/null && command -v setfacl >/dev/null
+}
+
 vps_lxcu_sync() (
-    local action=${1:-sync} target=${2:-} fd name ok=0 failures=0
+    local action=${1:-sync} target=${2:-} fd name ok=0 failures=0 mode_action=prepare
     local -a names=()
-    case $action in on|off|sync|prune) ;; *) return 1 ;; esac
+    case $action in install|on|off|sync|prune) ;; *) return 1 ;; esac
     [[ $EUID == 0 ]] || { echo 'Abra o Manager como root.' >&2; return 1; }
     vps_lxcu_lock fd || return 1
     if [[ $action == off ]]; then
@@ -319,17 +349,21 @@ vps_lxcu_sync() (
     fi
     # Remover entradas obsoletas mesmo se o recurso tiver sido desligado.
     if [[ $action == prune && ! -f $VPS_LXCU_POLICY ]]; then return 0; fi
-    if [[ $action == sync ]] && ! vps_lxcu_on; then return 0; fi
+    if [[ $action == sync ]] && ! vps_lxcu_ready; then return 0; fi
+    if [[ $action == on ]] && ! vps_lxcu_ready; then
+        echo 'Use primeiro a opção [01] para instalar o CheckUser LumeX.' >&2
+        return 1
+    fi
     mapfile -t names < <(vps_lxcu_candidates)
     if [[ $action == prune ]]; then vps_lxcu_policy "${names[@]}"; return; fi
-    (( ${#names[@]} )) || { echo 'Nenhuma conta SSH gerenciada compatível encontrada.' >&2; return 1; }
     vps_lxcu_pam_safe || return 1
-    if ! command -v setfacl >/dev/null || ! command -v getfacl >/dev/null; then
-        [[ $action == on ]] && command -v apt-get >/dev/null &&
-            NEEDRESTART_MODE=l apt-get install --no-install-recommends -y acl || {
-            echo 'Não foi possível instalar ou localizar as ferramentas do pacote acl.' >&2; return 1;
-        }
+    if [[ $action == install ]]; then
+        vps_lxcu_dependencies && vps_lxcu_install preserve || return 1
+    elif ! command -v getfacl >/dev/null || ! command -v setfacl >/dev/null; then
+        echo 'Pacote acl ausente. Use a opção [01] para reparar a instalação.' >&2
+        return 1
     fi
+    if [[ $action == on ]] || vps_lxcu_on; then mode_action=activate; fi
     if [[ $action == on ]]; then
         local old_reader='' activation_done=0
         # Preserve the old, individually configured reader if migration fails.
@@ -348,20 +382,22 @@ vps_lxcu_sync() (
                 return 1
             fi
         fi
-        if ! vps_lxcu_install; then
-            echo 'O subsistema não pôde ser instalado ou atualizado.' >&2
+        if ! vps_lxcu_install update; then
+            echo 'O leitor não pôde ser atualizado. Confira a instalação na opção [01].' >&2
             return 1
         fi
     fi
     vps_lxcu_policy "${names[@]}" || return 1
     for name in "${names[@]}"; do
         [[ -z $target || $name == "$target" ]] || continue
-        if vps_lxcu_prepare_account "$name"; then ((ok+=1)); else ((failures+=1)); fi
+        if vps_lxcu_prepare_account "$name" "$mode_action"; then ((ok+=1)); else ((failures+=1)); fi
     done
     if [[ -n $target ]] && (( ! ok )); then return 1; fi
-    if [[ $action == on ]]; then
+    if [[ $action == install || $action == on ]]; then
         printf '%s\n' "$ok conta(s) pronta(s); $failures com pendências."
-        (( ok )) || return 1
+    fi
+    if [[ $action == on ]]; then
+        (( ok || ${#names[@]} == 0 )) || return 1
         local flag
         flag=$(mktemp "$VPS_LXCU_DIR/.enabled.XXXXXXXX") || return 1
         chmod 0644 "$flag" && mv -fT -- "$flag" "$VPS_LXCU_DIR/global-on" || {
@@ -369,6 +405,7 @@ vps_lxcu_sync() (
         }
         activation_done=1
     fi
+    return 0
 )
 
 vps_lumex_checkuser_menu() {
@@ -381,10 +418,11 @@ vps_lumex_checkuser_menu() {
         vmt_submenu_title 'CHECKUSER LUMEX'
         status='OFF'; label='ATIVAR CHECKUSER PARA TODOS OS CLIENTES SSH'
         if vps_lxcu_on; then status='ON'; label='DESATIVAR CHECKUSER'; fi
-        vmt_submenu_info "CheckUser: $status"
+        if ! vps_lxcu_ready && [[ $status == OFF ]]; then status='NÃO INSTALADO'; fi
+        vmt_submenu_info "CheckUser global: $status"
         vmt_submenu_info 'SSH direto e SSH + BHTTP clássico · sem porta nova.'
-        vmt_group 'GERENCIAMENTO' 1 "$label"
-        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR'
+        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label"
+        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
         vmt_prompt
         IFS= read -r choice || return 0
         vmt_after_box_input
@@ -392,6 +430,16 @@ vps_lumex_checkuser_menu() {
         case $choice in
             0) return 0 ;;
             1)
+                vps_ssh_form_start 'INSTALAR CHECKUSER LUMEX'
+                vps_ssh_ask confirm 'Preparar dependências e permissões das contas SSH? [s/N]:' || return 0
+                [[ $confirm =~ ^[sS]([iI][mM])?$ ]] || continue
+                if vps_lxcu_sync install; then
+                    vps_ssh_notice ok 'Instalação concluída. Use [02] para mudar o estado global.'
+                else
+                    vps_ssh_notice error 'Instalação não concluída. Confira o diagnóstico acima.'
+                fi
+                vps_ssh_pause ;;
+            2)
                 vps_ssh_form_start "$label"
                 vps_ssh_ask confirm 'Confirma a alteração global? [s/N]:' || return 0
                 [[ $confirm =~ ^[sS]([iI][mM])?$ ]] || continue
@@ -399,7 +447,7 @@ vps_lumex_checkuser_menu() {
                     vps_lxcu_sync off && vps_ssh_notice ok 'Consulta desativada; conexões não foram encerradas.' ||
                         vps_ssh_notice error 'Não foi possível desativar.'
                 elif vps_lxcu_sync on; then
-                    vps_ssh_notice ok 'CheckUser ligado para as contas prontas.'
+                    vps_ssh_notice ok 'CheckUser ligado para contas SSH prontas, inclusive novas contas do menu.'
                 else
                     vps_ssh_notice error 'Ativação global não concluída. Confira o diagnóstico acima.'
                 fi

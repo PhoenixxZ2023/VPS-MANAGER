@@ -225,7 +225,7 @@ vps_ssh_create() (
     if ! vps_ssh_create_banner "$user" "$expiry" "$dias" "$limite"; then
         banner_notice='O usuário foi criado, mas o banner não pôde ser aplicado. Confira o SSH.'
     fi
-    if declare -F vps_lxcu_on >/dev/null && vps_lxcu_on &&
+    if declare -F vps_lxcu_ready >/dev/null && vps_lxcu_ready &&
        ! vps_lxcu_sync sync "$user"; then
         banner_notice+=" A conta foi criada, mas ficou sem CheckUser; confira a política SSH e o arquivo de limite."
     fi

@@ -36,6 +36,11 @@ _i18n_fetch() {
     done
     [ "$ok" -eq 1 ]
 }
+# Em uma atualização/reinstalação, deixe a preparação de contas para o menu.
+vps_manager_fresh=0
+if [[ ! -e /usr/local/bin/menussh && ! -d /etc/vps-manager/core ]]; then
+    vps_manager_fresh=1
+fi
 _i18n_fetch 2>/dev/null; _T_LOADED=""; load_lang
 
 clear
@@ -188,6 +193,12 @@ if [[ -f /usr/local/bin/menu ]] && grep -q '^menu_instaladores()' /usr/local/bin
     fi
     rm -f /usr/local/bin/menu
 fi
+[[ $vps_manager_fresh != 1 ]] || {
+    echo 'Preparando CheckUser LumeX (a consulta permanece desligada)...'
+    if ! REPO_BASE="$REPO_BASE" bash /usr/local/bin/menussh --preparar-checkuser-lumex "$LOCAL_SOURCE"; then
+        echo 'CheckUser não ficou pronto. Use menussh → 10 → 1 para concluir a instalação.' >&2
+    fi
+}
 echo "Para abrir o VPS-MANAGER, digite: menussh"
 echo -e "\033[1;32m[✔] ${T[Panel Principal instalado correctamente]:-Panel Principal instalado correctamente}.\033[0m"
 
