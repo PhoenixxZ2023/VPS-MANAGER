@@ -27,7 +27,7 @@ btun_stack_default_port() {
         ssh-bhttp) echo 17080;;
         ssh-xhttp) echo 17443;;
         core) echo 17300;;
-        dt-bhttp) echo 17081;;
+        dt-bhttp) echo 80;;
         dt-xhttp) echo 17444;;
         *) return 1;;
     esac
@@ -124,10 +124,11 @@ btun_stack_download() {
 }
 
 btun_stack_render_unit() {
-    local type=$1 port=$2 dest=${3:-22} cert=${4:-} key=${5:-}
+    local type=$1 port=$2 dest=${3:-22} cert=${4:-} key=${5:-} scope=${6:-local}
     local bind=127.0.0.1 target flags binary deps= credentials= privileges= state=
     [[ $(btun_stack_type "$type") == "$type" ]] || return 1
     btun_stack_port "$port" || return 1
+    [[ $scope == local || ( $type == dt-bhttp && $scope == external ) ]] || return 1
     case "$type" in
       core)
         [[ $port == 17300 ]] || return 1
@@ -143,7 +144,7 @@ btun_stack_render_unit() {
         [[ $port != 17300 ]] || return 1
         target=127.0.0.1:17300
         deps=$'Requires=vps-btun-routing.service\nBindsTo=vps-btun-routing.service\nAfter=vps-btun-routing.service'
-        [[ $type != dt-xhttp ]] || bind=0.0.0.0 ;;
+        [[ $type != dt-xhttp && $scope != external ]] || bind=0.0.0.0 ;;
     esac
     case "$type" in
       *-bhttp)
@@ -269,12 +270,13 @@ btun_stack_prepare() (
 )
 
 btun_stack_configure() (
-    local type=$1 port=$2 ssh_port=${3:-22} cert=${4:-} key=${5:-}
+    local type=$1 port=$2 ssh_port=${3:-22} cert=${4:-} key=${5:-} scope=${6:-local}
     local bs_dir bs_units bs_pam bs_prefix bs_sig unit old core route work bit
     btun_stack_paths
     (( EUID == 0 )) || return 1
     btun_stack_owned_dir || { btun_stack_error 'Instale os binários na opção 1 primeiro.'; return 1; }
     [[ $(btun_stack_type "$type") == "$type" ]] || return 1
+    [[ $scope == local || ( $type == dt-bhttp && $scope == external ) ]] || return 1
     exec {bit}>/run/lock/vps-manager-btun21.lock || return 1
     flock -n "$bit" || { btun_stack_error 'Outro ajuste BTUN está em andamento.'; return 1; }
     unit=$(btun_stack_unit_path "$type")
@@ -336,7 +338,7 @@ btun_stack_configure() (
             additions+=("$core")
         fi
     fi
-    btun_stack_render_unit "$type" "$port" "$ssh_port" "$cert" "$key" > "$work/unit" &&
+    btun_stack_render_unit "$type" "$port" "$ssh_port" "$cert" "$key" "$scope" > "$work/unit" &&
         chmod 0644 "$work/unit" || return 1
     if [[ -f $unit ]]; then
         cp -p -- "$unit" "$work/old" && mv -fT -- "$work/unit" "$unit" || return 1
@@ -347,6 +349,10 @@ btun_stack_configure() (
     systemctl daemon-reload || return 1
     committed=1
     printf 'CONFIGURADO: %s, porta %s. SERVIÇO PARADO.\n' "$type" "$port"
+    if [[ $type == dt-bhttp && $scope == external ]]; then
+        echo 'No LumeX: LXTUNNEL · BHTTP, IP ou domínio da VPS e a porta acima.'
+        echo 'O firewall do sistema e do provedor não foi alterado.'
+    fi
 )
 
 btun_stack_manage() (
@@ -366,7 +372,17 @@ btun_stack_manage() (
         file=$(btun_stack_unit_path "$type")
         port=$(sed -nE 's/^# listen-port=([0-9]+)$/\1/p' "$file")
         btun_stack_port "$port" || return 1
-        if [[ $type == ssh-* || $type == dt-xhttp ]]; then
+        bound=
+        if [[ $type == dt-bhttp ]]; then
+            if grep -Fxq -- "ExecStart=$bs_dir/bhttp --listen=0.0.0.0:$port --target=127.0.0.1:17300" "$file"; then
+                bound=external
+                echo 'DTPROTO BHTTP externo: qualquer IP de origem pode tentar conectar. O acesso ainda exige conta PAM.'
+                echo 'Este transporte não adiciona TLS. Não exponha em redes não confiáveis sem proteção adicional.'
+            elif ! grep -Fxq -- "ExecStart=$bs_dir/bhttp --listen=127.0.0.1:$port --target=127.0.0.1:17300" "$file"; then
+                btun_stack_error 'Configuração DTPROTO BHTTP não reconhecida; reconfigure pela opção 2.'; return 1
+            fi
+        fi
+        if [[ $type == ssh-* || $type == dt-xhttp || $bound == external ]]; then
             IFS= read -r -p "INICIAR O LISTENER TCP PÚBLICO NA PORTA $port? [s/N]: " answer || return 0
             [[ $answer == [sS] ]] || { echo 'INÍCIO CANCELADO.'; return 0; }
         fi

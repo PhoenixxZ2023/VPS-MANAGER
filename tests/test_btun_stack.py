@@ -42,6 +42,32 @@ class BtunStack(unittest.TestCase):
         self.assertNotEqual(self.shell('btun_stack_render_unit dt-bhttp 17300').returncode, 0)
         self.assertNotEqual(self.shell('btun_stack_render_unit core 18000').returncode, 0)
 
+    def test_dt_bhttp_external_is_opt_in_and_keeps_core_internal(self):
+        self.assertEqual(self.shell('btun_stack_default_port dt-bhttp').stdout.strip(), '80')
+        old = self.shell('btun_stack_render_unit dt-bhttp 80').stdout
+        self.assertIn('--listen=127.0.0.1:80 --target=127.0.0.1:17300', old)
+        external = self.shell("btun_stack_render_unit dt-bhttp 80 22 '' '' external")
+        self.assertEqual(external.returncode, 0)
+        self.assertIn('--listen=0.0.0.0:80 --target=127.0.0.1:17300', external.stdout)
+        self.assertIn('BindsTo=vps-btun-routing.service', external.stdout)
+        self.assertIn('DynamicUser=yes', external.stdout)
+        for spec in ("dt-bhttp 80 22 '' '' unknown", "core 17300 22 '' '' external"):
+            self.assertNotEqual(self.shell(f'btun_stack_render_unit {spec}').returncode, 0)
+
+    def test_external_bhttp_start_defaults_to_no(self):
+        script = r"""
+            d=$(mktemp -d); trap 'rm -rf -- "$d"' EXIT
+            btun_stack_paths() { bs_dir="$d"; bs_units="$d"; bs_prefix=vps-btun; bs_sig='# test unit'; }
+            btun_stack_paths
+            btun_stack_render_unit dt-bhttp 80 22 '' '' external > "$(btun_stack_unit_path dt-bhttp)"
+            systemctl() { [[ $1 == is-active ]] && return 1; echo INESPERADO; return 1; }
+            btun_stack_manage start dt-bhttp
+        """
+        out = self.shell(script, '\n')
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn('INÍCIO CANCELADO', out.stdout)
+        self.assertNotIn('INESPERADO', out.stdout)
+
     def test_routing_does_not_change_global_policy(self):
         out = self.shell('btun_stack_render_routing')
         self.assertEqual(out.returncode, 0)

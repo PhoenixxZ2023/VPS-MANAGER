@@ -99,6 +99,21 @@ SOCKETS
         self.assertNotIn('9999', result.stdout)
         self.assertNotIn('9998', result.stdout)
 
+    def test_dt_bhttp_menu_selects_local_or_external_on_tcp_80(self):
+        script = SCRIPT.replace(
+            "menu_instaladores\n",
+            """btun_stack_configure(){ printf 'CONFIG:%s:%s:%s\\n' "$1" "$2" "$6"; }
+menu_instaladores
+""",
+        )
+        result = subprocess.run(
+            ['bash', '-c', script], cwd=ROOT, input='21\n2\n4\n\n\n\n2\n4\n\ns\n\n0\n0\n',
+            text=True, capture_output=True, timeout=4,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('CONFIG:dt-bhttp:80:local', result.stdout)
+        self.assertIn('CONFIG:dt-bhttp:80:external', result.stdout)
+
     def test_eof_in_profile_picker_exits_cleanly(self):
         result = subprocess.run(['bash', '-c', SCRIPT], cwd=ROOT, input='21\n6\n',
                                 text=True, capture_output=True, timeout=4)
