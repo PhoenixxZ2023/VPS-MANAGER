@@ -70,7 +70,10 @@ btun_stack_service_rows() {
                     port=${endpoint##*:}
                     if btun_stack_port "$port"; then
                         access=
-                        case "$endpoint" in 127.*|\[::1\]:*) access=' LOCAL' ;; esac
+                        case "$endpoint" in
+                            127.*|\[::1\]:*) access=' LOCAL' ;;
+                            *) if [[ $type == dt-bhttp ]]; then access=' REDE'; fi ;;
+                        esac
                         state="ATIVO · TCP $port$access"
                         state_color=$green
                     else
@@ -124,8 +127,8 @@ btun_stack_pick() {
             btun_stack_row 'BHTTP PARA SSH' "$white" '1. '
             btun_stack_row 'SSH_XHTTP (TLS)' "$white" '2. '
             btun_stack_row 'DTPROTO TCP (LOCAL, PORTA 17300)' "$white" '3. '
-            btun_stack_row 'DTPROTO BHTTP (LOCAL)' "$white" '4. '
-            btun_stack_row 'DTPROTO XHTTP (TLS)' "$white" '5. '
+            btun_stack_row 'LXPROTO BHTTP (LOCAL / REDE)' "$white" '4. '
+            btun_stack_row 'LXPROTO XHTTP (TLS)' "$white" '5. '
             btun_stack_row 'VOLTAR PARA BTUN COMPLETO' "$white" '0. '
             btun_stack_frame end
         )
@@ -143,8 +146,8 @@ btun_stack_profile_label() {
         ssh-bhttp) echo 'BHTTP PARA SSH';;
         ssh-xhttp) echo 'SSH_XHTTP (TLS)';;
         core) echo 'DTPROTO TCP';;
-        dt-bhttp) echo 'DTPROTO BHTTP';;
-        dt-xhttp) echo 'DTPROTO XHTTP (TLS)';;
+        dt-bhttp) echo 'LXPROTO BHTTP';;
+        dt-xhttp) echo 'LXPROTO XHTTP (TLS)';;
         *) return 1;;
     esac
 }
@@ -164,7 +167,7 @@ btun_stack_action_header() {
 }
 
 btun_stack_menu() (
-    local choice type port sshport cert key action label
+    local choice type port sshport cert key action label scope
     local gold='' white='' border='' green='' red='' cyan='' magenta='' reset=''
     local bs_dir bs_units bs_pam bs_prefix bs_sig
     btun_stack_paths
@@ -190,7 +193,18 @@ btun_stack_menu() (
                    IFS= read -r -p "PORTA TCP [$port]: " choice || return 0
                    port=${choice:-$port}
                fi
-               sshport=22; cert=; key=
+               sshport=22; cert=; key=; scope=local
+               if [[ $type == dt-bhttp ]]; then
+                   echo 'LOCAL: só a VPS. REDE: permite acesso ao BHTTP de fora da VPS.'
+                   IFS= read -r -p 'PERMITIR ACESSO PELA REDE (SEM TLS)? [s/N]: ' choice || return 0
+                   case "$choice" in
+                       s|S) scope=external ;;
+                       ''|n|N) ;;
+                       *) echo 'OPÇÃO INVÁLIDA. PERFIL NÃO ALTERADO.'
+                          IFS= read -r -p 'ENTER PARA VOLTAR...' choice || return 0
+                          continue ;;
+                   esac
+               fi
                if [[ $type == ssh-* ]]; then
                    IFS= read -r -p 'PORTA DO SSH LOCAL [22]: ' sshport || return 0
                    sshport=${sshport:-22}
@@ -199,7 +213,7 @@ btun_stack_menu() (
                    IFS= read -r -p 'CERTIFICADO TLS (fullchain.pem): ' cert || return 0
                    IFS= read -r -p 'CHAVE TLS (privkey.pem): ' key || return 0
                fi
-               btun_stack_configure "$type" "$port" "$sshport" "$cert" "$key" || : ;;
+               btun_stack_configure "$type" "$port" "$sshport" "$cert" "$key" "$scope" || : ;;
             3|4|5|6)
                 case "$choice" in
                     3) action=start; label='INICIAR PERFIL' ;;

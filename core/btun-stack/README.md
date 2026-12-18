@@ -30,19 +30,29 @@ usam os perfis SSH BHTTP, SSH_XHTTP e LXTUNNEL (DTPROTO).
 | BHTTP para SSH | 17080 | SSH local, porta configurável; início público com confirmação |
 | SSH_XHTTP | 17443 | SSH local; TLS obrigatório, listener dedicado |
 | DTPROTO TCP | 17300 | Núcleo BTUN; somente loopback |
-| DTPROTO BHTTP | 17081 | Núcleo BTUN; somente loopback |
-| DTPROTO XHTTP | 17444 | Núcleo BTUN; TLS obrigatório, listener dedicado |
+| LXPROTO BHTTP | 80 | Núcleo BTUN; local por padrão, rede com confirmação |
+| LXPROTO XHTTP | 17444 | Núcleo BTUN; TLS obrigatório, listener dedicado |
 
-DTPROTO sem TLS fica em `127.0.0.1`: não exponha diretamente essas
-portas em redes não confiáveis. Para acesso externo DTPROTO, use XHTTP com TLS
-e certificado válido. Não use os endereços de exemplo do pacote original.
+Para o LXPROTO BHTTP pela rede, pare o perfil se já estiver ativo e
+use **2 → 4**, confirme a porta (padrão 80) e escolha **s** no aviso de acesso
+externo. Depois use **3 → 4** e confirme o início público. No Painel LumeX,
+escolha **LXTUNNEL · BHTTP**, IP ou domínio da VPS e a mesma porta. Não use
+a porta interna 17300 no app. Instalações e perfis existentes não passam de
+local para rede automaticamente; escolha **N** e reconfigure para voltar a
+usar somente `127.0.0.1`.
+
+O BHTTP externo aceita origens de qualquer IP que o firewall permita e
+continua exigindo autenticação PAM. Ele não adiciona TLS. Prefira uma rede
+confiável ou uma camada de proteção adicional. O menu não abre portas
+no firewall do sistema ou do provedor. Para acesso externo com TLS integrado,
+há também LXPROTO XHTTP com certificado válido; é um perfil diferente.
 O núcleo inicializa `vpsbtun21` com `10.89.77.0/24` e PAM local para contas
 com UID ≥ 1000. Os listeners BHTTP/XHTTP rodam sem root; a interface e o PAM
 são geridos pelo núcleo. O roteamento registra uma tabela nftables própria,
 remove só essa tabela ao parar o núcleo e não muda políticas de outras
 redes nem o sysctl. Um firewall existente que bloqueie encaminhamento
 pode precisar de regra própria para a interface. Para liberar a interface e
-as rotas ao encerrar o teste, pare primeiro DTPROTO BHTTP/XHTTP, depois TCP.
+as rotas ao encerrar o teste, pare primeiro os perfis LXPROTO BHTTP e LXPROTO XHTTP, depois DTPROTO TCP.
 
 Os binários foram gerados do pacote BTUN 1.0.44 entregue pelo mantenedor.
 BHTTP e XHTTP são binários Go estáticos; o núcleo usa PAM do sistema.
