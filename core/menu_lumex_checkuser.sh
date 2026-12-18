@@ -421,7 +421,7 @@ vps_lumex_checkuser_menu() {
         if ! vps_lxcu_ready && [[ $status == OFF ]]; then status='NÃO INSTALADO'; fi
         vmt_submenu_info "CheckUser global: $status"
         vmt_submenu_info 'SSH direto e SSH + BHTTP clássico · sem porta nova.'
-        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label"
+        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP'
         vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
         vmt_prompt
         IFS= read -r choice || return 0
@@ -452,6 +452,7 @@ vps_lumex_checkuser_menu() {
                     vps_ssh_notice error 'Ativação global não concluída. Confira o diagnóstico acima.'
                 fi
                 vps_ssh_pause ;;
+            3) vps_lxproto_menu ;;
         esac
     done
 }

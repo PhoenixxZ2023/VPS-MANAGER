@@ -92,6 +92,10 @@ vps_ssh_admin_action() {
         2)
             vps_ssh_ask reply "Confirma eliminar $name? [s/N]:" || return 0
             [[ $reply =~ ^[sS]([iI][mM])?$ ]] || return 0
+            if declare -F vps_lxproto_revoke_existing >/dev/null && ! vps_lxproto_revoke_existing "$name"; then
+                vps_ssh_notice error 'Não foi possível revogar o token LXPROTO. Nenhuma conta foi eliminada.'
+                vps_ssh_pause; return
+            fi
             if userdel -f -- "$name"; then
                 rm -f -- "/etc/vps-manager/limite_$name" "/etc/vps-manager/hwid_$name"
                 vps_ssh_notice ok 'Usuário eliminado.'
@@ -121,6 +125,10 @@ vps_ssh_admin_action() {
                 vps_ssh_notice ok "Limite atualizado: $max conexões."
             else vps_ssh_notice error 'Não foi possível salvar o limite.'; fi ;;
         7)
+            if declare -F vps_lxproto_revoke_existing >/dev/null && ! vps_lxproto_revoke_existing "$name"; then
+                vps_ssh_notice error 'Não foi possível revogar o token LXPROTO. Nenhuma conta foi bloqueada.'
+                vps_ssh_pause; return
+            fi
             if usermod -L -- "$name"; then
                 pkill -u "$uid" -x 'sshd|sshd-session|dropbear' || :
                 vps_ssh_notice ok 'Usuário bloqueado.'

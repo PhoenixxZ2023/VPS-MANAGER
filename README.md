@@ -188,3 +188,14 @@ ativação global conclui a migração para o novo controle.
 Ao desligar, o subsistema para de fornecer dados sem reiniciar o SSH ou
 encerrar conexões. A instalação e as restrições ficam prontas para reativação.
 O CheckUser informa o limite; não altera a regra de limite de conexões.
+
+### CheckUser LXPROTO BHTTP / XHTTP
+
+No CheckUser LumeX (menussh → 10) abra **03 · CHECKUSER LXPROTO**.
+Instale usando o ZIP oficial desta revisão pelo submenu **01**, com o BTUN
+parado. Reinicie os perfis pelo menu 21, ligue a API pelo submenu **02** e
+use **03/04** para emitir/revogar o token individual. O backend é só local
+(127.0.0.1:18443); a entrada é HTTPS :2053 via um proxy com certificado válido.
+O guia no ZIP explica o proxy, as permissões, o token e a reversão sem tocar no
+SSH. O Manager não abre portas, não cria regras de firewall e não compartilha
+tokens com o Painel LumeX.
