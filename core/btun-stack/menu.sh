@@ -127,8 +127,8 @@ btun_stack_pick() {
             btun_stack_row 'BHTTP PARA SSH' "$white" '1. '
             btun_stack_row 'SSH_XHTTP (TLS)' "$white" '2. '
             btun_stack_row 'DTPROTO TCP (LOCAL, PORTA 17300)' "$white" '3. '
-            btun_stack_row 'DTPROTO BHTTP (LOCAL / REDE)' "$white" '4. '
-            btun_stack_row 'DTPROTO XHTTP (TLS)' "$white" '5. '
+            btun_stack_row 'LXPROTO BHTTP (LOCAL / REDE)' "$white" '4. '
+            btun_stack_row 'LXPROTO XHTTP (TLS)' "$white" '5. '
             btun_stack_row 'VOLTAR PARA BTUN COMPLETO' "$white" '0. '
             btun_stack_frame end
         )
@@ -146,8 +146,8 @@ btun_stack_profile_label() {
         ssh-bhttp) echo 'BHTTP PARA SSH';;
         ssh-xhttp) echo 'SSH_XHTTP (TLS)';;
         core) echo 'DTPROTO TCP';;
-        dt-bhttp) echo 'DTPROTO BHTTP';;
-        dt-xhttp) echo 'DTPROTO XHTTP (TLS)';;
+        dt-bhttp) echo 'LXPROTO BHTTP';;
+        dt-xhttp) echo 'LXPROTO XHTTP (TLS)';;
         *) return 1;;
     esac
 }

@@ -93,8 +93,8 @@ SOCKETS
                                 text=True, capture_output=True, timeout=4)
         self.assertEqual(result.returncode, 0, result.stderr)
         for row in ('BHTTP PARA SSH: ATIVO · TCP 18080', 'SSH_XHTTP (TLS): PARADO',
-                    'DTPROTO TCP: ATIVO · TCP 17300 LOCAL', 'DTPROTO BHTTP: PORTA INCERTA',
-                    'DTPROTO XHTTP (TLS): SEM CONFIG.'):
+                    'DTPROTO TCP: ATIVO · TCP 17300 LOCAL', 'LXPROTO BHTTP: PORTA INCERTA',
+                    'LXPROTO XHTTP (TLS): SEM CONFIG.'):
             self.assertIn(row, result.stdout)
         self.assertNotIn('9999', result.stdout)
         self.assertNotIn('9998', result.stdout)
@@ -111,6 +111,9 @@ menu_instaladores
             text=True, capture_output=True, timeout=4,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('LXPROTO BHTTP (LOCAL / REDE)', result.stdout)
+        self.assertIn('LXPROTO XHTTP (TLS)', result.stdout)
+        self.assertNotRegex(result.stdout, r'DTPROTO (BHTTP|XHTTP)')
         self.assertIn('CONFIG:dt-bhttp:80:local', result.stdout)
         self.assertIn('CONFIG:dt-bhttp:80:external', result.stdout)
 

@@ -376,10 +376,10 @@ btun_stack_manage() (
         if [[ $type == dt-bhttp ]]; then
             if grep -Fxq -- "ExecStart=$bs_dir/bhttp --listen=0.0.0.0:$port --target=127.0.0.1:17300" "$file"; then
                 bound=external
-                echo 'DTPROTO BHTTP externo: qualquer IP de origem pode tentar conectar. O acesso ainda exige conta PAM.'
+                echo 'LXPROTO BHTTP externo: qualquer IP de origem pode tentar conectar. O acesso ainda exige conta PAM.'
                 echo 'Este transporte não adiciona TLS. Não exponha em redes não confiáveis sem proteção adicional.'
             elif ! grep -Fxq -- "ExecStart=$bs_dir/bhttp --listen=127.0.0.1:$port --target=127.0.0.1:17300" "$file"; then
-                btun_stack_error 'Configuração DTPROTO BHTTP não reconhecida; reconfigure pela opção 2.'; return 1
+                btun_stack_error 'Configuração LXPROTO BHTTP não reconhecida; reconfigure pela opção 2.'; return 1
             fi
         fi
         if [[ $type == ssh-* || $type == dt-xhttp || $bound == external ]]; then
@@ -409,7 +409,7 @@ btun_stack_manage() (
         if [[ $type == core ]]; then
             if systemctl is-active --quiet "$bs_prefix-dt-bhttp.service" ||
                systemctl is-active --quiet "$bs_prefix-dt-xhttp.service"; then
-                btun_stack_error 'Pare as conexões DTPROTO BHTTP/XHTTP antes de desligar o núcleo.'; return 1
+                btun_stack_error 'Pare as conexões LXPROTO BHTTP/XHTTP antes de desligar o núcleo.'; return 1
             fi
             if btun_stack_owned_unit routing; then systemctl stop "$bs_prefix-routing.service" || return 1; fi
         fi
