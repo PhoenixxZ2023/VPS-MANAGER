@@ -202,24 +202,19 @@ tokens com o Painel LumeX.
 
 ### [22] FAST DNS (SlowDNS/DNSTT)
 
-Em `menusssh → 02 → 22`, selecione **01 INSTALAR FAST DNS** e informe
-o caminho absoluto do seu `slowdn-main.zip`. O instalador usa somente a
-entrada `slowdn-main/slowdns` e verifica o SHA-256 fixado. Não executa o
-`setup.sh` nem o `install.sh` do pacote e não faz download de outro
-binário. Esse executável é para Linux **amd64/x86_64**, e esta integração
-não garante que o binário seja mais rápido que outros servidores DNSTT.
+Em `menusssh → 02 → 22`, use **01 INSTALAR / ATUALIZAR FAST DNS**.
+A opção abre o `setup.sh` original adaptado para baixar `install.sh` e `slowdns`
+deste repositório. Depois, use **02 ABRIR MENU ORIGINAL** ou digite `sdns`.
+Não é preciso enviar o ZIP para a VPS. A opção 05 permanece independente.
 
-Informe o domínio delegado e o IPv4 de escuta (use o IP da interface da
-VPS se já existir um resolvedor limitado ao loopback). Depois use **02
-INICIAR**, **03 PARAR**, **04 VER DADOS DO PERFIL** ou **05 VER LOGS**.
-O serviço separado `vps-manager-fast-dns.service` escuta em UDP 53 e
-encaminha ao OpenSSH local em TCP 22. Não inicia automaticamente na
-instalação, não altera o firewall, não interrompe o DNS existente e não
-substitui a opção 05 do menu principal de protocolos. Não use o mesmo
-endereço e a mesma porta para dois serviços DNS.
+Arquivos de [Willapela/slowdn](https://github.com/Willapela/slowdn/tree/c134b535122f072bc74b966ae517fb9d988ee033), republicados com autorização.
+O binário Linux **AMD64** não foi alterado (SHA-256:
+`a9d19e39ae23261628e8f21dac79548b31dceb45f959017bc50300e7ebfcad7d`).
 
-São necessários systemd com suporte a `LoadCredential`, SSH local,
-`unzip`, `iproute2` e `util-linux`. A implantação pela internet exige
-delegação DNS para a VPS e permissão para UDP 53 no host e no provedor.
+O instalador original pede domínio NS e destino SSH, usa **UDP 53** e ativa
+`slowdns.service` na inicialização. Configure a delegação DNS antes de instalar.
+O setup pode oferecer a desativação do stub do `systemd-resolved` e libera UDP
+53 se o UFW estiver ativo. Não rode dois servidores DNS no mesmo IP/porta.
+
 No LumeX, use o modo SlowDNS/DNSTT com o domínio, a chave pública do menu
 e as credenciais da conta SSH. Nunca informe a chave privada no app.
