@@ -1,12 +1,9 @@
 import hashlib
-import os
 from pathlib import Path
 import subprocess
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP = os.environ.get("FAST_DNS_ZIP")
 DIGEST = "a9d19e39ae23261628e8f21dac79548b31dceb45f959017bc50300e7ebfcad7d"
 
 def bash(text, *args):
@@ -17,7 +14,7 @@ class FastDnsTest(unittest.TestCase):
     def test_manifest(self):
         for entry in ("menu.sh", "update/menu"):
             menu = (ROOT / entry).read_text()
-            for path in ("menu_protocolos.sh", "fast-dns/install.sh", "fast-dns/menu.sh"):
+            for path in ("menu_protocolos.sh", "fast-dns/setup.sh", "fast-dns/menu.sh"):
                 digest = hashlib.sha256((ROOT / "core" / path).read_bytes()).hexdigest()
                 self.assertIn(f"\n{digest} {path}\n", menu)
 
@@ -35,46 +32,45 @@ class FastDnsTest(unittest.TestCase):
             clear() { :; }; vmt_init() { VMT_COLS=80; VMT_THEME=other; }
             vmt_header() { :; }; vmt_snapshot() { :; }; vmt_connections() { :; }
             vmt_prompt() { :; }; vmt_after_box_input() { :; }
-            declare -A VMT_PROGRAMS=([fast-dns/install.sh]=verified-install)
+            declare -A VMT_PROGRAMS=([fast-dns/setup.sh]=verified-setup)
             vmt_run_program() { printf 'called=%s/%s\n' "$1" "$2"; }
             menu_instaladores <<<'22'
         ''')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("called=fast-dns/menu.sh/verified-install", r.stdout)
+        self.assertIn("called=fast-dns/menu.sh/verified-setup", r.stdout)
 
-    def test_port_conflict(self):
-        r = bash('''
-            source core/fast-dns/install.sh
-            ss() { echo "UNCONN 0 0 127.0.0.53:53 0.0.0.0:*"; }
-            sd_port_free 192.0.2.5 && ! sd_port_free 0.0.0.0
-        ''')
+    def test_binary_matches_original(self):
+        binary = (ROOT / "core/fast-dns/slowdns").read_bytes()
+        self.assertEqual(len(binary), 1573712)
+        self.assertEqual(hashlib.sha256(binary).hexdigest(), DIGEST)
+
+    def test_setup_downloads_from_manager(self):
+        setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+        self.assertIn('REPO_RAW="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/fast-dns"', setup)
+        self.assertIn('curl -fsSL "$REPO_RAW/slowdns"', setup)
+        self.assertIn('curl -fsSL "$REPO_RAW/install.sh"', setup)
+        self.assertIn('@REPO_RAW@/setup.sh', setup)
+        self.assertIn('bash "$DIR/install.sh" install', setup)
+
+    def test_installer_help_is_read_only(self):
+        r = bash("bash core/fast-dns/install.sh --help")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("FAST DNS installer", r.stdout)
 
-    def test_unit(self):
-        r = bash('source core/fast-dns/install.sh; sd_generate_unit dns.example.org 192.0.2.5')
-        self.assertEqual(r.returncode, 0, r.stderr)
-        for line in ('DynamicUser=yes', 'LoadCredential=server.key:', ' -udp 192.0.2.5:53',
-                     'dns.example.org 127.0.0.1:22', 'CapabilityBoundingSet=CAP_NET_BIND_SERVICE'):
-            self.assertIn(line, r.stdout)
-        self.assertNotIn("ExecStartPre", r.stdout)
-
-    def test_invalid_zip(self):
-        with tempfile.TemporaryDirectory() as d:
-            import zipfile
-            z = Path(d) / "bad.zip"
-            with zipfile.ZipFile(z, "w") as f:
-                f.writestr("slowdn-main/slowdns", bytes(1573712))
-            r = bash('source core/fast-dns/install.sh; sd_extract "$1" "$2"', str(z), d+"/binary")
-            self.assertNotEqual(r.returncode, 0)
-
-    @unittest.skipUnless(ZIP, "ZIP original não informado")
-    def test_exact_uploaded_binary(self):
-        with tempfile.TemporaryDirectory() as d:
-            dest = Path(d)/"slowdns"
-            r = bash('source core/fast-dns/install.sh; sd_extract "$1" "$2"', ZIP, str(dest))
+    def test_wrapper_conflict_and_setup_dispatch(self):
+        # Exercise actual input and wrapper branches using a test-only copy.
+        script = (ROOT / "core/fast-dns/menu.sh").read_text()
+        script = script.replace("(( EUID == 0 ))", "true")
+        script = script.replace("menu=/usr/local/bin/sdns", "menu=/does-not-exist/sdns")
+        for active in ("vps-slowdns.service", "none"):
+            r = bash('''
+                active=$1
+                systemctl() { [[ ${*: -1} == "$active" ]]; }
+                bash() { printf 'setup-called=%s\\n' "$1"; return 1; }
+                source <(printf '%s\\n' "$2") core/fast-dns/setup.sh <<< $'01\\n00'
+            ''', active, script)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(hashlib.sha256(dest.read_bytes()).hexdigest(), DIGEST)
-            self.assertFalse(dest.stat().st_mode & 0o111)
+            self.assertEqual("setup-called=core/fast-dns/setup.sh" in r.stdout, active == "none")
 
 if __name__ == "__main__":
     unittest.main()

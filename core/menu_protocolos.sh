@@ -132,7 +132,7 @@ case $hopt in
 19) hcr_turbo_lab_menu || : ;;
 20) hcr_gamer_menu || : ;;
 21) btun_stack_menu || : ;;
-22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/install.sh]}" || : ;;
+22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/setup.sh]}" || : ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
