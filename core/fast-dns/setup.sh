@@ -119,8 +119,11 @@ sdns_screen() {
   sdns_border ┣ ┫
   sdns_row '[01] . VER CHAVE PÚBLICA'
   sdns_row '[02] . VER CONFIGURAÇÃO'
-  sdns_row '[03] . LOGS AO VIVO'
-  sdns_row '       CTRL+C PARA SAIR' "$muted"
+  if (( cols >= 42 )); then
+    sdns_row '[03] . LOGS AO VIVO (Ctrl+C para sair)'
+  else
+    sdns_row '[03] . LOGS (Ctrl+C sai)'
+  fi
   sdns_row '[04] . REINICIAR'
   sdns_row '[05] . PARAR'
   sdns_row '[06] . ATUALIZAR/REINSTALAR'

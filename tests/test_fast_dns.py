@@ -167,6 +167,9 @@ class FastDnsTest(unittest.TestCase):
                 self.assertEqual(r.stderr, "")
                 self.assertIn("STATUS: " + ("ATIVO" if active else "PARADO"), r.stdout)
                 self.assertIn("[01] . VER CHAVE PÚBLICA", r.stdout)
+                label = "LOGS AO VIVO (Ctrl+C para sair)" if cols >= 42 else "LOGS (Ctrl+C sai)"
+                self.assertIn(f"[03] . {label}", r.stdout)
+                self.assertNotIn("CTRL+C PARA SAIR", r.stdout)
                 self.assertIn("ACTION=-u slowdns -f", r.stdout)
                 self.assertIn("ACTION=stop slowdns", r.stdout)
                 frame = [len(line) for line in r.stdout.splitlines() if line.startswith(("┏", "┣", "┃", "┗"))]
