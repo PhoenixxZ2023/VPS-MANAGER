@@ -11,27 +11,57 @@ menu_original() {
         grep -Fq 'bash "$D/install.sh" uninstall' "$menu"
 }
 
-while :; do
-    printf '\nFAST DNS\n[01] INSTALAR / ATUALIZAR FAST DNS\n[02] ABRIR MENU ORIGINAL\n[00] VOLTAR\n'
-    read -r -p 'OPÇÃO: ' op || exit 0
-    case "$op" in
-        1|01)
-            if systemctl is-active --quiet vps-slowdns.service ||
-               systemctl is-active --quiet vps-manager-fast-dns.service ||
-               systemctl is-enabled --quiet vps-manager-fast-dns.service; then
-                printf 'Já existe um SlowDNS do VPS-MANAGER ativo ou habilitado. Nenhum serviço foi alterado.\n' >&2
-                continue
+fast_dns_menu() {
+    local VMT_SCREEN=fast_dns VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+    local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
+    local op notice=''
+    while :; do
+        if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then clear || :; fi
+        vmt_init
+        vmt_submenu_open
+        vmt_submenu_title 'FAST DNS'
+        if (( VMT_FRAME_WIDTH > 0 )); then
+            vmt_box_border ┣ ┫
+            vmt_submenu_choice 01 'INSTALAR / ATUALIZAR FAST DNS'
+            vmt_submenu_choice 02 'ABRIR MENU ORIGINAL'
+            vmt_submenu_choice 00 'VOLTAR'
+            if [[ -n $notice ]]; then
+                vmt_box_border ┣ ┫
+                vmt_submenu_row "$notice" '' "$VMT_WARN"
             fi
-            if [[ -e "$menu" || -L "$menu" ]] && ! menu_original; then
-                printf 'Já existe outro comando sdns. Nada foi sobrescrito.\n' >&2
-                continue
-            fi
-            if bash "$setup" && menu_original; then bash "$menu"; fi
-            ;;
-        2|02)
-            if menu_original; then bash "$menu"; else printf 'Instale o FAST DNS primeiro.\n'; fi
-            ;;
-        0|00) exit 0 ;;
-        *) printf 'Opção inválida.\n' ;;
-    esac
-done
+        else
+            printf ' [01] . INSTALAR / ATUALIZAR FAST DNS\n [02] . ABRIR MENU ORIGINAL\n [00] . VOLTAR\n'
+            if [[ -n $notice ]]; then printf ' %s%s%s\n' "$VMT_WARN" "$notice" "$VMT_RESET"; fi
+        fi
+        vmt_prompt
+        IFS= read -r op || return 0
+        vmt_after_box_input
+        notice=''
+        case "$op" in
+            1|01)
+                if systemctl is-active --quiet vps-slowdns.service ||
+                   systemctl is-active --quiet vps-manager-fast-dns.service ||
+                   systemctl is-enabled --quiet vps-manager-fast-dns.service; then
+                    notice='Já existe um SlowDNS do VPS-MANAGER ativo ou habilitado. Nenhum serviço foi alterado.'
+                    continue
+                fi
+                if [[ -e "$menu" || -L "$menu" ]] && ! menu_original; then
+                    notice='Já existe outro comando sdns. Nada foi sobrescrito.'
+                    continue
+                fi
+                if bash "$setup" && menu_original; then
+                    bash "$menu"
+                elif [[ -t 0 && -t 1 ]]; then
+                    IFS= read -r -p 'Pressione Enter para voltar ao FAST DNS...' || return 0
+                fi
+                ;;
+            2|02)
+                if menu_original; then bash "$menu"; else notice='Instale o FAST DNS primeiro.'; fi
+                ;;
+            0|00) return 0 ;;
+            *) notice='Opção inválida.' ;;
+        esac
+    done
+}
+
+fast_dns_menu

@@ -1,4 +1,7 @@
 import hashlib
+import os
+import pty
+import select
 from pathlib import Path
 import subprocess
 import unittest
@@ -64,6 +67,7 @@ class FastDnsTest(unittest.TestCase):
         script = script.replace("menu=/usr/local/bin/sdns", "menu=/does-not-exist/sdns")
         for active in ("vps-slowdns.service", "none"):
             r = bash('''
+                source core/menu_theme.sh
                 active=$1
                 systemctl() { [[ ${*: -1} == "$active" ]]; }
                 bash() { printf 'setup-called=%s\\n' "$1"; return 1; }
@@ -71,6 +75,54 @@ class FastDnsTest(unittest.TestCase):
             ''', active, script)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual("setup-called=core/fast-dns/setup.sh" in r.stdout, active == "none")
+
+    def test_wrapper_uses_manager_frame_and_keeps_notice(self):
+        script = (ROOT / "core/fast-dns/menu.sh").read_text()
+        script = script.replace("(( EUID == 0 ))", "true")
+        script = script.replace("menu=/usr/local/bin/sdns", "menu=/does-not-exist/sdns")
+        for cols in (32, 42, 90):
+            with self.subTest(cols=cols):
+                r = bash(r'''
+                    source core/menu_theme.sh
+                    vmt_init() {
+                        VMT_THEME=ciano VMT_COLS=$cols
+                        VMT_A= VMT_B= VMT_D= VMT_WARN= VMT_RESET= VMT_TEXT=
+                    }
+                    cols=$1
+                    source <(printf '%s\n' "$2") core/fast-dns/setup.sh <<< $'02\n00'
+                ''', str(cols), script)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertEqual(r.stdout.count("┏"), 2)
+                self.assertEqual(r.stdout.count("┛"), 2)
+                for label in ("VPS-MANAGER  /  CIANO", "FAST DNS", "[01]", "[02]", "[00]", "Instale o FAST DNS"):
+                    self.assertIn(label, r.stdout)
+
+    def test_wrapper_clears_interactive_output(self):
+        script = (ROOT / "core/fast-dns/menu.sh").read_text()
+        script = script.replace("(( EUID == 0 ))", "true")
+        script = script.replace("menu=/usr/local/bin/sdns", "menu=/does-not-exist/sdns")
+        master, slave = pty.openpty()
+        try:
+            # Only stdout needs to be a TTY to clear; input remains the regular
+            # menu input, never consumed by the screen renderer.
+            proc = subprocess.run(
+                ["bash", "-c", r'''
+                    source core/menu_theme.sh
+                    export TERM=xterm NO_COLOR= COLUMNS=42
+                    clear() { printf '[[CLEAR]]\n'; }
+                    source <(printf '%s\n' "$1") core/fast-dns/setup.sh <<< $'02\n00'
+                ''', "test", script],
+                cwd=ROOT, stdout=slave, stderr=subprocess.PIPE, text=True, timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(select.select([master], [], [], 1)[0])
+            output = os.read(master, 16384).decode()
+            self.assertTrue(output.startswith("[[CLEAR]]"))
+            self.assertEqual(output.count("[[CLEAR]]"), 2)
+        finally:
+            os.close(slave)
+            os.close(master)
 
 if __name__ == "__main__":
     unittest.main()
