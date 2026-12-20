@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adaptador da opção 22: abre o setup e o menu sdns originais.
+# Adaptador da opção 22: abre o setup e o menu de gerenciamento sdns.
 (( EUID == 0 )) || { printf 'Abra como administrador.\n' >&2; exit 1; }
 [[ $# == 1 && -r $1 ]] || { printf 'Setup FAST DNS indisponível.\n' >&2; exit 1; }
 setup=$1
@@ -23,14 +23,14 @@ fast_dns_menu() {
         if (( VMT_FRAME_WIDTH > 0 )); then
             vmt_box_border ┣ ┫
             vmt_submenu_choice 01 'INSTALAR / ATUALIZAR FAST DNS'
-            vmt_submenu_choice 02 'ABRIR MENU ORIGINAL'
+            vmt_submenu_choice 02 'GERENCIAR FAST DNS'
             vmt_submenu_choice 00 'VOLTAR'
             if [[ -n $notice ]]; then
                 vmt_box_border ┣ ┫
                 vmt_submenu_row "$notice" '' "$VMT_WARN"
             fi
         else
-            printf ' [01] . INSTALAR / ATUALIZAR FAST DNS\n [02] . ABRIR MENU ORIGINAL\n [00] . VOLTAR\n'
+            printf ' [01] . INSTALAR / ATUALIZAR FAST DNS\n [02] . GERENCIAR FAST DNS\n [00] . VOLTAR\n'
             if [[ -n $notice ]]; then printf ' %s%s%s\n' "$VMT_WARN" "$notice" "$VMT_RESET"; fi
         fi
         vmt_prompt
@@ -56,7 +56,13 @@ fast_dns_menu() {
                 fi
                 ;;
             2|02)
-                if menu_original; then bash "$menu"; else notice='Instale o FAST DNS primeiro.'; fi
+                if ! menu_original; then
+                    notice='Instale o FAST DNS primeiro.'
+                elif bash "$setup" --atualizar-menu; then
+                    bash "$menu"
+                else
+                    notice='Não foi possível atualizar o menu sdns.'
+                fi
                 ;;
             0|00) return 0 ;;
             *) notice='Opção inválida.' ;;

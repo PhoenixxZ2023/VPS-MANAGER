@@ -4,6 +4,7 @@ import pty
 import select
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,6 +124,53 @@ class FastDnsTest(unittest.TestCase):
         finally:
             os.close(slave)
             os.close(master)
+
+
+    def test_existing_sdns_updates_without_installing(self):
+        with tempfile.TemporaryDirectory() as path:
+            target = Path(path)
+            (target / "slowdns.env").touch()
+            original = "#!/usr/bin/env bash\nD=/root/slowdns\nbash \"$D/install.sh\" uninstall\n"
+            (target / "sdns").write_text(original)
+            setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+            setup = setup.replace("/usr/local/bin", path).replace("DIR=/root/slowdns", f"DIR={path}")
+            r = bash(r'''
+                id() { echo 0; }
+                curl() { printf 'UNEXPECTED NETWORK\n'; exit 90; }
+                systemctl() { printf 'UNEXPECTED SERVICE ACTION\n'; exit 91; }
+                source <(printf '%s\n' "$1") --atualizar-menu
+            ''', setup)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "")
+            generated = (target / "sdns").read_text()
+            self.assertIn("sdns_screen()", generated)
+            self.assertNotIn("@REPO_RAW@", generated)
+            self.assertEqual((target / "sdns").stat().st_mode & 0o777, 0o755)
+            self.assertEqual(sorted(f.name for f in target.iterdir()), ["sdns", "slowdns.env"])
+
+    def test_inner_menu_layout_and_legacy_actions(self):
+        setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+        body = setup.split("<<'MENU'\n", 1)[1].split("\nMENU\n", 1)[0]
+        for cols, active in ((28, 1), (32, 0), (48, 1), (100, 0)):
+            with self.subTest(cols=cols, active=active):
+                r = bash(r'''
+                    export COLUMNS=$1
+                    active=$2
+                    id() { echo 0; }
+                    systemctl() {
+                        if [[ $1 == is-active ]]; then (( active )); else printf 'ACTION=%s\n' "$*"; fi
+                    }
+                    journalctl() { printf 'ACTION=%s\n' "$*"; }
+                    source <(printf '%s\n' "$3") <<< $'03\n5\n\n00'
+                ''', str(cols), str(active), body)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stderr, "")
+                self.assertIn("STATUS: " + ("ATIVO" if active else "PARADO"), r.stdout)
+                self.assertIn("[01] . VER CHAVE PÚBLICA", r.stdout)
+                self.assertIn("ACTION=-u slowdns -f", r.stdout)
+                self.assertIn("ACTION=stop slowdns", r.stdout)
+                frame = [len(line) for line in r.stdout.splitlines() if line.startswith(("┏", "┣", "┃", "┗"))]
+                self.assertEqual(set(frame), {min(cols,64)} if cols >= 32 else set())
 
 if __name__ == "__main__":
     unittest.main()
