@@ -175,5 +175,55 @@ class FastDnsTest(unittest.TestCase):
                 frame = [len(line) for line in r.stdout.splitlines() if line.startswith(("┏", "┣", "┃", "┗"))]
                 self.assertEqual(set(frame), {min(cols,64)} if cols >= 32 else set())
 
+    def test_change_domain_via_menu(self):
+        setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+        body = setup.split("<<'MENU'\n", 1)[1].split("\nMENU\n", 1)[0]
+        config = 'SLOWDNS_DOMAIN="ns1.example.net"\nSLOWDNS_UDP_ADDR=":53"\nSLOWDNS_UPSTREAM_ADDR="127.0.0.1:22"\n'
+        updated = config.replace("ns1.example.net", "nr1.example.net")
+        for mode, entry, expected, restarts, message in (
+            ("running", "NR1.example.net.\ns", updated, 1, "Domínio salvo"),
+            ("stopped", "nr1.example.net\ns", updated, 0, "continuou parado"),
+            ("failure", "nr1.example.net\ns", config, 2, "Domínio anterior restaurado"),
+            ("running", "bad name.example.net\ns", config, 0, "Domínio inválido"),
+            ("running", "nr1.example.net\nn", config, 0, "Trocar para"),
+            ("running", "ns1.example.net", config, 0, "já está configurado"),
+        ):
+            with self.subTest(mode=mode, entry=entry), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                env = root / "slowdns.env"
+                env.write_text(config)
+                env.chmod(0o600)
+                (root / "server.key").write_text("private fixture")
+                (root / "server.pub").write_text("public fixture")
+                r = bash(r'''
+                    mode=$1; count=0
+                    id() { echo 0; }
+                    sleep() { :; }
+                    systemctl() {
+                        case "$1" in
+                            is-active) [[ $mode != stopped ]] ;;
+                            restart)
+                                (( count += 1 ))
+                                printf 'RESTART=%s\n' "$2"
+                                [[ $mode != failure || $count != 1 ]]
+                                ;;
+                            *) return 99 ;;
+                        esac
+                    }
+                    source <(printf '%s\n' "$2") <<< $'08\n'"$3"$'\n\n00'
+                ''', mode, body.replace("D=/root/slowdns", f"D={tmp}"), entry)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("[08] . ALTERAR DOMÍNIO NS", r.stdout)
+                self.assertIn(message, r.stdout + r.stderr)
+                self.assertEqual(r.stdout.count("RESTART=slowdns"), restarts)
+                self.assertEqual(env.read_text(), expected)
+                self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+                self.assertEqual((root / "server.key").read_text(), "private fixture")
+                self.assertEqual((root / "server.pub").read_text(), "public fixture")
+                backups = list(root.glob("slowdns.env.bak.*"))
+                self.assertEqual(len(backups), int(expected == updated))
+                if backups:
+                    self.assertEqual(backups[0].read_text(), config)
+
 if __name__ == "__main__":
     unittest.main()

@@ -128,10 +128,59 @@ sdns_screen() {
   sdns_row '[05] . PARAR'
   sdns_row '[06] . ATUALIZAR/REINSTALAR'
   sdns_row '[07] . DESINSTALAR SERVIÇO' "$red"
+  sdns_row '[08] . ALTERAR DOMÍNIO NS'
   sdns_row '[00] . VOLTAR'
   sdns_border ┗ ┛
   printf '%sFAST DNS › %sEscolha uma opção: ' "$ciano" "$reset"
 }
+sdns_change_domain() (
+  export LC_ALL=C
+  local file="$D/slowdns.env" current domain label answer backup tmp='' active=0
+  local -a labels
+  fail() { printf '%s\n' "$*" >&2; exit 1; }
+  trap '[[ -z $tmp ]] || rm -f -- "$tmp"' EXIT
+  [[ -f "$file" && ! -L "$file" ]] || fail 'Configuração original do FAST DNS não encontrada.'
+  current=$(awk '
+    /^SLOWDNS_DOMAIN=/ { count++; value=substr($0, index($0,"=")+1) }
+    END { if (count != 1 || value == "") exit 1; print value }
+  ' "$file") || fail 'SLOWDNS_DOMAIN ausente ou duplicado. Nada foi alterado.'
+  current=${current#\"}; current=${current%\"}
+  printf 'Domínio atual: %s\nNovo domínio delegado (Enter cancela): ' "$current"
+  read -r domain && [[ -n $domain ]] || exit 0
+  domain=${domain%.}; domain=${domain,,}
+  [[ ${#domain} -le 253 && $domain == *.* && $domain != .* && $domain != *. && $domain != *..* ]] ||
+    fail 'Domínio inválido. Informe o nome completo, sem espaços.'
+  IFS=. read -r -a labels <<< "$domain"
+  for label in "${labels[@]}"; do
+    [[ $label =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || fail 'Domínio inválido. Nada foi alterado.'
+  done
+  [[ "${current,,}" != "$domain" ]] || { echo 'O domínio já está configurado.'; exit 0; }
+  if systemctl is-active --quiet slowdns; then
+    active=1
+    echo 'A alteração reinicia o FAST DNS e pode interromper conexões ativas.'
+  fi
+  printf 'Trocar para %s? (s/N): ' "$domain"
+  read -r answer && [[ $answer == [sS] ]] || exit 0
+  backup=$(mktemp -- "$file.bak.XXXXXX") || fail 'Não foi possível criar o backup.'
+  cp -p -- "$file" "$backup" || { rm -f -- "$backup"; fail 'Falha ao copiar o backup.'; }
+  tmp=$(mktemp -- "$D/.slowdns.env.XXXXXX") || fail 'Não foi possível preparar a configuração.'
+  cp -p -- "$backup" "$tmp" &&
+    awk -v domain="$domain" '/^SLOWDNS_DOMAIN=/ { $0="SLOWDNS_DOMAIN=\"" domain "\"" } { print }' "$backup" > "$tmp" &&
+    cmp -s -- "$backup" "$file" &&
+    mv -fT -- "$tmp" "$file" || fail "Não foi possível salvar. Backup: $backup"
+  tmp=''
+  if (( active )); then
+    if ! { systemctl restart slowdns && sleep 1 && systemctl is-active --quiet slowdns; }; then
+      mv -fT -- "$backup" "$file" || fail "Falha ao restaurar. Backup: $backup"
+      systemctl restart slowdns && systemctl is-active --quiet slowdns ||
+        fail 'Domínio anterior restaurado, mas o serviço não voltou. Consulte os logs.'
+      fail 'O serviço não subiu com o novo domínio. Domínio anterior restaurado.'
+    fi
+  else
+    echo 'O FAST DNS continuou parado; a configuração vale na próxima inicialização.'
+  fi
+  printf 'Domínio salvo: %s\nBackup: %s\nUse o mesmo domínio no app.\n' "$domain" "$backup"
+)
 while true; do
   sdns_screen
   read -r o || exit 0
@@ -144,6 +193,7 @@ while true; do
     6|06) bash <(curl -fsSL @REPO_RAW@/setup.sh); read -r -p "Enter..." _ ;;
     7|07) read -r -p "Remover o serviço? (s/n): " y
        [[ "$y" =~ ^[sSyY] ]] && bash "$D/install.sh" uninstall; read -r -p "Enter..." _ ;;
+    8|08) sdns_change_domain; read -r -p "Enter..." _ ;;
     0|00) exit 0 ;;
   esac
 done
