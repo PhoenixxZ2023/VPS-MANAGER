@@ -23,7 +23,7 @@ vmt_protocol_choices() {
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
@@ -34,6 +34,8 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
+    n=${#labels[22]}
+    (( right_width >= n )) || right_width=$n
     # Conte apenas as colunas visíveis: dois atalhos e três espaços.
     cell=$(( (available-3)/2 ))
     (( cell <= 36 )) || cell=36
@@ -51,9 +53,11 @@ vmt_protocol_choices() {
             printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
+        printf -v padding '%*s' "$((cell+3))" ''
+        vmt_protocol_line "$padding$(vmt_protocol_choice 22 "${labels[22]}")"
     else
-        for (( i=1; i<=22; i++ )); do
-            left=$((i%22))
+        for (( i=1; i<=23; i++ )); do
+            left=$((i%23))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -128,6 +132,7 @@ case $hopt in
 19) hcr_turbo_lab_menu || : ;;
 20) hcr_gamer_menu || : ;;
 21) btun_stack_menu || : ;;
+22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/install.sh]}" || : ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
