@@ -15,10 +15,11 @@ def bash(text, *args):
 
 class FastDnsTest(unittest.TestCase):
     def test_manifest(self):
-        menu = (ROOT / "menu.sh").read_text()
-        for path in ("menu_protocolos.sh", "fast-dns/install.sh", "fast-dns/menu.sh"):
-            digest = hashlib.sha256((ROOT / "core" / path).read_bytes()).hexdigest()
-            self.assertIn(f"\n{digest} {path}\n", menu)
+        for entry in ("menu.sh", "update/menu"):
+            menu = (ROOT / entry).read_text()
+            for path in ("menu_protocolos.sh", "fast-dns/install.sh", "fast-dns/menu.sh"):
+                digest = hashlib.sha256((ROOT / "core" / path).read_bytes()).hexdigest()
+                self.assertIn(f"\n{digest} {path}\n", menu)
 
     def test_menu(self):
         for cols in (40, 100):
