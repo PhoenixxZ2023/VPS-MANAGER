@@ -15,11 +15,6 @@ ask()  { local a; read -r -p "$1 [$2]: " a </dev/tty || die "Entrada cancelada";
 
 # ---------- checagens ----------
 [ "$(id -u)" = 0 ] || die "Execute como root (sudo -i)."
-[ "$(uname -s)" = Linux ] || die "Só funciona em Linux."
-[ "$(uname -m)" = x86_64 ] || die "Este binário é amd64 (x86_64). Sua VPS é $(uname -m)."
-for c in systemctl ss ip install curl; do
-  command -v "$c" >/dev/null || die "Comando necessário não encontrado: $c (apt install -y curl iproute2)"
-done
 
 # ---------- arquivos ----------
 fetch_files() {
@@ -81,41 +76,108 @@ open_firewall() {
 
 # ---------- menu (comando: sdns) ----------
 install_menu() {
-  cat > /usr/local/bin/sdns <<'MENU'
+  local path=/usr/local/bin/sdns tmp
+  tmp=$(mktemp /usr/local/bin/.sdns.XXXXXX) || return 1
+  if ! cat > "$tmp" <<'MENU'
 #!/usr/bin/env bash
 [ "$(id -u)" = 0 ] || { echo "Execute como root."; exit 1; }
 D=/root/slowdns
+sdns_row() {
+  local text=$1 color=${2:-$white}
+  if (( framed )); then
+    printf '%s┃%s %s%s%*s%s %s┃%s\n' "$ciano" "$reset" "$color" "$text" "$((width - 2 - ${#text}))" '' "$reset" "$ciano" "$reset"
+  else
+    printf '%s%s%s\n' "$color" "$text" "$reset"
+  fi
+}
+sdns_border() {
+  if (( framed )); then
+    printf '%s%s%s%s%s\n' "$ciano" "$1" "$rule" "$2" "$reset"
+  fi
+}
+sdns_screen() {
+  local LC_ALL=C.UTF-8 cols=${COLUMNS:-} width rule framed=0
+  local ciano='' white='' green='' muted='' red='' reset='' state color
+  if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
+    clear || :
+    if [[ -z ${NO_COLOR:-} ]]; then
+      ciano=$'\e[1;38;5;80m'; white=$'\e[38;5;255m'; green=$'\e[1;38;5;114m'
+      muted=$'\e[38;5;109m'; red=$'\e[1;31m'; reset=$'\e[0m'
+    fi
+    if [[ ! $cols =~ ^[1-9][0-9]{0,3}$ ]]; then cols=$(tput cols 2>/dev/null) || cols=40; fi
+  fi
+  [[ $cols =~ ^[1-9][0-9]{0,3}$ ]] || cols=40
+  (( cols >= 32 )) && framed=1
+  width=$(( cols < 64 ? cols - 2 : 62 ))
+  if (( framed )); then printf -v rule '%*s' "$width" ''; rule=${rule// /━}; fi
+  if systemctl is-active --quiet slowdns; then state='ATIVO'; color=$green
+  else state='PARADO'; color=$muted; fi
+  sdns_border ┏ ┓
+  sdns_row 'VPS-MANAGER  /  CIANO' "$ciano"
+  sdns_row 'FAST DNS' "$white"
+  sdns_row "STATUS: $state" "$color"
+  sdns_border ┣ ┫
+  sdns_row '[01] . VER CHAVE PÚBLICA'
+  sdns_row '[02] . VER CONFIGURAÇÃO'
+  sdns_row '[03] . LOGS AO VIVO'
+  sdns_row '       CTRL+C PARA SAIR' "$muted"
+  sdns_row '[04] . REINICIAR'
+  sdns_row '[05] . PARAR'
+  sdns_row '[06] . ATUALIZAR/REINSTALAR'
+  sdns_row '[07] . DESINSTALAR SERVIÇO' "$red"
+  sdns_row '[00] . VOLTAR'
+  sdns_border ┗ ┛
+  printf '%sFAST DNS › %sEscolha uma opção: ' "$ciano" "$reset"
+}
 while true; do
-  clear
-  echo "========== FAST DNS =========="
-  systemctl is-active --quiet slowdns && echo "Status: ATIVO" || echo "Status: PARADO"
-  echo "1) Ver chave pública"
-  echo "2) Ver configuração"
-  echo "3) Logs ao vivo (Ctrl+C sai)"
-  echo "4) Reiniciar"
-  echo "5) Parar"
-  echo "6) Atualizar / reinstalar"
-  echo "7) Desinstalar serviço"
-  echo "0) Sair"
-  read -r -p "Opção: " o
+  sdns_screen
+  read -r o || exit 0
   case "$o" in
-    1) cat "$D/server.pub"; read -r -p "Enter..." _ ;;
-    2) grep -E '^SLOWDNS_(DOMAIN|UDP_ADDR|UPSTREAM_ADDR)' "$D/slowdns.env"; read -r -p "Enter..." _ ;;
-    3) journalctl -u slowdns -f ;;
-    4) systemctl restart slowdns; sleep 1; systemctl status slowdns --no-pager | head -5; read -r -p "Enter..." _ ;;
-    5) systemctl stop slowdns; read -r -p "Parado. Enter..." _ ;;
-    6) bash <(curl -fsSL @REPO_RAW@/setup.sh); read -r -p "Enter..." _ ;;
-    7) read -r -p "Remover o serviço? (s/n): " y
+    1|01) cat "$D/server.pub"; read -r -p "Enter..." _ ;;
+    2|02) grep -E '^SLOWDNS_(DOMAIN|UDP_ADDR|UPSTREAM_ADDR)' "$D/slowdns.env"; read -r -p "Enter..." _ ;;
+    3|03) journalctl -u slowdns -f ;;
+    4|04) systemctl restart slowdns; sleep 1; systemctl status slowdns --no-pager | head -5; read -r -p "Enter..." _ ;;
+    5|05) systemctl stop slowdns; read -r -p "Parado. Enter..." _ ;;
+    6|06) bash <(curl -fsSL @REPO_RAW@/setup.sh); read -r -p "Enter..." _ ;;
+    7|07) read -r -p "Remover o serviço? (s/n): " y
        [[ "$y" =~ ^[sSyY] ]] && bash "$D/install.sh" uninstall; read -r -p "Enter..." _ ;;
-    0) exit 0 ;;
+    0|00) exit 0 ;;
   esac
 done
 MENU
-  sed -i "s|@REPO_RAW@|$REPO_RAW|" /usr/local/bin/sdns
-  chmod 755 /usr/local/bin/sdns
+  then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if ! sed -i "s|@REPO_RAW@|$REPO_RAW|" "$tmp" || ! chmod 755 "$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if cmp -s -- "$tmp" "$path"; then
+    rm -f -- "$tmp"
+  elif ! mv -fT -- "$tmp" "$path"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
 }
 
+if [[ ${1:-} == --atualizar-menu ]]; then
+  menu=/usr/local/bin/sdns
+  [[ -f "$menu" && ! -L "$menu" && -f "$DIR/slowdns.env" ]] &&
+    grep -Fxq 'D=/root/slowdns' "$menu" &&
+    grep -Fq 'bash "$D/install.sh" uninstall' "$menu" ||
+      die "Menu original sdns não encontrado; nenhum arquivo foi alterado."
+  install_menu
+  exit
+fi
+
 # ---------- principal ----------
+[ "$(uname -s)" = Linux ] || die "Só funciona em Linux."
+[ "$(uname -m)" = x86_64 ] || die "Este binário é amd64 (x86_64). Sua VPS é $(uname -m)."
+for c in systemctl ss ip install curl; do
+  command -v "$c" >/dev/null || die "Comando necessário não encontrado: $c (apt install -y curl iproute2)"
+done
+
 clear 2>/dev/null || true
 printf '%s=== Instalador FAST DNS ===%s\n\n' "$C" "$N"
 
