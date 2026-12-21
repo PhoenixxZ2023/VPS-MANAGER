@@ -244,6 +244,10 @@ sd_data() {
 }
 
 sd_menu() {
+    if [[ $sd_variant == newslow ]]; then
+        sd_newslow_view
+        return
+    fi
     local option
     (( EUID == 0 )) || { sd_error "Abra como administrador."; return 1; }
     command -v flock >/dev/null && command -v ss >/dev/null && command -v ip >/dev/null ||
@@ -259,7 +263,6 @@ sd_menu() {
         fi
         systemctl is-active --quiet "$sd_service" && printf 'STATUS: ATIVO\n' || printf 'STATUS: PARADO OU NÃO INSTALADO\n'
         printf '\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n'
-        if [[ $sd_variant == official ]]; then printf '[06] NEW-SLOW (HTTP CUSTOM)\n'; fi
         printf '[00] VOLTAR\n'
         read -r -p "OPÇÃO: " option || return 0
         case $option in
@@ -268,12 +271,80 @@ sd_menu() {
             3|03) systemctl stop "$sd_service" ;;
             4|04) sd_data ;;
             5|05) journalctl -u "$sd_service" -n 30 --no-pager ;;
-            6|06) if [[ $sd_variant == official ]]; then sd_newslow_menu; else printf 'Opção inválida.\n'; fi ;;
+            6|06) printf 'O New-Slow agora fica na opção [23] de Conexões e Protocolos.\n' ;;
             0|00) return 0 ;;
             *) printf 'Opção inválida.\n' ;;
         esac
     done
 }
+sd_newslow_render() {
+    local i status style notice=$1
+    local -a labels=('VOLTAR' 'INSTALAR / PREPARAR' 'INICIAR' 'PARAR'
+        'VER DADOS DO PERFIL' 'VER LOGS' 'REINICIAR' 'VER SHA-256 DO BINÁRIO')
+    vmt_init
+    vmt_submenu_open
+    vmt_submenu_title "$sd_title"
+    status='NÃO INSTALADO' style=$VMT_D
+    if systemctl is-active --quiet "$sd_service"; then
+        status='ATIVO' style=$VMT_OK
+    elif [[ -f $sd_unit ]]; then
+        status='PARADO' style=$VMT_WARN
+    fi
+    if (( VMT_FRAME_WIDTH > 0 )); then
+        vmt_submenu_row "STATUS: $status" '' "$style"
+        vmt_box_border ┣ ┫
+    else
+        printf ' STATUS: %s%s%s\n' "$style" "$status" "$VMT_RESET"
+    fi
+    for i in 1 2 3 4 5 6 7 0; do
+        if (( VMT_FRAME_WIDTH > 0 )); then
+            vmt_submenu_choice "$i" "${labels[i]}"
+        else
+            printf ' [%02d] . %s\n' "$i" "${labels[i]}"
+        fi
+    done
+    if [[ -n $notice ]]; then vmt_submenu_info "$notice"; fi
+    vmt_prompt
+}
+
+sd_newslow_view() {
+    local VMT_SCREEN=newslow VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+    local op notice=''
+    (( EUID == 0 )) || { sd_error "Abra como administrador."; return 1; }
+    command -v flock >/dev/null && command -v ss >/dev/null && command -v ip >/dev/null ||
+        { sd_error "Dependências ausentes: flock (util-linux) ou ss/ip (iproute2)."; return 1; }
+    exec 9>/run/lock/vps-manager-slowdns.lock && flock -n 9 ||
+        { sd_error "Já há outro menu SlowDNS em execução."; return 1; }
+    while :; do
+        if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then clear || :; fi
+        sd_newslow_render "$notice"
+        IFS= read -r op || return 0
+        vmt_after_box_input
+        notice=''
+        case "$op" in
+            1|01) sd_prepare ;;
+            2|02) sd_start ;;
+            3|03) systemctl stop "$sd_service" ;;
+            4|04) sd_data ;;
+            5|05) journalctl -u "$sd_service" -n 80 --no-pager ;;
+            6|06)
+                if systemctl is-active --quiet "$sd_service"; then
+                    sd_ssh_ready && systemctl stop "$sd_service" && sd_start
+                else
+                    sd_start
+                fi ;;
+            7|07)
+                if [[ -s $sd_dir/$sd_binary ]]; then sha256sum "$sd_dir/$sd_binary"
+                else sd_error "Prepare o serviço pela opção 01."; fi ;;
+            0|00) return 0 ;;
+            *) notice='Opção inválida.'; continue ;;
+        esac
+        if [[ -t 0 && -t 1 ]]; then
+            IFS= read -r -p 'Pressione Enter para voltar ao New-Slow...' || return 0
+        fi
+    done
+}
+
 sd_newslow_menu() (
     sd_variant=newslow
     sd_title='NEW-SLOW / HTTP CUSTOM'
@@ -283,7 +354,13 @@ sd_newslow_menu() (
     sd_dir=/etc/vps-manager/newslow-managed
     sd_service=vps-manager-newslow.service
     sd_unit=/etc/systemd/system/$sd_service
-    printf '\nTeste separado em Linux x86-64. O DNSTT oficial e o FAST DNS não serão parados.\n'
+    if ! declare -F vmt_init >/dev/null; then
+        source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
+    fi
     sd_menu
 )
-if [[ ${BASH_SOURCE[0]} == "$0" || ${1:-} == --menu ]]; then sd_menu; fi
+if [[ ${1:-} == --newslow ]]; then
+    sd_newslow_menu
+elif [[ ${BASH_SOURCE[0]} == "$0" || ${1:-} == --menu ]]; then
+    sd_menu
+fi
