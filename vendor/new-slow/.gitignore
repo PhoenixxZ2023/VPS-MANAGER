@@ -1,15 +1,15 @@
-# Executables and downloaded packages
+# Executáveis e pacotes baixados
 slowdns-*
 *.tar.gz
 *.tgz
 
-# Per-install configuration and keys
+# Configuração e chaves de cada instalação
 slowdns.env
 server.key
 server.pub
 *.key
 
-# Backups, logs and installer temporary directories
+# Backups, registros e pastas temporárias do instalador
 *.bak
 *.backup
 *.log
