@@ -1,58 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# New VPS bootstrap: download the repository's authorized x86-64 binary,
-# install this repository's scripts, and run its interactive service installer.
+# Preparação de VPS nova: baixa o binário x86-64 autorizado,
+# instala os scripts em português e executa o instalador interativo.
 
 INSTALL_DIR=/opt/slowdns-epro
-REPO_RAW=https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main
+REPO_RAW=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/vendor/new-slow
 BINARY_URL="$REPO_RAW/slowdns"
 BINARY_SHA256=4a455c89e219cc7d045beaf425f3870a023056bbe593aeb9be55f2f2948f98b7
 
-fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+INSTALL_SHA256=9fbba29251ea93e9c868bed0c5cc80ec667c74297c2c0a85633efce5472b7492
+MANAGE_SHA256=86aa508753e37229c0285b60b14eb1a835be55d47d2a4d3adf0725bc896860c4
 
-[[ "$(id -u)" -eq 0 ]] || fail "Ejecuta como root: sudo bash $0"
-[[ -r /etc/os-release ]] || fail 'No encuentro /etc/os-release; este instalador es para Ubuntu.'
+fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
+
+[[ "$(id -u)" -eq 0 ]] || fail "Execute como root: sudo bash $0"
+[[ -r /etc/os-release ]] || fail 'Não encontrei /etc/os-release. Este instalador é para Ubuntu.'
 # shellcheck disable=SC1091
 . /etc/os-release
-[[ "${ID:-}" == ubuntu ]] || fail "Se requiere Ubuntu; detecté: ${PRETTY_NAME:-desconocido}"
-[[ -d /run/systemd/system ]] || fail 'No detecto systemd activo; no instalaré el servicio.'
-command -v apt-get >/dev/null 2>&1 || fail 'No encuentro apt-get.'
+[[ "${ID:-}" == ubuntu ]] || fail "Este instalador requer Ubuntu. Sistema detectado: ${PRETTY_NAME:-desconhecido}"
+[[ -d /run/systemd/system ]] || fail 'O systemd não está ativo. O serviço não será instalado.'
+command -v apt-get >/dev/null 2>&1 || fail 'Não encontrei o apt-get.'
 
-[[ "$(uname -m)" == x86_64 ]] || fail "El binario slowdns publicado es x86-64; esta VPS usa $(uname -m)."
+[[ "$(uname -m)" == x86_64 ]] || fail "O binário slowdns publicado é x86-64. Esta VPS usa $(uname -m)."
 
 if [[ -e "$INSTALL_DIR" ]]; then
-    [[ -d "$INSTALL_DIR" ]] || fail "$INSTALL_DIR existe y no es un directorio. No se modificó."
+    [[ -d "$INSTALL_DIR" ]] || fail "$INSTALL_DIR existe, mas não é um diretório. Não foi modificado."
     [[ -z "$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]] ||
-        fail "$INSTALL_DIR no está vacío; para proteger archivos y claves no lo sobrescribiré."
+        fail "$INSTALL_DIR não está vazio. O conteúdo não será sobrescrito para proteger os arquivos e as chaves."
 else
     install -d -o root -g root -m 0755 "$INSTALL_DIR"
 fi
 
-printf 'Instalando herramientas de red requeridas...\n'
+printf 'Instalando as ferramentas de rede necessárias...\n'
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
     ca-certificates curl iproute2 iptables
 
 BUILD_DIR="$(mktemp -d /var/tmp/new-slow-build.XXXXXX)"
 trap 'rm -rf -- "$BUILD_DIR"' EXIT
-printf 'Descargando slowdns desde el repositorio público y verificando SHA-256...\n'
+printf 'Baixando o slowdns do repositório público e verificando o SHA-256...\n'
 curl -fL --retry 3 "$BINARY_URL" -o "$BUILD_DIR/slowdns"
 printf '%s  %s\n' "$BINARY_SHA256" "$BUILD_DIR/slowdns" | sha256sum -c -
 install -o root -g root -m 0755 "$BUILD_DIR/slowdns" "$INSTALL_DIR/slowdns"
 
-printf 'Descargando los scripts públicos de New-Slow...\n'
-curl -fL --retry 3 "$REPO_RAW/install.sh" -o "$INSTALL_DIR/install.sh"
-curl -fL --retry 3 "$REPO_RAW/manage.sh" -o "$INSTALL_DIR/manage.sh"
-bash -n "$INSTALL_DIR/install.sh"
-bash -n "$INSTALL_DIR/manage.sh"
+printf 'Baixando os scripts do New-Slow em português...\n'
+curl -fL --retry 3 "$REPO_RAW/install.sh" -o "$BUILD_DIR/install.sh"
+curl -fL --retry 3 "$REPO_RAW/manage.sh" -o "$BUILD_DIR/manage.sh"
+printf '%s  %s\n' "$INSTALL_SHA256" "$BUILD_DIR/install.sh" "$MANAGE_SHA256" "$BUILD_DIR/manage.sh" | sha256sum -c -
+bash -n "$BUILD_DIR/install.sh"
+bash -n "$BUILD_DIR/manage.sh"
+install -o root -g root -m 0755 "$BUILD_DIR/install.sh" "$INSTALL_DIR/install.sh"
+install -o root -g root -m 0700 "$BUILD_DIR/manage.sh" "$INSTALL_DIR/manage.sh"
 chown root:root "$INSTALL_DIR" "$INSTALL_DIR/slowdns" "$INSTALL_DIR/install.sh" "$INSTALL_DIR/manage.sh"
 chmod 0755 "$INSTALL_DIR" "$INSTALL_DIR/slowdns" "$INSTALL_DIR/install.sh"
 chmod 0700 "$INSTALL_DIR/manage.sh"
 
-printf '\nBinario x86-64 verificado e instalado en %s/slowdns.\n' "$INSTALL_DIR"
-printf 'Ahora ingresarás los datos del servicio (IP, puerto UDP, dominio y upstream).\n'
-printf 'No cierres esta sesión mientras el instalador interactivo esté trabajando.\n\n'
+printf '\nBinário x86-64 verificado e instalado em %s/slowdns.\n' "$INSTALL_DIR"
+printf 'Agora informe os dados do serviço (IP, porta UDP, domínio e destino).\n'
+printf 'Não feche esta sessão enquanto o instalador interativo estiver em execução.\n\n'
 bash "$INSTALL_DIR/install.sh" install
 
-printf '\nInstalación terminada. Abre el menú con: slow-menu\n'
+printf '\nInstalação concluída. Abra o menu com: slow-menu\n'

@@ -18,61 +18,61 @@ DIRECT_BINDINGS=""
 LISTENER_BINDINGS=""
 TEMP_DIR=""
 
-fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
 
 help() {
 	cat <<EOF
-SlowDNS installer
+Instalador do SlowDNS
 
-Usage: bash $SCRIPT_FILE [install|uninstall]
-  No argument   Show the Install / Uninstall menu.
-  install       Install or restart using the saved configuration and keys.
-  uninstall     Remove the service; keep the configuration, keys, and binary.
+Uso: bash $SCRIPT_FILE [install|uninstall]
+  Sem argumento Exibe o menu Instalar / Desinstalar.
+  install       Instala ou reinicia usando a configuração e as chaves salvas.
+  uninstall     Remove o serviço e mantém a configuração, as chaves e o binário.
   -h, -help, --help
-                Show this help without making changes.
+                Exibe esta ajuda sem fazer alterações.
 
-Examples:
+Exemplos:
   sudo bash $SCRIPT_FILE install
   sudo bash $SCRIPT_FILE uninstall
 
-Place the slowdns binary beside this installer. Linux with systemd is required.
-Settings: $ENV_FILE
-Keys:     $WORK_DIR/server.key and $WORK_DIR/server.pub
+Coloque o binário slowdns junto deste instalador. É necessário Linux com systemd.
+Configuração: $ENV_FILE
+Chaves:       $WORK_DIR/server.key e $WORK_DIR/server.pub
 
-The first install asks for the listener IP, UDP port (53), domain, and upstream.
-Use auto (default) for available IPv4 and IPv6, or enter one VPS IP address.
-Direct UDP 53 uses scoped iptables/ip6tables NOTRACK rules for those addresses.
-The rules are removed when the service stops. Other services are not stopped.
-Other ports do not use NOTRACK. No NAT or firewall allow rules are added.
-Allow the chosen UDP port in your firewall and set up the DNS delegation.
-Keep this installer in place while the service is installed.
+Na primeira instalação, informe o IP de escuta, a porta UDP (53), o domínio e o destino.
+Use auto (padrão) para IPv4 e IPv6 disponíveis ou informe um IP da VPS.
+O modo direto em UDP 53 usa regras NOTRACK do iptables/ip6tables restritas a esses endereços.
+As regras são removidas quando o serviço para. Outros serviços continuam em execução.
+Outras portas não usam NOTRACK. Não são adicionadas regras de NAT nem de liberação no firewall.
+Libere a porta UDP escolhida no seu firewall e configure a delegação DNS.
+Mantenha este instalador no mesmo local enquanto o serviço estiver instalado.
 EOF
 }
 
 ask() {
 	local answer
-	read -r -p "$1 [$2]: " answer || fail "Input cancelled"
+	read -r -p "$1 [$2]: " answer || fail "Entrada cancelada"
 	printf -v "$3" '%s' "${answer:-$2}"
 }
 
 check_host() {
-	[ "$(id -u)" = 0 ] || fail "Run with sudo bash $SCRIPT_FILE"
-	[ "$(uname -s)" = Linux ] || fail "This installer requires Linux with systemd"
+	[ "$(id -u)" = 0 ] || fail "Execute com sudo bash $SCRIPT_FILE"
+	[ "$(uname -s)" = Linux ] || fail "Este instalador requer Linux com systemd"
 	local command
 	for command in systemctl ss ip install stat; do
-		command -v "$command" >/dev/null || fail "Required command not found: $command"
+		command -v "$command" >/dev/null || fail "Comando obrigatório não encontrado: $command"
 	done
-	[[ "$SCRIPT_FILE" =~ ^/[A-Za-z0-9_./-]+$ ]] || fail "Use an installer path without spaces or special characters"
+	[[ "$SCRIPT_FILE" =~ ^/[A-Za-z0-9_./-]+$ ]] || fail "Use um caminho de instalação sem espaços nem caracteres especiais"
 }
 
 check_owned_files() {
 	local file owner mode
 	for file in "$@"; do
-		[ ! -L "$file" ] || fail "Use regular files in the installation folder, not symbolic links"
+		[ ! -L "$file" ] || fail "Use arquivos regulares, não links simbólicos, na pasta de instalação"
 		[ -e "$file" ] || continue
 		read -r owner mode <<< "$(stat -Lc '%u %a' "$file")"
 		[[ "$owner" = 0 && "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 022) == 0 )) ||
-			fail "Keep the installation folder and files owned by root and not writable by other users"
+			fail "A pasta de instalação e os arquivos devem pertencer a root e não permitir gravação por outros usuários"
 	done
 }
 
@@ -89,28 +89,28 @@ check_unit() {
 	local fragment dropins file="$SYSTEMD_DIR/$SERVICE"
 	fragment="$(systemd_property FragmentPath)"
 	dropins="$(systemd_property DropInPaths)"
-	[ -z "$dropins" ] || fail "The service has drop-ins; review them before reinstalling"
-	[ -z "$fragment" ] || [ "$fragment" = "$file" ] || fail "The existing service was not created by this installer"
-	[ ! -L "$file" ] || fail "The existing service is a symbolic link; review it before continuing"
+	[ -z "$dropins" ] || fail "O serviço tem arquivos de configuração complementares; revise-os antes de reinstalar"
+	[ -z "$fragment" ] || [ "$fragment" = "$file" ] || fail "O serviço existente não foi criado por este instalador"
+	[ ! -L "$file" ] || fail "O serviço existente é um link simbólico; revise-o antes de continuar"
 	[ ! -f "$file" ] || {
-		[ -f "$ENV_FILE" ] || fail "The existing service configuration is missing"
+		[ -f "$ENV_FILE" ] || fail "A configuração do serviço existente não foi encontrada"
 		grep -Fxq "WorkingDirectory=$WORK_DIR" "$file" && grep -Fxq "EnvironmentFile=$ENV_FILE" "$file" ||
-			fail "The existing service uses a different installation folder or configuration"
+			fail "O serviço existente usa outra pasta de instalação ou configuração"
 	}
 }
 
 read_config() {
 	local name value seen=" "
-	# Read configuration values without executing the file.
+	# Lê os valores da configuração sem executar o arquivo.
 	while IFS='=' read -r name value || [ -n "$name" ]; do
 		case "$name" in
 			SLOWDNS_BINARY|SLOWDNS_UDP_ADDR|SLOWDNS_DOMAIN|SLOWDNS_UPSTREAM_ADDR|SLOWDNS_PRIVKEY_FILE|SLOWDNS_EXTRA_ARGS|SLOWDNS_DIRECT_IPV4|SLOWDNS_DIRECT_INTERFACE|SLOWDNS_DIRECT_BINDINGS) ;;
 			*) continue ;;
 		esac
-		[[ "$seen" != *" $name "* ]] || fail "Duplicate setting: $name"
+		[[ "$seen" != *" $name "* ]] || fail "Parâmetro duplicado: $name"
 		seen+="$name "
 		case "$value" in \"*\"|\'*\') value="${value:1:${#value}-2}" ;; esac
-		case "$value" in *[\"\'\\\$\`%]*|*[[:cntrl:]]*) fail "Unsupported value for $name; configuration was not changed" ;; esac
+		case "$value" in *[\"\'\\\$\`%]*|*[[:cntrl:]]*) fail "Valor não aceito para $name; a configuração não foi alterada" ;; esac
 		case "$name" in
 			SLOWDNS_BINARY) BINARY="$value" ;; SLOWDNS_UDP_ADDR) UDP_ADDR="$value" ;;
 			SLOWDNS_DOMAIN) DOMAIN="$value" ;; SLOWDNS_UPSTREAM_ADDR) UPSTREAM="$value" ;;
@@ -120,15 +120,15 @@ read_config() {
 		esac
 	done < "$ENV_FILE"
 	case "$KEY_FILE" in /*) ;; *) KEY_FILE="$WORK_DIR/$KEY_FILE" ;; esac
-	[ -s "$KEY_FILE" ] || fail "The existing private key is missing or empty; no replacement was created"
+	[ -s "$KEY_FILE" ] || fail "A chave privada existente está ausente ou vazia; nenhuma substituta foi criada"
 }
 
 new_config() {
 	local address port
-	ask 'Listener IP (auto = available IPv4 and IPv6)' auto address
-	ask 'UDP port' 53 port
-	ask 'SlowDNS domain' '' DOMAIN
-	ask 'SSH/upstream destination' "$UPSTREAM" UPSTREAM
+	ask 'IP de escuta (auto = IPv4 e IPv6 disponíveis)' auto address
+	ask 'Porta UDP' 53 port
+	ask 'Domínio do SlowDNS' '' DOMAIN
+	ask 'Destino SSH' "$UPSTREAM" UPSTREAM
 	case "$address" in auto) address="" ;; \[*\]) ;; *:*) address="[$address]" ;; esac
 	UDP_ADDR="$address:$port"
 }
@@ -160,8 +160,8 @@ address_bindings() {
 
 prepare_listener() {
 	local host="${UDP_ADDR%:*}" address port="${UDP_ADDR##*:}"
-	LISTENER_BINDINGS="$(address_bindings "$UDP_ADDR" | sort -u)" || fail "Could not inspect listener addresses"
-	[ -n "$LISTENER_BINDINGS" ] || fail "Choose a VPS IP assigned to this host (not loopback or link-local)"
+	LISTENER_BINDINGS="$(address_bindings "$UDP_ADDR" | sort -u)" || fail "Não foi possível verificar os endereços de escuta"
+	[ -n "$LISTENER_BINDINGS" ] || fail "Escolha um IP atribuído à VPS (não use endereços de loopback nem link-local)"
 	LISTENER_BINDINGS="${LISTENER_BINDINGS//$'\n'/ }"
 	[ ! -f "$ENV_FILE" ] || return 0
 	port="$((10#$port))"
@@ -179,44 +179,44 @@ resolve_binary() {
 		if [ ! -f "$WORK_DIR/$BINARY" ]; then
 			case "$(uname -m)" in
 				x86_64) arch=amd64 ;; i?86) arch=386 ;; aarch64|arm64) arch=arm64 ;; armv7l) arch=arm ;;
-				*) fail "Unsupported Linux architecture" ;;
+				*) fail "Arquitetura Linux não compatível" ;;
 			esac
 			BINARY="slowdns-$arch"
 		fi
 	fi
 	case "$BINARY" in slowdns|slowdns-386|slowdns-amd64|slowdns-arm|slowdns-arm64) ;;
-		*) fail "Use a slowdns binary that matches the VPS architecture" ;;
+		*) fail "Use um binário slowdns compatível com a arquitetura da VPS" ;;
 	esac
-	[ -f "$WORK_DIR/$BINARY" ] || fail "Place the slowdns binary for your VPS architecture beside the installer"
+	[ -f "$WORK_DIR/$BINARY" ] || fail "Coloque o binário slowdns da arquitetura da VPS junto do instalador"
 }
 
 check_endpoint() {
 	local host="${2%:*}" port="${2##*:}"
-	[[ "$2" == *:* && "$port" =~ ^[0-9]{1,5}$ ]] || fail "$1 must use address:port format"
-	(( 10#$port >= 1 && 10#$port <= 65535 )) || fail "$1 port must be between 1 and 65535"
-	[[ "$host" =~ ^[A-Za-z0-9.-]*$ || "$host" =~ ^\[[A-Fa-f0-9:.]+\]$ ]] || fail "Invalid $1 address"
-	[ "$1" != upstream ] || [ -n "$host" ] || fail "The upstream address is empty"
+	[[ "$2" == *:* && "$port" =~ ^[0-9]{1,5}$ ]] || fail "Use o formato endereço:porta para $1"
+	(( 10#$port >= 1 && 10#$port <= 65535 )) || fail "A porta de $1 deve estar entre 1 e 65535"
+	[[ "$host" =~ ^[A-Za-z0-9.-]*$ || "$host" =~ ^\[[A-Fa-f0-9:.]+\]$ ]] || fail "Endereço inválido para $1"
+	[ "$1" != upstream ] || [ -n "$host" ] || fail "O endereço de destino está vazio"
 }
 
 check_config() {
 	check_endpoint UDP "$UDP_ADDR"
 	check_endpoint upstream "$UPSTREAM"
 	local label labels name="${DOMAIN%.}"
-	[ -n "$name" ] && [ "${#name}" -le 253 ] || fail "Invalid domain"
-	case "$name" in .*|*.|*..*|t.example.com) fail "Enter your SlowDNS domain" ;; esac
+	[ -n "$name" ] && [ "${#name}" -le 253 ] || fail "Domínio inválido"
+	case "$name" in .*|*.|*..*|t.example.com) fail "Informe seu domínio SlowDNS" ;; esac
 	IFS=. read -r -a labels <<< "$name"
 	for label in "${labels[@]}"; do
-		[[ "$label" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || fail "Invalid domain label"
+		[[ "$label" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || fail "Rótulo de domínio inválido"
 	done
-	[[ "$KEY_FILE" == "$WORK_DIR/"* && "$KEY_FILE" =~ ^/[A-Za-z0-9_./-]+$ ]] || fail "Keep the private key in the installation folder"
-	case "$KEY_FILE" in */../*) fail "Invalid private key path" ;; esac
+	[[ "$KEY_FILE" == "$WORK_DIR/"* && "$KEY_FILE" =~ ^/[A-Za-z0-9_./-]+$ ]] || fail "Mantenha a chave privada na pasta de instalação"
+	case "$KEY_FILE" in */../*) fail "Caminho inválido para a chave privada" ;; esac
 	case " $EXTRA_ARGS " in *" -udp"*|*" --udp"*|*" -privkey"*|*" --privkey"*|*" -gen-key"*|*" --gen-key"*)
-		fail "Set the listener and private key in their own fields, not in SLOWDNS_EXTRA_ARGS" ;;
+		fail "Configure o endereço de escuta e a chave privada nos campos próprios, não em SLOWDNS_EXTRA_ARGS" ;;
 	esac
 	if [ -e "$KEY_FILE" ]; then
-		[ -s "$KEY_FILE" ] || fail "The private key is empty; the file was not changed"
+		[ -s "$KEY_FILE" ] || fail "A chave privada está vazia; o arquivo não foi alterado"
 	elif [ -e "$WORK_DIR/server.pub" ]; then
-		fail "The public key exists without its private key; the key pair was not replaced"
+		fail "A chave pública existe sem a chave privada correspondente; o par de chaves não foi substituído"
 	fi
 }
 
@@ -239,26 +239,26 @@ check_runtime() {
 	local file="$SYSTEMD_DIR/$SERVICE" actual
 	if [ -f "$file" ]; then
 		actual="$(grep '^ExecStart=' "$file" || true)"
-		[ "$actual" = "$(exec_start)" ] || fail "The existing service arguments differ; the service was not changed"
+		[ "$actual" = "$(exec_start)" ] || fail "Os argumentos do serviço existente são diferentes; o serviço não foi alterado"
 		actual="$(grep -E '^Exec(StartPre|StopPost)=' "$file" || true)"
-		[ "$actual" = "$(network_hooks)" ] || fail "The existing service hooks differ; review them before reinstalling"
+		[ "$actual" = "$(network_hooks)" ] || fail "As ações de início e parada do serviço existente são diferentes; revise-as antes de reinstalar"
 	fi
 	[ -n "$DIRECT_IP$INTERFACE$DIRECT_BINDINGS" ] || return 0
 	local binding targets="$DIRECT_BINDINGS" bindings=() command checked=" "
 	if [ -n "$DIRECT_IP$INTERFACE" ]; then
-		[ -z "$targets" ] || fail "Do not mix old and new NOTRACK settings"
-		[[ "$DIRECT_IP" =~ ^[0-9.]+$ && "$UDP_ADDR" = "$DIRECT_IP:53" ]] || fail "Invalid direct IPv4 listener"
+		[ -z "$targets" ] || fail "Não misture configurações antigas e novas do NOTRACK"
+		[[ "$DIRECT_IP" =~ ^[0-9.]+$ && "$UDP_ADDR" = "$DIRECT_IP:53" ]] || fail "Endereço IPv4 inválido para escuta direta"
 		targets="$DIRECT_IP,$INTERFACE"
 	fi
-	[ "${UDP_ADDR##*:}" = 53 ] || fail "NOTRACK requires a direct listener on UDP 53"
+	[ "${UDP_ADDR##*:}" = 53 ] || fail "NOTRACK requer escuta direta em UDP 53"
 	read -r -a bindings <<< "$targets"
 	for binding in "${bindings[@]}"; do
 		check_binding "$binding"
-		[[ " $LISTENER_BINDINGS " == *" $binding "* ]] || fail "The NOTRACK address is not assigned to this listener"
+		[[ " $LISTENER_BINDINGS " == *" $binding "* ]] || fail "O endereço da regra NOTRACK não está atribuído a esta escuta"
 		command=iptables; [[ "$binding" != *:* ]] || command=ip6tables
 		[[ "$checked" != *" $command "* ]] || continue
-		command -v "$command" >/dev/null || fail "Direct UDP 53 requires $command"
-		"$command" -w 5 -t raw -S >/dev/null || fail "Could not check the $command raw table"
+		command -v "$command" >/dev/null || fail "O modo direto em UDP 53 requer $command"
+		"$command" -w 5 -t raw -S >/dev/null || fail "Não foi possível verificar a tabela raw de $command"
 		checked+="$command "
 	done
 }
@@ -275,13 +275,13 @@ listeners() {
 
 check_port() {
 	local sockets pid line owners
-	sockets="$(listeners)" || fail "Could not check UDP listeners"
+	sockets="$(listeners)" || fail "Não foi possível verificar as portas UDP em escuta"
 	[ -n "$sockets" ] || return 0
 	pid="$(systemd_property MainPID)"
-	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || fail "UDP $UDP_ADDR is already in use by another process"
+	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || fail "O endereço UDP $UDP_ADDR já está em uso por outro processo"
 	while IFS= read -r line; do
 		owners="$(printf '%s\n' "$line" | grep -oE 'pid=[0-9]+' | sort -u)" || owners=""
-		[ "$owners" = "pid=$pid" ] || fail "UDP $UDP_ADDR conflicts with another service"
+		[ "$owners" = "pid=$pid" ] || fail "O endereço UDP $UDP_ADDR está em conflito com outro serviço"
 	done <<< "$sockets"
 }
 
@@ -307,30 +307,30 @@ network_rules() {
 }
 
 check_binding() {
-	[[ "$1" =~ ^[A-Fa-f0-9:.]+,[A-Za-z0-9_][A-Za-z0-9_.:-]*$ ]] || fail "Invalid NOTRACK address or interface"
-	case "${1%%,*}" in 0.*|127.*|::|::1) fail "NOTRACK requires a non-loopback VPS IP" ;; esac
+	[[ "$1" =~ ^[A-Fa-f0-9:.]+,[A-Za-z0-9_][A-Za-z0-9_.:-]*$ ]] || fail "Endereço ou interface NOTRACK inválido"
+	case "${1%%,*}" in 0.*|127.*|::|::1) fail "NOTRACK requer um IP da VPS que não seja de loopback" ;; esac
 }
 
 network_hook() {
-	[ "$#" -ge 3 ] || fail "Invalid hook arguments"
+	[ "$#" -ge 3 ] || fail "Argumentos inválidos para a ação de rede"
 	local action="$1" listener binding allowed status=0 bindings=()
-	case "$action" in start|stop) ;; *) fail "Invalid hook action" ;; esac
+	case "$action" in start|stop) ;; *) fail "Ação de rede inválida" ;; esac
 	if [ "$2" = bindings ]; then
-		[ "$#" -gt 3 ] || fail "Missing NOTRACK addresses"
+		[ "$#" -gt 3 ] || fail "Faltam os endereços das regras NOTRACK"
 		listener="$3"; shift 3; bindings=("$@")
 	else
-		[ "$#" -le 4 ] || fail "Invalid hook arguments"
+		[ "$#" -le 4 ] || fail "Argumentos inválidos para a ação de rede"
 		listener="${4:-$2:53}"; bindings=("$2,$3")
-		[ "$action" != start ] || [ "$listener" = "$2:53" ] || fail "The NOTRACK listener must use the same IP on UDP 53"
+		[ "$action" != start ] || [ "$listener" = "$2:53" ] || fail "A escuta com NOTRACK deve usar o mesmo IP na porta UDP 53"
 	fi
-	[ "${#bindings[@]}" -gt 0 ] || fail "Missing NOTRACK addresses"
+	[ "${#bindings[@]}" -gt 0 ] || fail "Faltam os endereços das regras NOTRACK"
 	for binding in "${bindings[@]}"; do check_binding "$binding"; done
 	if [ "$action" = start ]; then
-		[ "${listener##*:}" = 53 ] || fail "NOTRACK requires a direct listener on UDP 53"
-		allowed="$(address_bindings "$listener")" || fail "Could not inspect NOTRACK addresses"
+		[ "${listener##*:}" = 53 ] || fail "NOTRACK requer escuta direta em UDP 53"
+		allowed="$(address_bindings "$listener")" || fail "Não foi possível verificar os endereços NOTRACK"
 		allowed=" ${allowed//$'\n'/ } "
 		for binding in "${bindings[@]}"; do
-			[[ "$allowed" == *" $binding "* ]] || fail "The NOTRACK address is not assigned to this listener"
+			[[ "$allowed" == *" $binding "* ]] || fail "O endereço da regra NOTRACK não está atribuído a esta escuta"
 		done
 	fi
 	for binding in "${bindings[@]}"; do
@@ -366,7 +366,7 @@ EOF
 	[ ! -f "$SYSTEMD_DIR/$SERVICE" ] || return 0
 	cat > "$TEMP_DIR/$SERVICE" <<EOF
 [Unit]
-Description=SlowDNS server
+Description=Servidor SlowDNS
 After=network-online.target
 Wants=network-online.target
 
@@ -390,9 +390,9 @@ verify_listener() {
 	local attempt pid sockets binding ready bindings=()
 	read -r -a bindings <<< "$LISTENER_BINDINGS"
 	for attempt in 1 2 3 4 5; do
-		systemctl is-active --quiet "$SERVICE" || fail "The service is not active; check journalctl -u $SERVICE"
+		systemctl is-active --quiet "$SERVICE" || fail "O serviço não está ativo; consulte journalctl -u $SERVICE"
 		pid="$(systemd_property MainPID)"
-		sockets="$(listeners)" || fail "Could not check the listener"
+		sockets="$(listeners)" || fail "Não foi possível verificar a escuta"
 		if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
 			sockets="$(printf '%s\n' "$sockets" | grep -E "pid=$pid([,)])" || true)"
 			ready=true
@@ -403,7 +403,7 @@ verify_listener() {
 		fi
 		sleep 1
 	done
-	fail "The service has no UDP listener verified for every selected IP family at $UDP_ADDR"
+	fail "Não foi possível confirmar a escuta UDP em $UDP_ADDR para todas as famílias de IP selecionadas"
 }
 
 install_menu_command() {
@@ -414,18 +414,18 @@ install_menu_command() {
 	if [ -L "$link" ]; then
 		target="$(readlink -f -- "$link" 2>/dev/null || true)"
 		if [ "$target" = "$menu" ]; then
-			printf 'The slow-menu command is already installed: %s\n' "$link"
+			printf 'O comando slow-menu já está instalado: %s\n' "$link"
 		else
-			printf 'Warning: %s points elsewhere; it was not changed.\n' "$link" >&2
+			printf 'Aviso: %s aponta para outro local; não foi alterado.\n' "$link" >&2
 		fi
 	elif [ -e "$link" ]; then
-		printf 'Warning: %s already exists; it was not changed.\n' "$link" >&2
+		printf 'Aviso: %s já existe; não foi alterado.\n' "$link" >&2
 	else
 		if [ ! -d /usr/local/bin ]; then install -d -m 0755 /usr/local/bin; fi
 		if ln -s -- "$menu" "$link"; then
-			printf 'Menu command installed. Type slow-menu to open it.\n'
+			printf 'Comando do menu instalado. Digite slow-menu para abrir.\n'
 		else
-			printf 'Warning: could not create %s.\n' "$link" >&2
+			printf 'Aviso: não foi possível criar %s.\n' "$link" >&2
 		fi
 	fi
 }
@@ -461,31 +461,31 @@ install_service() {
 	systemctl restart "$SERVICE"
 	verify_listener
 	install_menu_command
-	printf 'SlowDNS is running: %s\nConfiguration: %s\nPublic key: %s/server.pub\n' "$UDP_ADDR" "$ENV_FILE" "$WORK_DIR"
-	printf '%s\n' 'Check your firewall and DNS delegation, then try connecting from HTTP Custom.'
+	printf 'SlowDNS em execução: %s\nConfiguração: %s\nChave pública: %s/server.pub\n' "$UDP_ADDR" "$ENV_FILE" "$WORK_DIR"
+	printf '%s\n' 'Confira o firewall e a delegação DNS antes de conectar pelo HTTP Custom.'
 }
 
 uninstall_service() {
 	check_unit
-	[ -f "$SYSTEMD_DIR/$SERVICE" ] || fail "This folder does not have an installed SlowDNS service"
+	[ -f "$SYSTEMD_DIR/$SERVICE" ] || fail "Esta pasta não tem um serviço SlowDNS instalado"
 	systemctl stop "$SERVICE"
 	systemctl disable "$SERVICE"
 	rm -f "$SYSTEMD_DIR/$SERVICE"
 	systemctl daemon-reload
-	printf 'Service removed. The binary, configuration, and keys remain in %s\n' "$WORK_DIR"
+	printf 'Serviço removido. O binário, a configuração e as chaves permanecem em %s\n' "$WORK_DIR"
 }
 
 main() {
 	local action="${1:-}"
 	if [ "$action" = __network ]; then shift; network_hook "$@"; return; fi
-	[ "$#" -le 1 ] || fail "Use install or uninstall; see --help for examples"
+	[ "$#" -le 1 ] || fail "Use install ou uninstall. Consulte --help para ver exemplos"
 	case "$action" in -h|-help|--help) help; return ;; esac
 	check_host
 	if [ -z "$action" ]; then
-		printf '1. Install\n2. Uninstall\n'
-		ask Choice 1 action
+		printf '1. Instalar\n2. Desinstalar\n'
+		ask Opção 1 action
 	fi
-	case "$action" in 1|install) install_service ;; 2|uninstall) uninstall_service ;; *) fail "Choose Install or Uninstall" ;; esac
+	case "$action" in 1|install) install_service ;; 2|uninstall) uninstall_service ;; *) fail "Escolha Instalar ou Desinstalar" ;; esac
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

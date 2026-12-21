@@ -182,7 +182,7 @@ class SlowDNS(unittest.TestCase):
         self.assertIn("STATUS: ATIVO", result.stdout)
         self.assertIn("[01] . INSTALAR / PREPARAR", result.stdout)
         self.assertIn("[07] . VER SHA-256 DO BINÁRIO", result.stdout)
-        self.assertIn("[08] . VER PACOTE ORIGINAL", result.stdout)
+        self.assertIn("[08] . VER PACOTE EM PORTUGUÊS", result.stdout)
 
     def test_vendored_newslow_binary_matches_managed_installer_pin(self):
         package = ROOT / "vendor/new-slow"
@@ -192,6 +192,21 @@ class SlowDNS(unittest.TestCase):
         )
         digest = hashlib.sha256((package / "slowdns").read_bytes()).hexdigest()
         self.assertIn(f"sd_newslow_digest={digest}\n", MODULE.read_text())
+
+    def test_vendored_newslow_scripts_are_localized(self):
+        package = ROOT / "vendor/new-slow"
+        for name in ("install.sh", "install-new-vps.sh", "manage.sh"):
+            result = subprocess.run(["bash", "-n", str(package / name)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        for name, title in (("install.sh", "Instalador do SlowDNS"), ("manage.sh", "Gerenciador SlowDNS")):
+            result = subprocess.run(["bash", str(package / name), "--help"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(title, result.stdout)
+        bootstrap = (package / "install-new-vps.sh").read_text()
+        for name, var in (("install.sh", "INSTALL_SHA256"), ("manage.sh", "MANAGE_SHA256")):
+            digest = hashlib.sha256((package / name).read_bytes()).hexdigest()
+            self.assertIn(f"{var}={digest}\n", bootstrap)
+        self.assertIn("APAGAR TUDO", (package / "README.md").read_text())
 
     def test_newslow_rejects_arm_before_download(self):
         result = bash(r"""
