@@ -176,9 +176,9 @@ vmt_protocol_choices
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
                     if width >= 70:
-                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21]]
+                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21], [22], [23]]
                     else:
-                        expected = [[i] for i in range(1, 22)] + [[0]]
+                        expected = [[i] for i in range(1, 24)] + [[0]]
                     self.assertEqual(rows, expected, out)
                     self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
 
