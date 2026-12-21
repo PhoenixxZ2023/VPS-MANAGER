@@ -312,7 +312,7 @@ SCREEN
                     exe.write_text("#!/bin/sh\n" + code + "\n")
                     exe.chmod(0o755)
                 entry = (ROOT / rel).read_text().replace("/etc/vps-manager", str(config))
-                for digest, name in re.findall(r"^([a-f0-9]{64}) ([a-z0-9/_.-]+)$", entry, re.M):
+                for digest, name in re.findall(r"^([a-f0-9]{64}) ([A-Za-z0-9/_.-]+)$", entry, re.M):
                     data = (ROOT / "core" / name).read_bytes()
                     self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
                     if name == "menu_theme.sh":
