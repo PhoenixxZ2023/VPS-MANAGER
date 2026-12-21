@@ -63,7 +63,8 @@ class SlowDNS(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("DynamicUser=yes", result.stdout)
         self.assertIn("NoNewPrivileges=yes", result.stdout)
-        self.assertIn(" -udp 192.0.2.4:53 -privkey-file %d/server.key ", result.stdout)
+        self.assertIn(' -udp 192.0.2.4:53 -privkey-file "${CREDENTIALS_DIRECTORY}/server.key" ', result.stdout)
+        self.assertNotIn("%d/server.key", result.stdout)
         self.assertIn("dns.example.org 127.0.0.1:22", result.stdout)
 
     def test_protocol_menu_dispatch_and_integrity(self):
