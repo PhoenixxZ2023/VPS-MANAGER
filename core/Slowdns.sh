@@ -1,90 +1,229 @@
 #!/bin/bash
-# ── i18n (es / en / pt-BR): os textos usam T/TP; com idioma "pt" mostram a tradução, senão o texto original ──
-declare -A T=() TP=()
-PT_B=$'\033[1m'; PT_N=$'\033[22m'
-load_lang() {
-    SYS_LANG=$(cat /etc/vps-manager/lang 2>/dev/null || echo "pt")
-    [ "$SYS_LANG" = "${_T_LOADED:-}" ] && return 0
-    T=(); TP=(); _T_LOADED="$SYS_LANG"
-    [ "$SYS_LANG" = "pt" ] && [ -r /etc/vps-manager/i18n/pt-BR.tsv ] || return 0
-    local k v
-    while IFS=$'\t' read -r k v; do
-        [ -n "$k" ] || continue
-        T["$k"]="${PT_B}${v}${PT_N}"; TP["$k"]="$v"
-    done < /etc/vps-manager/i18n/pt-BR.tsv
+# SlowDNS: módulo DNSTT para encaminhar somente ao OpenSSH local.
+set -u
+PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+sd_dir=/etc/vps-manager/slowdns-managed
+sd_service=vps-manager-slowdns.service
+sd_unit=/etc/systemd/system/$sd_service
+sd_release=20260501
+sd_go_version=1.27.5
+sd_digest=a7b21d3d787570d9127643e360e150d2da7b33aa8039d0546a04dcfe8ee1864f
+
+sd_error() { printf '\nERRO: %s\n' "$*" >&2; return 1; }
+
+sd_domain_valid() {
+    local domain=$1 part
+    local -a labels
+    [[ ${#domain} -le 253 && $domain != *. && $domain == *.* && $domain =~ ^[A-Za-z0-9.-]+$ ]] || return 1
+    IFS=. read -ra labels <<< "$domain"
+    for part in "${labels[@]}"; do
+        [[ $part =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || return 1
+    done
 }
-load_lang
-# ==========================================
-# Módulo: SlowDNS / DNSTT Oficial (Bind Universal 0.0.0.0:53)
-# ==========================================
-C_RED='\033[1;31m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'; C_CYAN='\033[1;36m'; C_NC='\033[0m'
-DNS_DIR="/etc/vps-manager/slowdns"
-mkdir -p "$DNS_DIR"
 
-clear
-echo -e "${C_CYAN}================================================${C_NC}"
-echo -e "${C_GREEN}   ${T[INSTALADOR OFICIAL SLOWDNS (PUERTO]:-INSTALADOR OFICIAL SLOWDNS (PUERTO} 53 -> 22)  ${C_NC}"
-echo -e "${C_CYAN}================================================${C_NC}"
+sd_bind_valid() {
+    local addr=$1 addresses
+    [[ $addr == 0.0.0.0 ]] && return 0
+    [[ $addr =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    addresses=$(ip -o -4 addr show) || return 1
+    awk -v addr="$addr" '{split($4,oct,"/"); if (oct[1]==addr) ok=1} END{exit !ok}' <<< "$addresses"
+}
 
-read -p "${T[Ingresa tu subdominio NS (Ej: ns-centrix.golbertvps.online]:-Ingresa tu subdominio NS (Ej: ns-centrix.golbertvps.online}): " NS_DOMAIN
-if [ -z "$NS_DOMAIN" ]; then
-    echo -e "${C_RED}[!] ${T[Error: Debes ingresar un subdominio NS válido]:-Error: Debes ingresar un subdominio NS válido}.${C_NC}"
-    sleep 2
-    exit 1
-fi
-echo "$NS_DOMAIN" > /etc/vps-manager/nsdomain
+sd_port_free() {
+    local addr=$1 sockets conflicts
+    sockets=$(ss -H -uan 'sport = :53') || { sd_error "Não consegui consultar a UDP 53."; return 1; }
+    # Para bind específico, um resolvedor apenas em 127.0.0.53 não conflita.
+    conflicts=$(awk -v addr="$addr" 'NF {
+        local_addr=$4; sub(/%[^:]+:/, ":", local_addr)
+        if (addr=="0.0.0.0" || local_addr==addr":53" || local_addr=="0.0.0.0:53" ||
+            local_addr=="*:53" || local_addr=="[::]:53" || local_addr=="[::ffff:"addr"]:53") print
+    }' <<< "$sockets")
+    [[ -z $conflicts ]] || {
+        printf '%s\n' "$conflicts" >&2
+        sd_error "UDP 53 ocupada em $addr. Nenhum serviço DNS foi interrompido."
+        return 1
+    }
+}
 
-apt update -y >/dev/null 2>&1
-apt install -y wget iptables net-tools coreutils >/dev/null 2>&1
+sd_ssh_ready() {
+    # Um SSH funcional continua exigindo suas próprias credenciais.
+    timeout 3 bash -c '
+        exec 3<>/dev/tcp/127.0.0.1/22 || exit 1
+        IFS= read -r line <&3 && [[ $line == SSH-2.0-* ]]
+    ' 2>/dev/null || sd_error "Não encontrei OpenSSH respondendo em 127.0.0.1:22."
+}
 
-cd "$DNS_DIR"
-wget -qO dnstt-server "https://raw.githubusercontent.com/rudi9999/ADMRufu/main/Plugins/dnstt-server"
-chmod +x dnstt-server
-
-if [ ! -f "$DNS_DIR/server.key" ] || [ ! -f "$DNS_DIR/server.pub" ]; then
-    rm -f server.key server.pub
-    ./dnstt-server -gen-key -privkey-file server.key -pubkey-file server.pub >/dev/null 2>&1
-fi
-
-PUB_KEY=$(cat "$DNS_DIR/server.pub" | tr -d '\r\n')
-
-systemctl stop systemd-resolved >/dev/null 2>&1
-systemctl disable systemd-resolved >/dev/null 2>&1
-killall -9 dnstt-server 2>/dev/null
-killall -9 named 2>/dev/null
-killall -9 bind9 2>/dev/null
-
-iptables -D INPUT -p udp --dport 53 -j ACCEPT 2>/dev/null
-iptables -I INPUT -p udp --dport 53 -j ACCEPT
-iptables-save > /etc/iptables.up.rules 2>/dev/null
-
-cat << EOF > /etc/systemd/system/vps-slowdns.service
+sd_generate_unit() {
+    local domain=$1 addr=$2
+    cat <<UNIT
 [Unit]
-Description=DNSTT SlowDNS Official Server
-After=network.target ssh.service
+Description=VPS-MANAGER SlowDNS (DNSTT)
+After=network.target ssh.service sshd.service
 
 [Service]
-Type=simple
-User=root
-WorkingDirectory=$DNS_DIR
-ExecStart=$DNS_DIR/dnstt-server -udp 0.0.0.0:53 -privkey-file $DNS_DIR/server.key -mtu 1232 $NS_DOMAIN 127.0.0.1:22
-Restart=always
-RestartSec=3
-LimitNOFILE=65535
+Type=exec
+DynamicUser=yes
+LoadCredential=server.key:$sd_dir/server.key
+ExecStart=$sd_dir/dnstt-server -udp $addr:53 -privkey-file %d/server.key -mtu 1232 $domain 127.0.0.1:22
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
 
 [Install]
 WantedBy=multi-user.target
-EOF
+UNIT
+}
 
-systemctl daemon-reload
-systemctl enable vps-slowdns >/dev/null 2>&1
-systemctl restart vps-slowdns
+sd_fetch() {
+    curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 -o "$1" "$2" &&
+        [[ -s $1 ]] && printf '%s  %s\n' "$3" "$1" | sha256sum --status -c -
+}
 
-clear
-echo -e "${C_GREEN}[✔] ${T[¡SlowDNS Oficial (DNSTT) instalado y activo]:-¡SlowDNS Oficial (DNSTT) instalado y activo}!${C_NC}"
-echo -e "${C_CYAN}================================================${C_NC}"
-echo -e " 🌐 NS Domain : ${C_YELLOW}$NS_DOMAIN${C_NC}"
-echo -e " 🔑 Pub Key   : ${C_YELLOW}$PUB_KEY${C_NC}"
-echo -e " 🎯 ${T[Túnel     : UDP 0.0.0.0:53 ➔ SSH]:-Túnel     : UDP 0.0.0.0:53 ➔ SSH} 127.0.0.1:22"
-echo -e "${C_CYAN}================================================${C_NC}"
-read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
+sd_select_go() {
+    local scratch=$1 arch digest archive
+    if [[ $(GOENV=off GOTOOLCHAIN=local go env GOVERSION 2>/dev/null) =~ ^go([2-9][0-9]*\.|1\.(2[1-9]|[3-9][0-9]|[1-9][0-9]{2,})(\.|$)) ]]; then
+        sd_go=$(command -v go)
+        return
+    fi
+    case "$(uname -m)" in
+        x86_64) arch=amd64; digest=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+        aarch64|arm64) arch=arm64; digest=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+        *) sd_error 'Use Go 1.21 ou superior nessa arquitetura.'; return 1 ;;
+    esac
+    archive=go$sd_go_version.linux-$arch.tar.gz
+    printf 'Baixando Go %s temporário, sem instalação no sistema...\n' "$sd_go_version"
+    sd_fetch "$scratch/go.tgz" "https://dl.google.com/go/$archive" "$digest" &&
+        tar -xzf "$scratch/go.tgz" -C "$scratch" ||
+        { sd_error 'Falha ao baixar ou validar o compilador Go.'; return 1; }
+    sd_go=$scratch/go/bin/go
+    [[ -x $sd_go ]]
+}
+
+sd_prepare() (
+    local domain addr scratch stage unit_tmp tool sd_go
+    [[ ! -e $sd_dir && ! -L $sd_dir && ! -e $sd_unit && ! -L $sd_unit ]] ||
+        { sd_error "Módulo já preparado. Configuração e chaves não foram sobrescritas."; return 1; }
+    for tool in curl unzip tar sha256sum systemd-analyze; do
+        command -v "$tool" >/dev/null || { sd_error "Dependência ausente: $tool."; return 1; }
+    done
+    read -r -p "Subdomínio delegado ao túnel (ex.: dns.seudominio.com): " domain || return 1
+    domain=${domain%.}
+    sd_domain_valid "$domain" || { sd_error "Subdomínio inválido."; return 1; }
+
+    read -r -p "IPv4 de escuta na VPS [0.0.0.0]: " addr || return 1
+    addr=${addr:-0.0.0.0}
+    sd_bind_valid "$addr" || { sd_error "IPv4 não pertence a uma interface local."; return 1; }
+    sd_port_free "$addr" && sd_ssh_ready || return 1
+
+    scratch=$(mktemp -d) || return 1
+    stage=$(mktemp -d /etc/vps-manager/.slowdns.XXXXXX) || { rm -rf -- "$scratch"; return 1; }
+    unit_tmp=
+    trap 'rm -rf -- "$scratch" "$stage"; [[ -z $unit_tmp ]] || rm -f -- "$unit_tmp"' EXIT
+    printf 'Verificando e compilando DNSTT oficial %s...\n' "$sd_release"
+    sd_fetch "$scratch/source.zip" "https://www.bamsoftware.com/software/dnstt/dnstt-$sd_release.zip" "$sd_digest" &&
+        unzip -q "$scratch/source.zip" -d "$scratch" ||
+        { sd_error "Falha ao baixar ou validar o código-fonte do DNSTT."; return 1; }
+    sd_select_go "$scratch" || return 1
+    (
+        cd "$scratch/dnstt-$sd_release" || exit 1
+        export GOENV=off GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOFLAGS= GOPRIVATE= GONOSUMDB= GONOPROXY=
+        export GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org
+        export GOPATH="$scratch/gopath" GOCACHE="$scratch/gocache"
+        "$sd_go" build -mod=readonly -buildvcs=false -trimpath -o "$stage/dnstt-server" ./dnstt-server
+    ) || { sd_error "A compilação falhou. Nada foi instalado."; return 1; }
+    [[ -s $stage/dnstt-server ]] && chmod 0755 "$stage" "$stage/dnstt-server" ||
+        { sd_error "Compilação não produziu um executável."; return 1; }
+    "$stage/dnstt-server" -gen-key -privkey-file "$stage/server.key" -pubkey-file "$stage/server.pub" &&
+        [[ -s $stage/server.key ]] &&
+        grep -Eq '^[0-9a-fA-F]{64}$' "$stage/server.pub" &&
+        chmod 0600 "$stage/server.key" "$stage/server.pub" &&
+        printf '%s\n' "$domain" > "$stage/domain" &&
+        printf '%s\n' "$addr" > "$stage/listen" ||
+        { sd_error "Não consegui criar as chaves."; return 1; }
+
+    # Não troca chaves de nenhuma instalação anterior nem altera a resolução DNS.
+    unit_tmp=$(mktemp /etc/systemd/system/.slowdns.XXXXXX) || return 1
+    sd_generate_unit "$domain" "$addr" > "$unit_tmp" && chmod 0644 "$unit_tmp" || return 1
+    mv -T -- "$stage" "$sd_dir" || return 1
+    if ! mv -T -- "$unit_tmp" "$sd_unit" ||
+        ! systemd-analyze verify "$sd_unit" ||
+        ! systemctl daemon-reload; then
+        rm -f -- "$sd_unit"
+        rm -rf -- "$sd_dir"
+        systemctl daemon-reload || :
+        sd_error "Não foi possível registrar o serviço. Instalação desfeita."
+        return 1
+    fi
+    printf 'Instalado e parado. Use a opção 02 para iniciar.\n'
+    sd_data
+)
+
+sd_start() {
+    local addr pid sockets attempt started=0
+    [[ -f $sd_unit && -x $sd_dir/dnstt-server && -s $sd_dir/dnstt-server && -s $sd_dir/server.key && -s $sd_dir/server.pub ]] || { sd_error "Prepare o serviço pela opção 01."; return 1; }
+    [[ -r $sd_dir/listen ]] || { sd_error "Configuração de escuta ausente."; return 1; }
+    addr=$(< "$sd_dir/listen")
+    sd_bind_valid "$addr" || { sd_error "IPv4 configurado não está disponível."; return 1; }
+    if ! systemctl is-active --quiet "$sd_service"; then
+        sd_port_free "$addr" && sd_ssh_ready || return 1
+        systemctl start "$sd_service" && systemctl is-active --quiet "$sd_service" ||
+            { sd_error "O serviço não iniciou. Consulte os logs na opção 05."; return 1; }
+        started=1
+    fi
+    for ((attempt=0; attempt<25; attempt++)); do
+        pid=$(systemctl show -p MainPID --value "$sd_service") || break
+        sockets=$(ss -H -lunp 'sport = :53') || break
+        if [[ $pid =~ ^[1-9][0-9]*$ && $sockets == *"pid=$pid,"* ]] &&
+            systemctl is-active --quiet "$sd_service"; then
+            printf 'Serviço ativo e escutando em UDP 53. Nenhuma regra de firewall foi alterada.\n'
+            return 0
+        fi
+        sleep 0.2
+    done
+    if (( started )); then systemctl stop "$sd_service" || :; fi
+    sd_error "Não confirmei a escuta. Consulte os logs na opção 05."
+}
+
+sd_data() {
+    [[ -r $sd_dir/domain && -r $sd_dir/server.pub ]] || { sd_error "Serviço gerenciado ainda não instalado."; return 1; }
+    printf '\nSubdomínio DNSTT: %s\n' "$(< "$sd_dir/domain")"
+    printf 'Chave pública DNSTT: %s\n' "$(< "$sd_dir/server.pub")"
+    printf 'Escuta: %s UDP 53 → OpenSSH local TCP 22\n' "$(< "$sd_dir/listen")"
+}
+
+sd_menu() {
+    local option
+    (( EUID == 0 )) || { sd_error "Abra como administrador."; return 1; }
+    command -v flock >/dev/null && command -v ss >/dev/null && command -v ip >/dev/null ||
+        { sd_error "Dependências ausentes: flock (util-linux) ou ss/ip (iproute2)."; return 1; }
+    exec 9>/run/lock/vps-manager-slowdns.lock && flock -n 9 ||
+        { sd_error "Já há outro menu SlowDNS em execução."; return 1; }
+    while :; do
+        printf '\nSLOWDNS / DNSTT\n'
+        if systemctl is-active --quiet vps-slowdns.service; then
+            printf '%s\n' 'Serviço legado em uso. Pare-o pelo systemctl antes de trocar; não será parado automaticamente.'
+        fi
+        systemctl is-active --quiet "$sd_service" && printf 'STATUS: ATIVO\n' || printf 'STATUS: PARADO OU NÃO INSTALADO\n'
+        printf '\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n[00] VOLTAR\n'
+        read -r -p "OPÇÃO: " option || return 0
+        case $option in
+            1|01) sd_prepare ;;
+            2|02) sd_start ;;
+            3|03) systemctl stop "$sd_service" ;;
+            4|04) sd_data ;;
+            5|05) journalctl -u "$sd_service" -n 30 --no-pager ;;
+            0|00) return 0 ;;
+            *) printf 'Opção inválida.\n' ;;
+        esac
+    done
+}
+if [[ ${BASH_SOURCE[0]} == "$0" || ${1:-} == --menu ]]; then sd_menu; fi

@@ -25,7 +25,7 @@ carregar_modulos() {
         fi
         case "$arquivo" in
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -35,7 +35,8 @@ d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 eabea9425e1fb74cbab0c024449f2c200b7ff1cf4d11791c391de3129becc7c8 menu_theme.sh
 c2537c24dc6e2d727ec107e7925ced7979e7d54b086f229bb9bb18b307ece011 menu_lumex_checkuser.sh
 441905cc251b4dd025bb0535bdb50286e1aca0375f092c35b32642ded55803f1 menu_lxproto_checkuser.sh
-490e7054b396697ad27245a00f8e8f42141982c1d412a326bde86fcfe4ee1939 menu_protocolos.sh
+f8c8f2726b252493308b3826156c1458fe76a6b258ac7cbabee46d0856095283 menu_protocolos.sh
+79e94f32eab308c2b4cdd4bff53ee2a92084d7f103f701d80164fd457248ae16 Slowdns.sh
 623e322433b8cac31bcb10abe09c1d2b747dd277912a5456382a25be7ef57dec fast-dns/menu.sh
 8f67c55df8d65a6b972609ce69ab6c0361c36a93f69f586afc4ea036f43af1c3 fast-dns/setup.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh

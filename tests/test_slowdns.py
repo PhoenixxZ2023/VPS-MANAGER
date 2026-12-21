@@ -1,0 +1,151 @@
+import hashlib
+from pathlib import Path
+import subprocess
+import unittest
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "core/Slowdns.sh"
+
+
+def bash(actions, stdin="", prefix=""):
+    return subprocess.run(
+        ["bash", "-c", prefix + '\nsource "$1"\n' + actions, "test", str(MODULE)],
+        cwd=ROOT, input=stdin, text=True, capture_output=True, timeout=5,
+    )
+
+
+class SlowDNS(unittest.TestCase):
+    def test_valid_and_invalid_domain(self):
+        result = bash(r"""
+            set -e
+            for name in example.org dns4.example.org A-B.example.Org; do sd_domain_valid "$name"; done
+            for name in 'x..org' 'x.-bad.org' 'x.org.' 'localhost' 'x.org;evil' $'x.org\nElse.here'; do
+                if sd_domain_valid "$name"; then exit 1; fi
+            done
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_conflict_checks_wildcards_and_leaves_stub_alone(self):
+        result = bash(r"""
+            set -e
+            ss() { printf '%s\n' "$mock_sockets"; }
+            mock_sockets='UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:*'
+            sd_port_free 192.0.2.4
+            ! sd_port_free 0.0.0.0
+            mock_sockets='UNCONN 0 0 192.0.2.4:53 0.0.0.0:*'
+            ! sd_port_free 192.0.2.4
+            mock_sockets='UNCONN 0 0 [::]:53 [::]:*'
+            ! sd_port_free 192.0.2.4
+            mock_sockets=''
+            sd_port_free 0.0.0.0
+            ss() { return 1; }
+            ! sd_port_free 0.0.0.0
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("UDP 53 ocupada", result.stderr)
+
+    def test_preparation_blocks_conflict_before_build(self):
+        result = bash(r"""
+            sd_dir=/nonexistent/test; sd_unit=/nonexistent/test.service
+            command() { return 0; }
+            go() { printf go1.26.0; }
+            ss() { echo 'UNCONN 0 0 0.0.0.0:53 0.0.0.0:*'; }
+            curl() { echo 'unexpected download'; return 1; }
+            sd_prepare
+        """, "dns.example.org\n\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UDP 53 ocupada", result.stderr)
+        self.assertNotIn("unexpected download", result.stdout)
+
+    def test_unit_is_non_root_and_uses_protected_key(self):
+        result = bash("sd_generate_unit dns.example.org 192.0.2.4")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("DynamicUser=yes", result.stdout)
+        self.assertIn("NoNewPrivileges=yes", result.stdout)
+        self.assertIn(" -udp 192.0.2.4:53 -privkey-file %d/server.key ", result.stdout)
+        self.assertIn("dns.example.org 127.0.0.1:22", result.stdout)
+
+    def test_protocol_menu_dispatch_and_integrity(self):
+        prefix = r"""
+            source core/menu_theme.sh
+            source core/menu_protocolos.sh
+            clear() { :; }
+            vmt_snapshot() { :; }
+            vmt_connections() { :; }
+            vmt_run_program() { printf 'DISPATCH:%s %s\n' "$1" "$2"; }
+        """
+        result = bash("menu_instaladores", "05\n00\n", prefix=prefix)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("DISPATCH:Slowdns.sh --menu", result.stdout)
+        for entry in ("menu.sh", "update/menu"):
+            menu = (ROOT / entry).read_text()
+            for file in ("menu_protocolos.sh", "Slowdns.sh"):
+                digest = hashlib.sha256((ROOT / "core" / file).read_bytes()).hexdigest()
+                self.assertIn(f"{digest} {file}\n", menu)
+            self.assertIn("Slowdns.sh|hcr.sh", menu)
+
+    def test_download_rejects_empty_and_wrong_digest(self):
+        with TemporaryDirectory() as tmp:
+            import shlex
+            result = bash("tmp=" + shlex.quote(tmp) + r"""
+                set -e
+                curl() {
+                    local f
+                    while (( $# )); do
+                        if [[ $1 == -o ]]; then f=$2; break; fi
+                        shift
+                    done
+                    printf '%s' "$payload" > "$f"
+                }
+                digest=$(printf verified | sha256sum); digest=${digest%% *}
+                payload=''
+                if sd_fetch "$tmp/source.zip" https://example.test/source.zip "$digest"; then exit 9; fi
+                payload='corrupted'
+                if sd_fetch "$tmp/source.zip" https://example.test/source.zip "$digest"; then exit 9; fi
+                payload='verified'
+                sd_fetch "$tmp/source.zip" https://example.test/source.zip "$digest"
+            """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_start_requires_socket_of_service_and_leaves_other_services_alone(self):
+        with TemporaryDirectory() as tmp:
+            import shlex
+            for state in ("matching", "wrong"):
+                with self.subTest(state=state):
+                    result = bash("sd_dir=" + shlex.quote(tmp) + "; mode=" + state + r"""
+                        sd_unit=$sd_dir/mock.unit
+                        touch "$sd_unit"
+                        for path in dnstt-server server.key server.pub; do echo fixture > "$sd_dir/$path"; done
+                        chmod +x "$sd_dir/dnstt-server"
+                        echo 0.0.0.0 > "$sd_dir/listen"
+                        active=0
+                        systemctl() {
+                            case "$1" in
+                                start) active=1; echo "START=$2" ;;
+                                stop) echo "STOP=$2" ;;
+                                is-active) (( active )) ;;
+                                show) echo 1729 ;;
+                            esac
+                        }
+                        sd_ssh_ready() { :; }
+                        sleep() { :; }
+                        ss() {
+                            (( active )) || return 0
+                            if [[ $mode == matching ]]; then echo 'users:(("dnstt",pid=1729,fd=4))'
+                            else echo 'users:(("other",pid=1730,fd=4))'; fi
+                        }
+                        sd_start
+                    """)
+                    self.assertIn("START=vps-manager-slowdns.service", result.stdout)
+                    self.assertEqual(result.returncode, 0 if state == "matching" else 1)
+                    self.assertEqual("STOP=vps-manager-slowdns.service" in result.stdout, state == "wrong")
+
+    def test_no_network_services_or_firewall_modified(self):
+        script = MODULE.read_text()
+        for forbidden in ("systemd-resolved", "killall", "iptables", "nft ", "ufw ", "systemctl enable"):
+            self.assertNotIn(forbidden, script)
+
+
+if __name__ == "__main__":
+    unittest.main()

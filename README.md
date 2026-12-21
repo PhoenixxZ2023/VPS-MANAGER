@@ -47,6 +47,28 @@ origem explícita, com confirmação e somente se o UFW já estiver ativo.
 O menu não ativa o UFW, não limpa regras existentes e não muda as políticas
 padrão. O bloqueio de torrents é opcional, e a opção 3 só consulta regras.
 
+## SlowDNS / DNSTT para OpenSSH
+
+Em **02 → 05 · SLOWDNS / DNSTT**, use **01 Preparar**, **02 Iniciar** e
+**04 Ver dados do perfil**. O módulo compila a
+[versão oficial DNSTT 20260501](https://www.bamsoftware.com/software/dnstt/),
+confere o SHA-256 do código-fonte e usa Go 1.21 ou superior. Se necessário,
+baixa temporariamente o compilador Go verificado em Linux AMD64 ou ARM64.
+Requer curl, unzip, tar, iproute2, util-linux e systemd com `LoadCredential`
+(Ubuntu 22.04 ou posterior). O OpenSSH fica em `127.0.0.1:22`.
+
+O módulo recusa uma porta UDP 53 ocupada sem parar outros serviços. Se
+apenas o resolvedor local usa um endereço de loopback, informe o IPv4
+atribuído à interface da VPS em vez de `0.0.0.0`. Em redes com NAT, esse
+IPv4 pode ser diferente do IP público. A regra de entrada UDP 53 deve ser
+administrada no firewall da VPS e no provedor. O instalador não toca no
+firewall nem habilita o serviço no boot.
+
+O serviço novo `vps-manager-slowdns.service` não substitui o legado
+`vps-slowdns.service` nem o **[22] FAST DNS**. Não rode dois servidores
+no mesmo IP/porta. Configure o cliente com a chave pública mostrada em
+**04** e com o domínio delegado. O login continua sendo o do OpenSSH.
+
 ## Guia do menu
 
 A opção **2** do menu principal abre o gerenciador de instalações e protocolos.
