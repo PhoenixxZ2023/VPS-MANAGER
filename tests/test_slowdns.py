@@ -76,9 +76,17 @@ class SlowDNS(unittest.TestCase):
             vmt_connections() { :; }
             vmt_run_program() { printf 'DISPATCH:%s %s\n' "$1" "$2"; }
         """
-        result = bash("menu_instaladores", "05\n00\n", prefix=prefix)
+        result = bash("menu_instaladores", "05\n23\n00\n", prefix=prefix)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("DISPATCH:Slowdns.sh --menu", result.stdout)
+        self.assertIn("DISPATCH:Slowdns.sh --newslow", result.stdout)
+        for width in (40, 100):
+            rendered = bash(f"COLUMNS={width}; menu_instaladores", "00\n", prefix=prefix)
+            self.assertEqual(rendered.returncode, 0, rendered.stderr)
+            rows = rendered.stdout.splitlines()
+            fast = next(i for i, row in enumerate(rows) if "[22]" in row and "FAST DNS" in row)
+            self.assertIn("[23] . NEW-SLOW (HTTP CUSTOM)", rows[fast + 1])
+            self.assertEqual(rows[fast].index("[22]"), rows[fast + 1].index("[23]"))
         for entry in ("menu.sh", "update/menu"):
             menu = (ROOT / entry).read_text()
             for file in ("menu_protocolos.sh", "Slowdns.sh"):
@@ -145,6 +153,7 @@ class SlowDNS(unittest.TestCase):
     def test_newslow_submenu_keeps_service_and_configuration_separate(self):
         result = bash(r"""
             set -e
+            vmt_init() { :; }
             sd_menu() {
                 [[ $sd_variant == newslow ]]
                 [[ $sd_service == vps-manager-newslow.service ]]
@@ -159,6 +168,20 @@ class SlowDNS(unittest.TestCase):
         self.assertIn("/newslow-managed/newslow -udp 0.0.0.0:53", result.stdout)
         self.assertIn("DynamicUser=yes", result.stdout)
         self.assertNotIn("-mtu", result.stdout)
+
+    def test_newslow_renders_the_manager_frame(self):
+        result = bash(r"""
+            source core/menu_theme.sh
+            systemctl() { return 0; }
+            sd_title='NEW-SLOW / HTTP CUSTOM'
+            COLUMNS=65 sd_newslow_render ''
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("┏", result.stdout)
+        self.assertIn("VPS-MANAGER  /  CIANO", result.stdout)
+        self.assertIn("STATUS: ATIVO", result.stdout)
+        self.assertIn("[01] . INSTALAR / PREPARAR", result.stdout)
+        self.assertIn("[07] . VER SHA-256 DO BINÁRIO", result.stdout)
 
     def test_newslow_rejects_arm_before_download(self):
         result = bash(r"""
