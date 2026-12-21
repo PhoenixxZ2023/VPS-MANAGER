@@ -280,7 +280,8 @@ sd_menu() {
 sd_newslow_render() {
     local i status style notice=$1
     local -a labels=('VOLTAR' 'INSTALAR / PREPARAR' 'INICIAR' 'PARAR'
-        'VER DADOS DO PERFIL' 'VER LOGS' 'REINICIAR' 'VER SHA-256 DO BINÁRIO')
+        'VER DADOS DO PERFIL' 'VER LOGS' 'REINICIAR' 'VER SHA-256 DO BINÁRIO'
+        'VER PACOTE ORIGINAL')
     vmt_init
     vmt_submenu_open
     vmt_submenu_title "$sd_title"
@@ -296,7 +297,7 @@ sd_newslow_render() {
     else
         printf ' STATUS: %s%s%s\n' "$style" "$status" "$VMT_RESET"
     fi
-    for i in 1 2 3 4 5 6 7 0; do
+    for i in 1 2 3 4 5 6 7 8 0; do
         if (( VMT_FRAME_WIDTH > 0 )); then
             vmt_submenu_choice "$i" "${labels[i]}"
         else
@@ -336,6 +337,10 @@ sd_newslow_view() {
             7|07)
                 if [[ -s $sd_dir/$sd_binary ]]; then sha256sum "$sd_dir/$sd_binary"
                 else sd_error "Prepare o serviço pela opção 01."; fi ;;
+            8|08)
+                printf '%s\n' 'Binário x86-64 e scripts originais:' \
+                    'https://github.com/PhoenixxZ2023/VPS-MANAGER/tree/main/vendor/new-slow' \
+                    'Para instalar pelo VPS-MANAGER, use a opção [01].' ;;
             0|00) return 0 ;;
             *) notice='Opção inválida.'; continue ;;
         esac

@@ -182,6 +182,16 @@ class SlowDNS(unittest.TestCase):
         self.assertIn("STATUS: ATIVO", result.stdout)
         self.assertIn("[01] . INSTALAR / PREPARAR", result.stdout)
         self.assertIn("[07] . VER SHA-256 DO BINÁRIO", result.stdout)
+        self.assertIn("[08] . VER PACOTE ORIGINAL", result.stdout)
+
+    def test_vendored_newslow_binary_matches_managed_installer_pin(self):
+        package = ROOT / "vendor/new-slow"
+        self.assertEqual(
+            {file.name for file in package.iterdir()},
+            {".gitignore", "README.md", "slowdns", "install.sh", "install-new-vps.sh", "manage.sh"},
+        )
+        digest = hashlib.sha256((package / "slowdns").read_bytes()).hexdigest()
+        self.assertIn(f"sd_newslow_digest={digest}\n", MODULE.read_text())
 
     def test_newslow_rejects_arm_before_download(self):
         result = bash(r"""
