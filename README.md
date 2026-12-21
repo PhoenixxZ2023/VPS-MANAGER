@@ -240,3 +240,9 @@ O setup pode oferecer a desativação do stub do `systemd-resolved` e libera UDP
 
 No LumeX, use o modo SlowDNS/DNSTT com o domínio, a chave pública do menu
 e as credenciais da conta SSH. Nunca informe a chave privada no app.
+
+### New-Slow (HTTP Custom)
+
+A opção experimental fica em **02 · Conexões e Protocolos → 05 · SlowDNS / DNSTT → 06 · New-Slow (HTTP Custom)**. Em Linux x86-64, **01** prepara o serviço sem iniciá-lo e **02** inicia. **04** exibe o subdomínio e somente a chave pública do New-Slow; **03** para apenas esse serviço. O binário vem do [repositório de origem](https://github.com/decodezsniff-art/New-Slow), com revisão fixa e verificação SHA-256. Os instaladores do projeto de origem não são executados.
+
+O New-Slow usa a porta UDP 53 e encaminha para o OpenSSH local em TCP 22. Use um subdomínio delegado ao servidor da sua VPS e a chave pública exibida nesse submenu. Na mesma interface/porta, não rode New-Slow, DNSTT oficial e FAST DNS ao mesmo tempo. O menu não para outros serviços, não altera o firewall e não inicia o serviço automaticamente. A integração é para teste com o HTTP Custom; não é uma garantia de compatibilidade com LumeX ou outros clientes DNSTT.

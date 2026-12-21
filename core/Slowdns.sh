@@ -6,6 +6,13 @@ umask 077
 sd_dir=/etc/vps-manager/slowdns-managed
 sd_service=vps-manager-slowdns.service
 sd_unit=/etc/systemd/system/$sd_service
+sd_variant=official
+sd_title='SLOWDNS / DNSTT'
+sd_description='VPS-MANAGER SlowDNS (DNSTT)'
+sd_binary=dnstt-server
+sd_mtu=' -mtu 1232'
+sd_newslow_revision=22871a933ebea6d0204b14016b5c24680780434f
+sd_newslow_digest=4a455c89e219cc7d045beaf425f3870a023056bbe593aeb9be55f2f2948f98b7
 sd_release=20260501
 sd_go_version=1.27.5
 sd_digest=a7b21d3d787570d9127643e360e150d2da7b33aa8039d0546a04dcfe8ee1864f
@@ -58,14 +65,14 @@ sd_generate_unit() {
     local domain=$1 addr=$2
     cat <<UNIT
 [Unit]
-Description=VPS-MANAGER SlowDNS (DNSTT)
+Description=$sd_description
 After=network.target ssh.service sshd.service
 
 [Service]
 Type=exec
 DynamicUser=yes
 LoadCredential=server.key:$sd_dir/server.key
-ExecStart=$sd_dir/dnstt-server -udp $addr:53 -privkey-file "\${CREDENTIALS_DIRECTORY}/server.key" -mtu 1232 $domain 127.0.0.1:22
+ExecStart=$sd_dir/$sd_binary -udp $addr:53 -privkey-file "\${CREDENTIALS_DIRECTORY}/server.key"$sd_mtu $domain 127.0.0.1:22
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
@@ -108,11 +115,41 @@ sd_select_go() {
     [[ -x $sd_go ]]
 }
 
+sd_generate_keys() {
+    local scratch=$1 stage=$2
+    if [[ $sd_variant != newslow ]]; then
+        "$stage/$sd_binary" -gen-key -privkey-file "$stage/server.key" -pubkey-file "$stage/server.pub"
+        return
+    fi
+
+    # Rode o gerador do binário de terceiros sem privilégios e sem acesso a dados do serviço.
+    chmod 0711 "$scratch" &&
+        install -m 0755 "$stage/$sd_binary" "$scratch/newslow" &&
+        install -d -o nobody -m 0700 "$scratch/keys" &&
+        timeout 15 runuser -u nobody -- setpriv --no-new-privs -- "$scratch/newslow" \
+            -gen-key -privkey-file "$scratch/keys/server.key" -pubkey-file "$scratch/keys/server.pub" &&
+        # Não leia arquivos por links criados pelo processo.
+        [[ -f $scratch/keys/server.key && ! -L $scratch/keys/server.key &&
+           -f $scratch/keys/server.pub && ! -L $scratch/keys/server.pub ]] &&
+        [[ $(stat -c '%u:%h' "$scratch/keys/server.key") == "$(id -u nobody):1" &&
+           $(stat -c '%u:%h' "$scratch/keys/server.pub") == "$(id -u nobody):1" ]] &&
+        install -m 0600 "$scratch/keys/server.key" "$stage/server.key" &&
+        install -m 0600 "$scratch/keys/server.pub" "$stage/server.pub"
+}
+
 sd_prepare() (
     local domain addr scratch stage unit_tmp tool sd_go
     [[ ! -e $sd_dir && ! -L $sd_dir && ! -e $sd_unit && ! -L $sd_unit ]] ||
         { sd_error "Módulo já preparado. Configuração e chaves não foram sobrescritas."; return 1; }
-    for tool in curl unzip tar sha256sum systemd-analyze; do
+    local -a deps=(curl sha256sum systemd-analyze)
+    if [[ $sd_variant == newslow ]]; then
+        [[ $(uname -m) == x86_64 ]] || { sd_error "New-Slow está disponível apenas para Linux x86-64."; return 1; }
+        deps+=(setpriv runuser)
+        id nobody >/dev/null 2>&1 || { sd_error "Conta local nobody ausente."; return 1; }
+    else
+        deps+=(unzip tar)
+    fi
+    for tool in "${deps[@]}"; do
         command -v "$tool" >/dev/null || { sd_error "Dependência ausente: $tool."; return 1; }
     done
     read -r -p "Subdomínio delegado ao túnel (ex.: dns.seudominio.com): " domain || return 1
@@ -128,21 +165,27 @@ sd_prepare() (
     stage=$(mktemp -d /etc/vps-manager/.slowdns.XXXXXX) || { rm -rf -- "$scratch"; return 1; }
     unit_tmp=
     trap 'rm -rf -- "$scratch" "$stage"; [[ -z $unit_tmp ]] || rm -f -- "$unit_tmp"' EXIT
-    printf 'Verificando e compilando DNSTT oficial %s...\n' "$sd_release"
-    sd_fetch "$scratch/source.zip" "https://www.bamsoftware.com/software/dnstt/dnstt-$sd_release.zip" "$sd_digest" &&
-        unzip -q "$scratch/source.zip" -d "$scratch" ||
-        { sd_error "Falha ao baixar ou validar o código-fonte do DNSTT."; return 1; }
-    sd_select_go "$scratch" || return 1
-    (
-        cd "$scratch/dnstt-$sd_release" || exit 1
-        export GOENV=off GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOFLAGS= GOPRIVATE= GONOSUMDB= GONOPROXY=
-        export GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org
-        export GOPATH="$scratch/gopath" GOCACHE="$scratch/gocache"
-        "$sd_go" build -mod=readonly -buildvcs=false -trimpath -o "$stage/dnstt-server" ./dnstt-server
-    ) || { sd_error "A compilação falhou. Nada foi instalado."; return 1; }
-    [[ -s $stage/dnstt-server ]] && chmod 0755 "$stage" "$stage/dnstt-server" ||
-        { sd_error "Compilação não produziu um executável."; return 1; }
-    "$stage/dnstt-server" -gen-key -privkey-file "$stage/server.key" -pubkey-file "$stage/server.pub" &&
+    if [[ $sd_variant == newslow ]]; then
+        printf 'Baixando New-Slow do repositório de origem e verificando SHA-256...\n'
+        sd_fetch "$stage/$sd_binary" "https://raw.githubusercontent.com/decodezsniff-art/New-Slow/$sd_newslow_revision/slowdns" "$sd_newslow_digest" ||
+            { sd_error "Falha ao baixar ou verificar o New-Slow."; return 1; }
+    else
+        printf 'Verificando e compilando DNSTT oficial %s...\n' "$sd_release"
+        sd_fetch "$scratch/source.zip" "https://www.bamsoftware.com/software/dnstt/dnstt-$sd_release.zip" "$sd_digest" &&
+            unzip -q "$scratch/source.zip" -d "$scratch" ||
+            { sd_error "Falha ao baixar ou validar o código-fonte do DNSTT."; return 1; }
+        sd_select_go "$scratch" || return 1
+        (
+            cd "$scratch/dnstt-$sd_release" || exit 1
+            export GOENV=off GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOFLAGS= GOPRIVATE= GONOSUMDB= GONOPROXY=
+            export GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org
+            export GOPATH="$scratch/gopath" GOCACHE="$scratch/gocache"
+            "$sd_go" build -mod=readonly -buildvcs=false -trimpath -o "$stage/dnstt-server" ./dnstt-server
+        ) || { sd_error "A compilação falhou. Nada foi instalado."; return 1; }
+    fi
+    [[ -s $stage/$sd_binary ]] && chmod 0755 "$stage" "$stage/$sd_binary" ||
+        { sd_error "Arquivo executável ausente."; return 1; }
+    sd_generate_keys "$scratch" "$stage" &&
         [[ -s $stage/server.key ]] &&
         grep -Eq '^[0-9a-fA-F]{64}$' "$stage/server.pub" &&
         chmod 0600 "$stage/server.key" "$stage/server.pub" &&
@@ -169,7 +212,7 @@ sd_prepare() (
 
 sd_start() {
     local addr pid sockets attempt started=0
-    [[ -f $sd_unit && -x $sd_dir/dnstt-server && -s $sd_dir/dnstt-server && -s $sd_dir/server.key && -s $sd_dir/server.pub ]] || { sd_error "Prepare o serviço pela opção 01."; return 1; }
+    [[ -f $sd_unit && -x $sd_dir/$sd_binary && -s $sd_dir/$sd_binary && -s $sd_dir/server.key && -s $sd_dir/server.pub ]] || { sd_error "Prepare o serviço pela opção 01."; return 1; }
     [[ -r $sd_dir/listen ]] || { sd_error "Configuração de escuta ausente."; return 1; }
     addr=$(< "$sd_dir/listen")
     sd_bind_valid "$addr" || { sd_error "IPv4 configurado não está disponível."; return 1; }
@@ -195,8 +238,8 @@ sd_start() {
 
 sd_data() {
     [[ -r $sd_dir/domain && -r $sd_dir/server.pub ]] || { sd_error "Serviço gerenciado ainda não instalado."; return 1; }
-    printf '\nSubdomínio DNSTT: %s\n' "$(< "$sd_dir/domain")"
-    printf 'Chave pública DNSTT: %s\n' "$(< "$sd_dir/server.pub")"
+    printf '\nSubdomínio do túnel: %s\n' "$(< "$sd_dir/domain")"
+    printf 'Chave pública do túnel: %s\n' "$(< "$sd_dir/server.pub")"
     printf 'Escuta: %s UDP 53 → OpenSSH local TCP 22\n' "$(< "$sd_dir/listen")"
 }
 
@@ -205,15 +248,19 @@ sd_menu() {
     (( EUID == 0 )) || { sd_error "Abra como administrador."; return 1; }
     command -v flock >/dev/null && command -v ss >/dev/null && command -v ip >/dev/null ||
         { sd_error "Dependências ausentes: flock (util-linux) ou ss/ip (iproute2)."; return 1; }
-    exec 9>/run/lock/vps-manager-slowdns.lock && flock -n 9 ||
-        { sd_error "Já há outro menu SlowDNS em execução."; return 1; }
+    if [[ $sd_variant == official ]]; then
+        exec 9>/run/lock/vps-manager-slowdns.lock && flock -n 9 ||
+            { sd_error "Já há outro menu SlowDNS em execução."; return 1; }
+    fi
     while :; do
-        printf '\nSLOWDNS / DNSTT\n'
+        printf '\n%s\n' "$sd_title"
         if systemctl is-active --quiet vps-slowdns.service; then
             printf '%s\n' 'Serviço legado em uso. Pare-o pelo systemctl antes de trocar; não será parado automaticamente.'
         fi
         systemctl is-active --quiet "$sd_service" && printf 'STATUS: ATIVO\n' || printf 'STATUS: PARADO OU NÃO INSTALADO\n'
-        printf '\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n[00] VOLTAR\n'
+        printf '\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n'
+        if [[ $sd_variant == official ]]; then printf '[06] NEW-SLOW (HTTP CUSTOM)\n'; fi
+        printf '[00] VOLTAR\n'
         read -r -p "OPÇÃO: " option || return 0
         case $option in
             1|01) sd_prepare ;;
@@ -221,9 +268,22 @@ sd_menu() {
             3|03) systemctl stop "$sd_service" ;;
             4|04) sd_data ;;
             5|05) journalctl -u "$sd_service" -n 30 --no-pager ;;
+            6|06) if [[ $sd_variant == official ]]; then sd_newslow_menu; else printf 'Opção inválida.\n'; fi ;;
             0|00) return 0 ;;
             *) printf 'Opção inválida.\n' ;;
         esac
     done
 }
+sd_newslow_menu() (
+    sd_variant=newslow
+    sd_title='NEW-SLOW / HTTP CUSTOM'
+    sd_description='VPS-MANAGER New-Slow (HTTP Custom)'
+    sd_binary=newslow
+    sd_mtu=
+    sd_dir=/etc/vps-manager/newslow-managed
+    sd_service=vps-manager-newslow.service
+    sd_unit=/etc/systemd/system/$sd_service
+    printf '\nTeste separado em Linux x86-64. O DNSTT oficial e o FAST DNS não serão parados.\n'
+    sd_menu
+)
 if [[ ${BASH_SOURCE[0]} == "$0" || ${1:-} == --menu ]]; then sd_menu; fi

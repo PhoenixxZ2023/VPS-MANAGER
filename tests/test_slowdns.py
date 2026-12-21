@@ -142,6 +142,53 @@ class SlowDNS(unittest.TestCase):
                     self.assertEqual(result.returncode, 0 if state == "matching" else 1)
                     self.assertEqual("STOP=vps-manager-slowdns.service" in result.stdout, state == "wrong")
 
+    def test_newslow_submenu_keeps_service_and_configuration_separate(self):
+        result = bash(r"""
+            set -e
+            sd_menu() {
+                [[ $sd_variant == newslow ]]
+                [[ $sd_service == vps-manager-newslow.service ]]
+                [[ $sd_dir == /etc/vps-manager/newslow-managed ]]
+                [[ $sd_unit == /etc/systemd/system/vps-manager-newslow.service ]]
+                sd_generate_unit dns.example.org 0.0.0.0
+            }
+            sd_newslow_menu
+            [[ $sd_variant == official && $sd_service == vps-manager-slowdns.service ]]
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/newslow-managed/newslow -udp 0.0.0.0:53", result.stdout)
+        self.assertIn("DynamicUser=yes", result.stdout)
+        self.assertNotIn("-mtu", result.stdout)
+
+    def test_newslow_rejects_arm_before_download(self):
+        result = bash(r"""
+            sd_variant=newslow
+            sd_dir=/nonexistent/test
+            sd_unit=/nonexistent/test.service
+            uname() { echo aarch64; }
+            sd_fetch() { echo "unexpected download"; }
+            sd_prepare
+        """)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("x86-64", result.stderr)
+        self.assertNotIn("unexpected download", result.stdout)
+
+    def test_newslow_uses_same_safe_udp_conflict_check(self):
+        result = bash(r"""
+            sd_variant=newslow
+            sd_dir=/nonexistent/test
+            sd_unit=/nonexistent/test.service
+            uname() { echo x86_64; }
+            id() { return 0; }
+            command() { return 0; }
+            ss() { echo 'UNCONN 0 0 0.0.0.0:53 0.0.0.0:*'; }
+            sd_fetch() { echo "unexpected download"; }
+            sd_prepare
+        """, "dns.example.org\n\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UDP 53 ocupada", result.stderr)
+        self.assertNotIn("unexpected download", result.stdout)
+
     def test_no_network_services_or_firewall_modified(self):
         script = MODULE.read_text()
         for forbidden in ("systemd-resolved", "killall", "iptables", "nft ", "ufw ", "systemctl enable"):
