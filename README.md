@@ -240,6 +240,11 @@ O setup pode oferecer a desativação do stub do `systemd-resolved` e libera UDP
 
 No LumeX, use o modo SlowDNS/DNSTT com o domínio, a chave pública do menu
 e as credenciais da conta SSH. Nunca informe a chave privada no app.
+No menu **02 GERENCIAR FAST DNS**, use **09 VER FINGERPRINT SSH** para
+consultar as chaves oferecidas pelo OpenSSH local configurado no túnel.
+A opção **10 SHA-256 DO BINÁRIO** mostra o checksum do arquivo instalado.
+São informações diferentes da chave pública DNSTT da opção 01.
+Essas consultas não reiniciam nem modificam serviços, chaves ou firewall.
 
 ### [23] NEW-SLOW (HTTP CUSTOM)
 

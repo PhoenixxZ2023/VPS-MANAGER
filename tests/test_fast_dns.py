@@ -175,6 +175,69 @@ class FastDnsTest(unittest.TestCase):
                 frame = [len(line) for line in r.stdout.splitlines() if line.startswith(("┏", "┣", "┃", "┗"))]
                 self.assertEqual(set(frame), {min(cols,64)} if cols >= 32 else set())
 
+    def test_identity_queries_via_menu(self):
+        setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+        body = setup.split("<<'MENU'\n", 1)[1].split("\nMENU\n", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = root / "slowdns.env"
+            config = 'SLOWDNS_UPSTREAM_ADDR="127.0.0.1:2222"\nSLOWDNS_BINARY="slowdns"\n'
+            env.write_text(config)
+            (root / "slowdns").write_bytes(b"installed binary fixture")
+            (root / "server.key").write_text("private-key-must-not-appear")
+            (root / "server.pub").write_text("DNSTT-public-key")
+            fingerprints = []
+            records = []
+            for algo in ("ecdsa", "ed25519", "rsa"):
+                path = root / algo
+                subprocess.run(["ssh-keygen", "-q", "-t", algo, "-N", "", "-f", str(path)], check=True)
+                public = path.with_suffix(".pub").read_text().split()
+                records.append("[127.0.0.1]:2222 " + " ".join(public[:2]))
+                fp = subprocess.check_output(["ssh-keygen", "-E", "sha256", "-lf", str(path.with_suffix(".pub"))], text=True).split()
+                fingerprints.append(f"{fp[-1]} {fp[1]}")
+            r = bash(r'''
+                records=$2; id() { echo 0; }
+                systemctl() {
+                    [[ "$1" == is-active ]] || { echo "UNEXPECTED SERVICE ACTION"; exit 90; }
+                    return 0
+                }
+                ssh-keyscan() {
+                    [[ "$*" == "-T 3 -p 2222 -t ecdsa,ed25519,rsa -- 127.0.0.1" ]] || exit 91
+                    printf '%s\n' "$records"
+                }
+                source <(printf '%s\n' "$1") <<< $'09\n\n10\n\n00'
+            ''',
+                body.replace("D=/root/slowdns", f"D={tmp}"), "\n".join(records))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for fp in fingerprints:
+                self.assertIn(fp, r.stdout)
+            self.assertIn(hashlib.sha256(b"installed binary fixture").hexdigest(), r.stdout)
+            self.assertIn("[09] . VER FINGERPRINT SSH", r.stdout)
+            self.assertIn("[10] . SHA-256 DO BINÁRIO", r.stdout)
+            self.assertNotIn("private-key-must-not-appear", r.stdout + r.stderr)
+            self.assertNotIn("UNEXPECTED SERVICE ACTION", r.stdout)
+            self.assertEqual(env.read_text(), config)
+
+    def test_identity_queries_reject_remote_or_untrusted_config(self):
+        setup = (ROOT / "core/fast-dns/setup.sh").read_text()
+        body = setup.split("<<'MENU'\n", 1)[1].split("\nMENU\n", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = 'SLOWDNS_UPSTREAM_ADDR="192.0.2.1:22"\nSLOWDNS_BINARY="server.key"\n'
+            (root / "slowdns.env").write_text(config)
+            (root / "server.key").write_text("private fixture")
+            r = bash(r'''
+                id() { echo 0; }
+                systemctl() { [[ "$1" == is-active ]] || exit 90; }
+                marker=$2/scanned; ssh-keyscan() { touch "$marker"; exit 91; }
+                source <(printf '%s\n' "$1") <<< $'09\n\n10\n\n00'
+            ''', body.replace("D=/root/slowdns", f"D={tmp}"), tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Destino SSH não local", r.stdout)
+            self.assertIn("Nome do binário não reconhecido", r.stdout)
+            self.assertFalse((root / "scanned").exists())
+            self.assertEqual((root / "slowdns.env").read_text(), config)
+
     def test_change_domain_via_menu(self):
         setup = (ROOT / "core/fast-dns/setup.sh").read_text()
         body = setup.split("<<'MENU'\n", 1)[1].split("\nMENU\n", 1)[0]
