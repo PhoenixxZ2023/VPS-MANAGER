@@ -129,9 +129,68 @@ sdns_screen() {
   sdns_row '[06] . ATUALIZAR/REINSTALAR'
   sdns_row '[07] . DESINSTALAR SERVIÇO' "$red"
   sdns_row '[08] . ALTERAR DOMÍNIO NS'
+  sdns_row '[09] . VER FINGERPRINT SSH'
+  sdns_row '[10] . SHA-256 DO BINÁRIO'
   sdns_row '[00] . VOLTAR'
   sdns_border ┗ ┛
   printf '%sFAST DNS › %sEscolha uma opção: ' "$ciano" "$reset"
+}
+# Consultas de identidade: valores do env são dados, nunca código.
+sdns_config_value() {
+  [[ -f "$D/slowdns.env" && ! -L "$D/slowdns.env" ]] || return 1
+  awk -v key="$1" '
+    index($0, key "=") == 1 { n++; value=substr($0, length(key)+2) }
+    END {
+      if (n != 1 || value == "") exit 1
+      if (value ~ /^"[^"]*"$/) value=substr(value,2,length(value)-2)
+      print value
+    }
+  ' "$D/slowdns.env"
+}
+sdns_ssh_fingerprint() {
+  local target host port keys fingerprints
+  target=$(sdns_config_value SLOWDNS_UPSTREAM_ADDR) || { echo 'Destino SSH não identificado.'; return 1; }
+  if [[ $target =~ ^(127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})$ ]]; then
+    host=${BASH_REMATCH[1]}; port=${BASH_REMATCH[2]}
+    host=${host#\[}; host=${host%\]}
+    [[ $host != localhost ]] || host=127.0.0.1
+  else
+    echo 'Destino SSH não local ou inválido. Consulte o fingerprint no console do servidor de destino.'
+    return 1
+  fi
+  (( port <= 65535 )) || { echo 'Porta SSH inválida.'; return 1; }
+  printf 'FINGERPRINT SHA256 DO SSH LOCAL (%s:%s)\n' "$host" "$port"
+  if ! command -v ssh-keyscan >/dev/null || ! command -v ssh-keygen >/dev/null; then
+    echo 'ssh-keyscan ou ssh-keygen indisponível.'; return 1
+  fi
+  keys=$(ssh-keyscan -T 3 -p "$port" -t ecdsa,ed25519,rsa -- "$host" 2>/dev/null) || :
+  fingerprints=$(printf '%s\n' "$keys" | ssh-keygen -E sha256 -lf - 2>/dev/null) || :
+  if [[ -z $fingerprints ]]; then
+    echo 'Nenhuma chave SSH recebida; confirme o serviço SSH local.'
+    return 1
+  fi
+  awk '
+    $2 ~ /^SHA256:[A-Za-z0-9+\/]+$/ && length($2)==50 &&
+      ($NF=="(ECDSA)" || $NF=="(ED25519)" || $NF=="(RSA)") && !seen[$2]++ {
+        printf "%s %s\n", $NF, $2
+        n++
+      }
+    END { if (!n) exit 1 }
+  ' <<< "$fingerprints" || { echo 'Nenhum fingerprint SSH reconhecido.'; return 1; }
+  echo 'Use no painel o fingerprint da chave SSH negociada pelo app.'
+  echo 'Não confunda com a chave pública DNSTT ou o SHA-256 do binário.'
+}
+sdns_binary_sha256() {
+  local binary hash
+  binary=$(sdns_config_value SLOWDNS_BINARY) || { echo 'Binário configurado não identificado.'; return 1; }
+  case "$binary" in
+    slowdns|slowdns-amd64|slowdns-386|slowdns-arm|slowdns-arm64) ;;
+    *) echo 'Nome do binário não reconhecido.'; return 1 ;;
+  esac
+  [[ -f "$D/$binary" && ! -L "$D/$binary" ]] || { echo 'Binário instalado não encontrado.'; return 1; }
+  hash=$(sha256sum -- "$D/$binary") || return 1
+  printf 'SHA-256 DO BINÁRIO INSTALADO (%s)\n%s\n' "$binary" "${hash%% *}"
+  echo 'Este hash verifica o arquivo; não é o fingerprint para login SSH.'
 }
 sdns_change_domain() (
   export LC_ALL=C
@@ -194,6 +253,8 @@ while true; do
     7|07) read -r -p "Remover o serviço? (s/n): " y
        [[ "$y" =~ ^[sSyY] ]] && bash "$D/install.sh" uninstall; read -r -p "Enter..." _ ;;
     8|08) sdns_change_domain; read -r -p "Enter..." _ ;;
+    9|09) sdns_ssh_fingerprint; read -r -p "Enter..." _ ;;
+    10) sdns_binary_sha256; read -r -p "Enter..." _ ;;
     0|00) exit 0 ;;
   esac
 done
