@@ -16,7 +16,7 @@ carregar_modulos() {
             else
                 wget -q --timeout=20 --tries=2 -O "$temporario" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/core/$arquivo" || { rm -f "$temporario"; return 1; }
             fi
-            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || ! bash -n "$temporario"; then
+            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
                 rm -f "$temporario"
                 echo "Módulo incompatível: $arquivo" >&2
                 return 1
@@ -25,7 +25,7 @@ carregar_modulos() {
         fi
         case "$arquivo" in
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -66,6 +66,10 @@ ab3d95581f8d7f9b6f103063cec713bdc9bff70d7385d50c839ee5707d2cb58d xray_manager.sh
 9086383173606c5e11b086761e18446bb2e9b2f0ee69fb857bcdfba4b3c5e60f turbo-multiproxy/menu.sh
 3eee0ccaf4023508721de73ba0edca7a789e523ff7b2b4dec77c99c1b3969c2f dtunnel/menu.sh
 c403be39885ef1cef1fe85ea27b771f0afc5a84d4ab876156d3e4f2410f5b03b bhttp_menu_ui.sh
+7b4b9ec4d494134174378dca8498f701cb36a462b408cb3779c5021543f901df xray/botvpsmanager.sh
+bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmanager.py
+2efb86f3d53207dc9a159c799bf14278e40e84969d153b9dce7934b8a9fb631f xray/provision
+34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433 xray/xray_accounts.py
 MODULOS
 }
 if [[ ${1:-} == --preparar-modulos ]]; then
@@ -145,7 +149,7 @@ elif [ "$SYS_LANG" == "pt" ]; then
 H_TITLE="🔧 ${PT_B}FERRAMENTAS E SISTEMA${PT_N}"
 H_OPT1="🤝 ${PT_B}GESTÃO DE REVENDEDORES${PT_N}"
 H_OPT2="⚙️ ${PT_B}GERENCIADOR DE DOMÍNIO E CERTIFICADOS SSL${PT_N}"
-H_OPT3="🤖 ${PT_B}VINCULAR BOT DO TELEGRAM${PT_N}"
+H_OPT3="🤖 ${PT_B}BOT OFICIAL DO TELEGRAM${PT_N}"
 H_OPT4="🤖 ${PT_B}ATIVAR AUTO-INÍCIO${PT_N}"
 H_OPT5="🖥️ ${PT_B}ESPECIFICAÇÕES E CAPACIDADE DA VPS${PT_N}"
 H_OPT6="🛡️ ${PT_B}GERENCIADOR DE FIREWALL (REGRAS E SEGURANÇA)${PT_N}"
@@ -709,7 +713,8 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
 read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
 }
 
-menu_bot() { bash /etc/vps-manager/core/xray/botxray.sh; }
+menu_bot() { bash "${VMT_PROGRAMS[xray/botvpsmanager.sh]}" "${VMT_PROGRAMS[xray/botvpsmanager.py]}" \
+    "${VMT_PROGRAMS[xray/provision]}" "${VMT_PROGRAMS[xray/xray_accounts.py]}"; }
 menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; vmt_run_program domain.sh; }
 menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
 menu_firewall() { vps_firewall_menu; }
