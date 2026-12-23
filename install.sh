@@ -167,7 +167,7 @@ for component in BHTTP.py bhttp_menu_ui.sh dtunnel/menu.sh dtunnel/server.py dtu
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
 mkdir -p /etc/vps-manager/core/xray
-for component in xray_manager.sh xray/{core_manager.sh,botxray.sh,botxray.py,xray_accounts.py,provision,LICENSE}; do
+for component in xray_manager.sh xray/{core_manager.sh,botvpsmanager.sh,botvpsmanager.py,botxray.sh,botxray.py,xray_accounts.py,provision,LICENSE}; do
     descargar "$REPO_BASE/core/$component" "/etc/vps-manager/core/$component" || exit 1
 done
 chmod 0755 /etc/vps-manager/core/xray/provision
