@@ -32,7 +32,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-eabea9425e1fb74cbab0c024449f2c200b7ff1cf4d11791c391de3129becc7c8 menu_theme.sh
+baecd30f07416dcf0d8540143c63fe12d1db73a9e068413b95535e1f6818d6e8 menu_theme.sh
 c2537c24dc6e2d727ec107e7925ced7979e7d54b086f229bb9bb18b307ece011 menu_lumex_checkuser.sh
 441905cc251b4dd025bb0535bdb50286e1aca0375f092c35b32642ded55803f1 menu_lxproto_checkuser.sh
 7a54cd14ffb51e3356909d1538122ef773a1e3d708ea8c47344b2dbabfd2227a menu_protocolos.sh
@@ -802,6 +802,7 @@ case $opcion in
 8) menu_herramientas ;;
 9) vmt_theme_menu || : ;;
 10) vps_lumex_checkuser_menu ;;
+11) menu_bot ;;
 88) uninstall_script ;;
 0) clear; exit 0 ;;
 *) echo -e "

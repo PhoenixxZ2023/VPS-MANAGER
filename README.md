@@ -92,10 +92,10 @@ Para configurar Xray e o bot:
 
 1. Em **Ferramentas e Sistema → Gestor de Domínio**, informe o domínio que aponta para a VPS.
 2. Abra **2 → 1 → Instalar/Configurar** e configure o transporte desejado, como WebSocket, gRPC ou XHTTP.
-3. Em **Ferramentas e Sistema → Bot Oficial do Telegram → 1. Instalar ou atualizar bot**, informe o token do BotFather e o ID numérico do administrador ou mantenha os dados existentes. Se o serviço legado estiver habilitado, o instalador pede confirmação antes de substituí-lo. A configuração antiga permanece no servidor; os revendedores do bot antigo não ganham acesso automático ao bot oficial.
+3. Em **Menu principal → 11. Bot Oficial do Telegram → 1. Instalar ou atualizar bot**, informe o token do BotFather e o ID numérico do administrador ou mantenha os dados existentes. Se o serviço legado estiver habilitado, o instalador pede confirmação antes de substituí-lo. A configuração antiga permanece no servidor; os revendedores do bot antigo não ganham acesso automático ao bot oficial.
 4. Em uma conversa privada, toque em **Iniciar** (ou envie `/start` uma vez). Use os botões **Criar usuário SSH** e **Criar usuário Xray**. Cada fluxo cria somente a conta escolhida. As demais opções, como renovação e backup de Xray, também são clicáveis.
 
-O bot oficial reutiliza a implementação do XRAY2026 adaptada ao VPS-MANAGER (`botvpsmanager.sh` e `botvpsmanager.py`). Em instalações existentes, execute **6. Atualizar Script** antes de abrir o menu do bot. Atualizar o script baixa os módulos; só a ação **Instalar ou atualizar bot** altera o serviço do Telegram.
+O bot oficial reutiliza a implementação do XRAY2026 adaptada ao VPS-MANAGER (`botvpsmanager.sh` e `botvpsmanager.py`). Em instalações existentes, execute **6. Atualizar Script** antes de abrir o menu do bot. Atualizar o script baixa os módulos; só a ação **Instalar ou atualizar bot** altera o serviço do Telegram. O atalho em **Ferramentas e Sistema → 3** também continua disponível.
 
 ## HCR e BHTTP em portas diretas
 

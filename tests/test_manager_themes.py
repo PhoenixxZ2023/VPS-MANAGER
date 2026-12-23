@@ -145,8 +145,36 @@ vmt_prompt main
                 for text in ("SSH ATIVO", "BHTTP", "STATUS DAS CONEXÕES", "HCR FORJADO"):
                     self.assertNotIn(text, out)
                 self.assertEqual(re.findall(r"^┃ +([0-9]{1,2}) {2}", out, re.M),
-                                 ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "88", "0"])
+                                 ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "88", "0"])
                 self.assertLess(out.index("VPS ›"), out.index("┗"))
+
+    def test_bot_shortcut_is_visible_in_all_themes(self):
+        code = r"""
+source core/menu_theme.sh
+vps_ssh_online_summary() { :; }
+theme=$1 cols=$2
+vmt_init() { VMT_THEME=$theme VMT_COLS=$cols; }
+SYS_LANG=pt
+vmt_main_view
+"""
+        for theme in ("ciano", "grade", "classico"):
+            for width in (32, 80):
+                with self.subTest(theme=theme, width=width):
+                    out = self.run_shell(code, args=(theme, width))
+                    self.assertRegex(out, r"11[.\]]? +BOT OFICIAL DO TELEGRAM")
+
+    def test_main_bot_shortcut_dispatches_to_the_existing_manager(self):
+        for entry in ("menu.sh", "update/menu"):
+            source = (ROOT / entry).read_text()
+            case = source[source.rindex("case $opcion in"):].split("\nesac", 1)[0] + "\nesac"
+            handler = re.search(r"^menu_bot\(\) \{.*?; \}", source, re.M | re.S).group()
+            out = self.run_shell(
+                'bash() { printf "%s\\n" "$@"; }; '
+                'declare -A VMT_PROGRAMS=([xray/botvpsmanager.sh]=official.sh '
+                '[xray/botvpsmanager.py]=official.py [xray/provision]=provision '
+                '[xray/xray_accounts.py]=accounts.py); IFS= read -r opcion\n'
+                + handler + "\n" + case, keys="11\n")
+            self.assertEqual(out.splitlines(), ["official.sh", "official.py", "provision", "accounts.py"])
 
     def test_main_never_queries_connection_status(self):
         out = self.run_shell(r"""
