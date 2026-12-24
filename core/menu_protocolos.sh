@@ -4,6 +4,36 @@ if ! declare -F vmt_init >/dev/null; then
     source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
 fi
 
+vmt_masterdns_lumex() (
+    set -eu
+    umask 077
+    local cmd=/usr/local/sbin/lumex-masterdns lib=/usr/local/lib/lumex-masterdns
+    local base="${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/core/masterdns"
+    local arch sha tmp version
+    case "$(uname -m)" in
+        x86_64) arch=amd64; sha=7010dc0a42a05c389baf1fd086a3d6db7aa039d603fa32aabfb5449dbf847051 ;;
+        aarch64|arm64) arch=arm64; sha=ec9d31f90abe310e2065093acb122e6fbee0bf7be4cf0fe673b5b58a0ae3b586 ;;
+        *) echo "MasterDNS requer amd64 ou arm64."; return 1 ;;
+    esac
+    local pyhash=ccc438956eea8298b2c51549cad747b2db29ad5690f89f921ee0a617e20929ac
+    python3 -I -c 'import sys;sys.exit(sys.version_info < (3,8))' || { echo "Requer Python 3.8+."; return 1; }
+    version=$(systemctl --version | awk 'NR==1{print $2}')
+    ((version>=247)) || { echo "Requer systemd 247+."; return 1; }
+    if ! printf '%s  %s\n' "$pyhash" "$cmd" "$sha" "$lib/server" | sha256sum --status -c - 2>/dev/null; then
+        tmp=$(mktemp -d) || return 1
+        trap 'rm -rf -- "$tmp"' EXIT
+        wget -q --timeout=30 --tries=2 -O "$tmp/masterdns.py" "$base/masterdns.py" &&
+        wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch" &&
+        printf '%s  %s\n' "$pyhash" "$tmp/masterdns.py" "$sha" "$tmp/server" | sha256sum -c - &&
+        mkdir -p "$lib" /usr/local/sbin &&
+        install -m 755 "$tmp/server" "$lib/.server.$$" &&
+        mv -fT "$lib/.server.$$" "$lib/server" &&
+        install -m 700 "$tmp/masterdns.py" "$cmd.$$" &&
+        mv -fT "$cmd.$$" "$cmd" || { echo "Falha ao obter ou validar o MasterDNS."; return 1; }
+    fi
+    "$cmd"
+)
+
 vmt_protocol_line() {
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
         vmt_box_line "$1"
@@ -23,7 +53,7 @@ vmt_protocol_choices() {
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
@@ -34,7 +64,7 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    for j in 22 23; do
+    for j in 22 23 24; do
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
@@ -56,12 +86,12 @@ vmt_protocol_choices() {
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
         printf -v padding '%*s' "$((cell+3))" ''
-        for j in 22 23; do
+        for j in 22 23 24; do
             vmt_protocol_line "$padding$(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
-        for (( i=1; i<=24; i++ )); do
-            left=$((i%24))
+        for (( i=1; i<=25; i++ )); do
+            left=$((i%25))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -138,6 +168,7 @@ case $hopt in
 21) btun_stack_menu || : ;;
 22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/setup.sh]}" || : ;;
 23) vmt_run_program Slowdns.sh --newslow || : ;;
+24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;

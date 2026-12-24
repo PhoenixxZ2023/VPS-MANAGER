@@ -2,6 +2,12 @@
 
 Painel de terminal para administrar contas SSH, conexões Xray e serviços de túnel em uma VPS Linux. Esta edição reúne o Core Manager do XRAY2026, o bot do Telegram, HCR v1 e v2, BHTTP DTunnel, TURBOProxy-VPN e TURBO MULTIPROXY. O comando de acesso ao painel é `menussh`.
 
+## MasterDNS LumeX 6.1.1
+
+Abra `menussh` → 02 → 24. No primeiro acesso, o menu baixa o módulo e verifica o SHA-256 antes de instalar. Requer Linux amd64 ou arm64, Python 3.8+ e systemd 247+. Selecione 01 para SSH ou 02 para SOCKS5. A opção 03 mostra os dados do aplicativo. Há uma instância por VPS. Trocar o modo exige confirmação e troca a chave.
+
+Confira a delegação NS e a disponibilidade da porta UDP 53. Não desligue o resolvedor do sistema para liberar a porta. Compartilhe a chave somente por canal privado. SOCKS5 não vincula o acesso a contas SSH individuais. Os binários usam MasterDnsVPN de Masterking32, revisão 4144e544d220681a8e8fe808855ac09dcd07c31c com ajustes LumeX. Consulte [a licença](core/masterdns/LICENSE-MasterDnsVPN).
+
 ## Instalação na VPS
 
 Use uma VPS nova baseada em Debian ou Ubuntu, com Bash, apt, systemd e acesso à internet. Entre como root e execute o mesmo instalador com **um** dos comandos abaixo no terminal da VPS. Os componentes são baixados diretamente do repositório.
