@@ -34,6 +34,32 @@ vmt_masterdns_lumex() (
     "$cmd"
 )
 
+vmt_router_lumex() (
+    set -eu
+    umask 077
+    local cmd=/usr/local/sbin/lumex-router tmp hash file answer
+    local base="${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/release/6.2.0}"
+    if [[ ! -x $cmd ]]; then
+        read -rp "Instalar o roteador sem ativar serviços? [s/N] " answer || return 1
+        [[ $answer == [sS] ]] || return 0
+        tmp=$(mktemp -d) || return 1
+        trap 'rm -rf -- "$tmp"' EXIT
+        mkdir -p "$tmp/core/router" || return 1
+        cat >"$tmp/router.sha256" <<'ROUTER620'
+2002c1c45c3d200f25525a227a0f3aeea5593a49fd36faec545963abb5e72851  instalar-roteador.sh
+cc73ad4411a3b8d72915d2ac2f5c7910d6fdb814f99232cfcc66f1dbcf730f13  core/router/exemplo.json
+bbca8239e0025281eafa83fd13a40d3829918b097f58f8d97b0f2cbd2cba15ea  core/router/router.py
+02a63ebfa3e21f91a3b603e5d77bd7b124903b4b4dc619b19f81bfffaa79ef33  core/router/gerenciar.sh
+c1a7d7a751f294dc4a22fa887238b3ce63120f6ae2b04f1183a4af597a67454a  core/router/lumex-router.service
+ROUTER620
+        while read -r hash file; do
+            wget -q --timeout=20 --tries=2 -O "$tmp/$file" "$base/$file" || { echo "Falha ao obter $file"; return 1; }
+        done <"$tmp/router.sha256"
+        (cd "$tmp" && sha256sum -c router.sha256 && bash instalar-roteador.sh --avulso) || return 1
+    fi
+    "$cmd"
+)
+
 vmt_protocol_line() {
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
         vmt_box_line "$1"
@@ -53,7 +79,7 @@ vmt_protocol_choices() {
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
@@ -64,7 +90,7 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    for j in 22 23 24; do
+    for j in 22 23 24 25; do
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
@@ -86,12 +112,12 @@ vmt_protocol_choices() {
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
         printf -v padding '%*s' "$((cell+3))" ''
-        for j in 22 23 24; do
+        for j in 22 23 24 25; do
             vmt_protocol_line "$padding$(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
-        for (( i=1; i<=25; i++ )); do
-            left=$((i%25))
+        for (( i=1; i<=26; i++ )); do
+            left=$((i%26))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -168,6 +194,7 @@ case $hopt in
 21) btun_stack_menu || : ;;
 22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/setup.sh]}" || : ;;
 23) vmt_run_program Slowdns.sh --newslow || : ;;
+25) vmt_router_lumex || read -rp "Falha ao abrir o roteador. Enter para voltar" ;;
 24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
 
 0) break ;;

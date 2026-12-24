@@ -1,0 +1,13 @@
+{
+ "bind":"127.0.0.1",
+ "routes":[
+  {"kind":"http","port":18080,"name":"ws.example.net","target":21001},
+  {"kind":"http","port":18080,"name":"ovpn.example.net","target":21002},
+  {"kind":"tls","port":18443,"name":"xray.example.net","target":21003},
+  {"kind":"tls","port":18443,"name":"ssh.example.net","target":21004},
+  {"kind":"dns","port":15353,"name":"slow.example.net","target":22001},
+  {"kind":"dns","port":15353,"name":"master.example.net","target":22002},
+  {"kind":"dns","port":15353,"name":"slip.example.net","target":22003},
+  {"kind":"dns","port":15353,"name":"soar.example.net","target":22004}
+ ]
+}

@@ -2,7 +2,15 @@
 
 Painel de terminal para administrar contas SSH, conexões Xray e serviços de túnel em uma VPS Linux. Esta edição reúne o Core Manager do XRAY2026, o bot do Telegram, HCR v1 e v2, BHTTP DTunnel, TURBOProxy-VPN e TURBO MULTIPROXY. O comando de acesso ao painel é `menussh`.
 
-## MasterDNS LumeX 6.1.1
+## LumeX 6.2.0 • Portas e DNS
+
+Abra `menussh` → 02 → 25. No primeiro acesso confirme a instalação opcional dos arquivos verificados por SHA-256. É necessário Python 3.9+ com systemd. Para instalar a partir da pasta completa, use `sudo bash instalar-roteador.sh --avulso` e abra `sudo /usr/local/sbin/lumex-router`.
+
+A instalação deixa o roteador desligado. Em 01 edite as rotas. O exemplo escuta em loopback e usa portas de teste. Em 02 simule e confira os conflitos. Em 03 confirme a aplicação somente após configurar serviços locais autenticados. O roteador usa Host HTTP, SNI TLS ou zona DNS. O HTTPS é repassado ao destino sem encerrar o TLS. A entrada DNS aceita UDP e TCP e o destino recebe UDP. Não exponha interfaces administrativas nem use o nome solicitado pelo cliente como autenticação.
+
+A opção 04 salva o diagnóstico em /etc/lumex-router/report.json. A 08 exporta a VPS SSH inativa e sem senha em /etc/lumex-router/vps.json. Abra esses arquivos em Servidores VPS no Painel LumeX. Para interromper e desabilitar o roteador, use 06. Para restaurar a configuração anterior, use 07.
+
+## MasterDNS LumeX
 
 Abra `menussh` → 02 → 24. No primeiro acesso, o menu baixa o módulo e verifica o SHA-256 antes de instalar. Requer Linux amd64 ou arm64, Python 3.8+ e systemd 247+. Selecione 01 para SSH ou 02 para SOCKS5. A opção 03 mostra os dados do aplicativo. Há uma instância por VPS. Trocar o modo exige confirmação e troca a chave.
 
