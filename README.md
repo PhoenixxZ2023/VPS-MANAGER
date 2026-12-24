@@ -2,7 +2,38 @@
 
 Painel de terminal para administrar contas SSH, conexões Xray e serviços de túnel em uma VPS Linux. Esta edição reúne o Core Manager do XRAY2026, o bot do Telegram, HCR v1 e v2, BHTTP DTunnel, TURBOProxy-VPN e TURBO MULTIPROXY. O comando de acesso ao painel é `menussh`.
 
-## LumeX 6.2.0 • Portas e DNS
+## LumeX 6.3.0 oficial • CheckUser 2.0
+
+No menu `menussh` → 10, use 01 para SSH, 03 para LXPROTO BHTTP/XHTTP e 04 para contas vinculadas. A API de códigos é opcional.
+
+## Sessão autenticada
+
+Em menussh → 10 configure o CheckUser SSH existente. O app usa o subsistema lumex-checkuser-v1 na sessão SSH. Contas sem esse subsistema ou sem limite reconhecido podem ficar sem resposta. A API de códigos é opcional.
+
+- Modos mantidos — SSH_DIRECT, SSH_BHTTP, SSH_HCR2, SSH_HCR_GAME, SSH_HCR_FORJADO.
+- Habilitados na 6.3.0 — SSH_PROXY, SSL_DIRECT, SSL_PROXY, SSH_BHTTP2, SSH_XHTTP, DNSTT, SLIPSTREAM, VAYDNS, SOAR e MASTERDNS em SSH. O transporte precisa concluir a autenticação SSH. A consulta não corrige falhas de rede ou login.
+- DTPROTO_BHTTP e DTPROTO_XHTTP continuam em /v1/checkuser com a prova da sessão LXPROTO. Minha conta reapresenta os dados do início daquela sessão. Desmarcar abertura automática oculta o aviso inicial, mas a prova continua sendo usada no login. Para SSH, a consulta manual busca os dados novamente.
+
+## Consulta independente por código
+
+Disponível para DTPROTO_TCP, V2RAY, VLESS, VMESS, TROJAN, SHADOWSOCKS, WIREGUARD, HYSTERIA1, HYSTERIA2, UDP_CUSTOM, OVPN_PROXY, OVPN_SSL, OVPN_TCP, OVPN_UDP, OVPN_WS, OVPN_WSS e MASTERDNS_SOCKS5.
+
+O administrador cadastra os dados separadamente. A API consulta o registro indicado pelo código, modo e ID do perfil. Não verifica a identidade no motor VPN, não sincroniza usuários, não encerra sessões e não impõe limites. Quem possui o código e conhece o perfil pode consultar aquele cadastro até revogação ou substituição. Vencimento é informativo. Não compartilhe códigos entre clientes.
+
+1. Na raiz deste repositório, use `sudo bash instalar-checkuser-v2.sh` em Linux com Python 3.9+, systemd e porta local 18444 livre. Acrescente `--avulso` para preservar o menu. A integração do menu exige menussh original da 6.2.0. O serviço inicia em 127.0.0.1 e lê /etc/lumex-checkuser-v2/accounts.json.
+2. Inclua o trecho de core/checkuser-v2/nginx.conf no bloco HTTPS do domínio, por exemplo na porta 2053 com certificado válido. Preserve /v1/checkuser. Confira `sudo nginx -t` antes de recarregar o Nginx. No painel, informe https://seu-dominio:2053/v2/account no campo de contas vinculadas.
+3. Em menussh → 10 → 04 emita o código, ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
+
+```bash
+sudo /usr/local/sbin/lumex-checkuser-v2 emitir VLESS vps-1 cliente01 --vence 2027-06-01 --limite 2 --plano Mensal
+sudo /usr/local/sbin/lumex-checkuser-v2 listar
+```
+
+Entregue o código em canal privado. O app solicita o código a cada consulta e não grava o valor. O serviço armazena apenas o hash do código. Reemitir para o mesmo modo, perfil e usuário invalida o anterior. Para revogar o exemplo use `sudo /usr/local/sbin/lumex-checkuser-v2 revogar VLESS/vps-1/cliente01`.
+
+Para retirar a API, remova o endereço no painel e o trecho do Nginx, valide e recarregue. Execute `sudo systemctl disable --now lumex-checkuser-v2`. Se o menu foi atualizado, restaure o backup informado pelo instalador. O cadastro permanece no disco.
+
+## Portas e DNS
 
 Abra `menussh` → 02 → 25. No primeiro acesso confirme a instalação opcional dos arquivos verificados por SHA-256. É necessário Python 3.9+ com systemd. Para instalar a partir da pasta completa, use `sudo bash instalar-roteador.sh --avulso` e abra `sudo /usr/local/sbin/lumex-router`.
 

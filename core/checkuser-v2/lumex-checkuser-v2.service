@@ -1,0 +1,17 @@
+[Unit]
+Description=LumeX CheckUser 2.0
+After=network.target
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/sbin/lumex-checkuser-v2 serve
+User=lumex-cu2
+Group=lumex-cu2
+Restart=on-failure
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+[Install]
+WantedBy=multi-user.target

@@ -420,8 +420,8 @@ vps_lumex_checkuser_menu() {
         if vps_lxcu_on; then status='ON'; label='DESATIVAR CHECKUSER'; fi
         if ! vps_lxcu_ready && [[ $status == OFF ]]; then status='NÃO INSTALADO'; fi
         vmt_submenu_info "CheckUser global: $status"
-        vmt_submenu_info 'SSH direto e SSH + BHTTP clássico · sem porta nova.'
-        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP'
+        vmt_submenu_info 'Sessões SSH · sem porta nova. API 2.0 opcional.'
+        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP' 4 'MINHA CONTA · CÓDIGOS 2.0'
         vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
         vmt_prompt
         IFS= read -r choice || return 0
@@ -453,6 +453,38 @@ vps_lumex_checkuser_menu() {
                 fi
                 vps_ssh_pause ;;
             3) vps_lxproto_menu ;;
+            4)
+                vps_ssh_form_start 'MINHA CONTA · CHECKUSER 2.0'
+                if [[ ! -x /usr/local/sbin/lumex-checkuser-v2 ]]; then
+                    echo 'Instale com bash instalar-checkuser-v2.sh no pacote da VPS.'
+                else
+                    local op modo perfil usuario vence limite plano registro
+                    local -a extra=()
+                    echo '[01] EMITIR OU SUBSTITUIR CÓDIGO  [02] LISTAR  [03] REVOGAR  [0] VOLTAR'
+                    read -rp 'Opção: ' op || return 0
+                    case "$op" in
+                        1|01)
+                            /usr/local/sbin/lumex-checkuser-v2 emitir -h
+                            read -rp 'Modo: ' modo || return 0
+                            read -rp 'ID do perfil: ' perfil || return 0
+                            read -rp 'Usuário: ' usuario || return 0
+                            read -rp 'Primeiro dia vencido AAAA-MM-DD (opcional): ' vence || return 0
+                            read -rp 'Limite (opcional): ' limite || return 0
+                            read -rp 'Plano (opcional): ' plano || return 0
+                            [[ -z $limite ]] || extra+=(--limite "$limite")
+                            read -rp 'Invalidar código anterior e emitir novo? [s/N] ' confirm || return 0
+                            if [[ $confirm =~ ^[sS]$ ]];then
+                                /usr/local/sbin/lumex-checkuser-v2 emitir "$modo" "$perfil" "$usuario" --vence "$vence" --plano "$plano" "${extra[@]}" || echo 'Erro ao emitir.'
+                            fi ;;
+                        2|02) /usr/local/sbin/lumex-checkuser-v2 listar ;;
+                        3|03)
+                            read -rp 'Registro MODO/PERFIL/USUARIO: ' registro || return 0
+                            read -rp 'Revogar? [s/N] ' confirm || return 0
+                            if [[ $confirm =~ ^[sS]$ ]];then /usr/local/sbin/lumex-checkuser-v2 revogar "$registro" || echo 'Erro ao revogar.';fi ;;
+                        *) continue ;;
+                    esac
+                fi
+                vps_ssh_pause ;;
         esac
     done
 }
