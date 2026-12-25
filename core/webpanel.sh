@@ -54,12 +54,26 @@ except (AssertionError, ValueError, TypeError, KeyError, OSError, AttributeError
 
 vps_wp_new_auth() {
     local dest=$1 user pass confirm
-    IFS= read -r -p 'Usuário administrador: ' user || return 1
-    IFS= read -rs -p 'Nova senha (mín. 12 caracteres): ' pass || return 1; echo
-    IFS= read -rs -p 'Repita a senha: ' confirm || return 1; echo
-    [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ && ${#pass} -ge 12 && ${#pass} -le 256 && $pass == "$confirm" ]] || {
-        echo 'Usuário ou senha inválidos, ou senhas diferentes.'; return 1;
-    }
+    while true; do
+        IFS= read -r -p 'Usuário administrador: ' user || return 1
+        [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ ]] && break
+        echo 'Usuário inválido: use 1 a 64 letras, números, ponto, hífen ou sublinhado, sem espaços.'
+    done
+    while true; do
+        IFS= read -rs -p 'Nova senha (12 a 256 caracteres; digitação oculta): ' pass || return 1
+        echo
+        if (( ${#pass} < 12 || ${#pass} > 256 )); then
+            echo 'A senha precisa ter entre 12 e 256 caracteres. Tente novamente.'
+            continue
+        fi
+        while true; do
+            IFS= read -rs -p 'Repita a senha (Enter sozinho para escolher outra): ' confirm || return 1
+            echo
+            [[ -n $confirm ]] || break
+            [[ $pass == "$confirm" ]] && break 2
+            echo 'As senhas não coincidem. Repita a confirmação ou pressione Enter para trocar a senha.'
+        done
+    done
     printf '%s\n%s' "$user" "$pass" | python3 -c '
 import base64, hashlib, json, secrets, sys
 u, p=sys.stdin.read().split("\n",1)
@@ -98,10 +112,14 @@ vps_wp_replace() {
     fi
 }
 
+vps_wp_valid_port() {
+    [[ $1 =~ ^[1-9][0-9]{3,4}$ && $1 -ge 1024 && $1 -le 65535 ]]
+}
+
 vps_wp_apply() (
     local mode=$1 port=${2:-} stage unit=/etc/systemd/system/vps-webpanel.service
     local base=/etc/vps-manager dir=/etc/vps-manager/webpanel answer generation legacy=0 was_active=0
-    local committed=1 i fd dropins
+    local committed=1 i fd dropins default_port candidate
     (( EUID == 0 )) || { echo 'Execute como root.'; return 1; }
     umask 077
     [[ ! -L $base && ! -L $dir && ! -L $unit && ! -L $base/panel_auth.json ]] || {
@@ -120,11 +138,17 @@ vps_wp_apply() (
     fi
     if [[ $mode == port && ! -f $unit ]]; then echo 'Instale o painel primeiro.'; return 1; fi
     if [[ -z $port ]]; then
-        port=$(sed -nE 's/^PANEL_PORT=([0-9]{4,5})$/\1/p' "$dir/panel-local.env" 2>/dev/null) || port=
-        [[ -n $port ]] || port=8181
+        default_port=$(sed -nE 's/^PANEL_PORT=([0-9]{4,5})$/\1/p' "$dir/panel-local.env" 2>/dev/null) || default_port=
+        vps_wp_valid_port "$default_port" || default_port=8181
+        while true; do
+            IFS= read -r -p "Porta local [${default_port}] (Enter mantém): " candidate || return 1
+            port=${candidate:-$default_port}
+            vps_wp_valid_port "$port" && break
+            echo 'Porta inválida: digite um número de 1024 a 65535.'
+        done
     fi
-    [[ $port =~ ^[1-9][0-9]{3,4}$ && $port -ge 1024 && $port -le 65535 ]] ||
-        { echo 'Porta inválida: use 1024 a 65535.'; return 1; }
+    vps_wp_valid_port "$port" ||
+        { echo 'Porta inválida: digite um número de 1024 a 65535.'; return 1; }
     printf 'Ativar painel apenas em 127.0.0.1:%s?\n' "$port"
     IFS= read -r -p 'Confirmar [s/N]? ' answer || return 1
     [[ $answer == [sS] ]] || { echo 'Cancelado.'; return 0; }
@@ -156,6 +180,7 @@ vps_wp_apply() (
     vps_wp_fetch "$stage/app.py" || { echo 'Falha no download ou na integridade. Painel anterior mantido.'; return 1; }
     vps_wp_deps || return 1
     if [[ -f $base/panel_auth.json ]] && vps_wp_hash_valid "$base/panel_auth.json"; then
+        echo 'Mantendo o usuário e a senha atuais do painel.'
         cp -- "$base/panel_auth.json" "$stage/auth.json" || return 1
     else
         vps_wp_new_auth "$stage/auth.json" || return 1
@@ -189,6 +214,7 @@ vps_wp_apply() (
 menu_webpanel_gestion() {
     local choice port
     while true; do
+        clear 2>/dev/null || :
         $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
             printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n0. VOLTAR\n'
         )
