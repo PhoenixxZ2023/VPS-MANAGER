@@ -11,6 +11,7 @@ import re
 import json
 import time
 import hmac
+import ipaddress
 import hashlib
 import secrets
 import uuid
@@ -292,6 +293,26 @@ def render_toasts():
 # ──────────────────────────────────────────────────────────────
 #  AUTENTICACIÓN + ANTI FUERZA BRUTA + CSRF + CABECERAS
 # ──────────────────────────────────────────────────────────────
+# Confia no IP informado apenas pelo vhost Nginx local com uma credencial
+# privada. Outros túneis e acessos locais continuam com o IP da conexão.
+@app.before_request
+def trusted_nginx_client():
+    env = request.environ
+    peer = env.get("REMOTE_ADDR")
+    identity = env.pop("HTTP_X_VPS_MANAGER_CLIENT_IP", "")
+    presented = env.pop("HTTP_X_VPS_MANAGER_PROXY_TOKEN", "")
+    if peer != "127.0.0.1" or not re.fullmatch(r"[0-9a-f]{64}", presented) or len(identity) > 45:
+        return
+    try:
+        with open(os.path.join(BASE_DIR, "webpanel", "nginx-proxy.token"), encoding="ascii") as f:
+            expected = f.read(66).strip()
+        if re.fullmatch(r"[0-9a-f]{64}", expected) and hmac.compare_digest(expected, presented):
+            request.remote_addr = str(ipaddress.ip_address(identity))
+            env["REMOTE_ADDR"] = request.remote_addr
+    except (OSError, ValueError, UnicodeError):
+        return
+
+
 MAX_FAILS = 5
 LOCK_SECS = 600
 FAILS = {}  # ip -> (intentos, primer_intento)
