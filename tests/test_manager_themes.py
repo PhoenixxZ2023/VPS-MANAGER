@@ -211,7 +211,7 @@ done
         self.assertNotIn("STATUS DAS CONEXÕES", out)
         self.assertNotIn("BHTTP", out)
 
-    def test_protocol_shortcuts_pair_1_to_10_with_11_to_20(self):
+    def test_protocol_shortcuts_balance_13_per_column(self):
         code = r"""
 source core/menu_protocolos.sh
 VMT_THEME=$2 VMT_COLS=$1
@@ -225,7 +225,7 @@ vmt_protocol_choices
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
                     if width >= 70:
-                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21], [22], [23], [24], [25]]
+                        expected = [[i, i + 13] for i in range(1, 13)] + [[13, 0]]
                     else:
                         expected = [[i] for i in range(1, 26)] + [[0]]
                     self.assertEqual(rows, expected, out)
@@ -262,10 +262,11 @@ menu_instaladores
                 self.assertLess(out.index("VPS ›"), out.index("┗"))
                 if width >= 70:
                     pairs = [line for line in lines if len(re.findall(r"\[[0-9]{2}\]", line)) == 2]
-                    self.assertEqual(len(pairs), 11)
+                    self.assertEqual(len(pairs), 13)
                     self.assertTrue(all("│" not in line for line in pairs), out)
                     self.assertEqual(len({line.rfind("[") for line in pairs}), 1, out)
-                    self.assertRegex(pairs[-1], r"\[00\].* {3,}\[21\]")
+                    self.assertRegex(pairs[-2], r"\[12\].* {3,}\[25\]")
+                    self.assertRegex(pairs[-1], r"\[13\].* {3,}\[00\]")
 
     def test_protocol_menu_only_shows_running_services(self):
         out = self.run_shell(r"""

@@ -73,7 +73,7 @@ vmt_protocol_choice() {
 }
 
 vmt_protocol_choices() {
-    local i j left left_width=0 right_width=0 n cell padding head row rest cut
+    local i j left split=13 left_width=0 right_width=0 n cell padding head row rest cut
     local -a labels=(
         "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER XRAY2026' 'OPENVPN'
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
@@ -83,14 +83,11 @@ vmt_protocol_choices() {
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
-    for (( i=1; i<=11; i++ )); do
-        left=$((i%11)) j=$((i+10))
+    # 01–13 à esquerda; 14–25 e, por último, 00 à direita.
+    for (( i=1; i<=split; i++ )); do
+        left=$i j=$(((i+split)%26))
         n=${#labels[left]}
         (( left_width >= n )) || left_width=$n
-        n=${#labels[j]}
-        (( right_width >= n )) || right_width=$n
-    done
-    for j in 22 23 24 25; do
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
@@ -106,14 +103,10 @@ vmt_protocol_choices() {
         vmt_heading "$head"
     fi
     if (( cell+right_width+prefix+3 <= available )); then
-        for (( i=1; i<=11; i++ )); do
-            left=$((i%11)) j=$((i+10))
+        for (( i=1; i<=split; i++ )); do
+            left=$i j=$(((i+split)%26))
             printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
-        done
-        printf -v padding '%*s' "$((cell+3))" ''
-        for j in 22 23 24 25; do
-            vmt_protocol_line "$padding$(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
         for (( i=1; i<=26; i++ )); do
