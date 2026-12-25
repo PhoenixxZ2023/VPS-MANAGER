@@ -21,8 +21,8 @@ Disponível para DTPROTO_TCP, V2RAY, VLESS, VMESS, TROJAN, SHADOWSOCKS, WIREGUAR
 O administrador cadastra os dados separadamente. A API consulta o registro indicado pelo código, modo e ID do perfil. Não verifica a identidade no motor VPN, não sincroniza usuários, não encerra sessões e não impõe limites. Quem possui o código e conhece o perfil pode consultar aquele cadastro até revogação ou substituição. Vencimento é informativo. Não compartilhe códigos entre clientes.
 
 1. Em Linux com Python 3.9+ e systemd, abra `menussh` → 10 → 04. A primeira abertura baixa, verifica e ativa a API em 127.0.0.1 na porta 18444. Os cadastros ficam em /etc/lumex-checkuser-v2/accounts.json. A opção volta a ativar o serviço se estiver parado.
-2. Inclua o trecho de core/checkuser-v2/nginx.conf no bloco HTTPS do domínio, por exemplo na porta 2053 com certificado válido. Preserve /v1/checkuser. Confira `sudo nginx -t` antes de recarregar o Nginx. No painel, informe https://seu-dominio:2053/v2/account no campo de contas vinculadas.
-3. Em menussh → 10 → 04 emita o código, ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
+2. Para publicar as duas APIs usando o certificado do painel, veja HTTPS automático abaixo. Para servidores com proxy próprio, integre manualmente core/checkuser-v2/nginx.conf no bloco HTTPS existente.
+3. Em `menussh` → 10 → 04 → 01 selecione o número do protocolo (01 a 17), ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
 
 ```bash
 sudo /usr/local/sbin/lumex-checkuser-v2 emitir VLESS vps-1 cliente01 --vence 2027-06-01 --limite 2 --plano Mensal
@@ -30,6 +30,14 @@ sudo /usr/local/sbin/lumex-checkuser-v2 listar
 ```
 
 Entregue o código em canal privado. O app solicita o código a cada consulta e não grava o valor. O serviço armazena apenas o hash do código. Reemitir para o mesmo modo, perfil e usuário invalida o anterior. Para revogar o exemplo use `sudo /usr/local/sbin/lumex-checkuser-v2 revogar VLESS/vps-1/cliente01`.
+
+### HTTPS automático das duas APIs
+
+Atualize em `menussh` → 06 e abra **10 → 05** com as duas APIs locais ativas. A opção aplica a configuração da porta TCP 2053. Ela requer o site Nginx padrão /etc/nginx/sites-enabled/lumex-panel-https com um domínio, certificado válido e resposta 204 em /readyz na 443. Preserva o site original e recusa configurações externas na porta 2053.
+
+O arquivo gerenciado é /etc/nginx/conf.d/lumex-checkuser-2053.conf. O instalador valida o Nginx, recarrega o serviço e testa localmente as duas rotas HTTPS sem credenciais. Espera 401 em /v1/checkuser e 403 em /v2/account. Se a validação falhar, restaura o arquivo anterior. Repita a opção 05 ao trocar o domínio ou o caminho do certificado.
+
+Cadastre as duas URLs exibidas nos campos correspondentes do Painel LumeX. A validação local não cobre DNS público, firewall, proxy externo nem regras do provedor. Mantenha 18443 e 18444 em loopback. Para retirar o HTTPS gerenciado, mova o arquivo gerado para fora de conf.d e execute `nginx -t && systemctl reload nginx`. Isso remove o acesso externo às duas rotas.
 
 Para retirar a API, remova o endereço no painel e o trecho do Nginx, valide e recarregue. Execute `sudo systemctl disable --now lumex-checkuser-v2`. Se o menu foi atualizado, restaure o backup informado pelo instalador. O cadastro permanece no disco.
 
@@ -262,7 +270,7 @@ O CheckUser informa o limite; não altera a regra de limite de conexões.
 
 Atualize o menu em `menussh` → 06. Em Linux x86_64, escolha **10 → 03 → 01** para instalar e ativar. O instalador prepara o núcleo local do BTUN Completo se estiver ausente, verifica o pacote por SHA-256 e habilita a API no boot. O teste local exige HTTP 401 sem credencial. Se houver um núcleo ou perfil LXPROTO rodando na primeira instalação, pare-o em 02 → 21. O BHTTP SSH pode permanecer ligado.
 
-O submenu 02 liga ou desliga a API. A instalação não inicia perfis de túnel nem modifica o firewall ou o Nginx. Com o aviso de perfil pendente, configure e inicie o transporte desejado em 02 → 21. Use o modelo nginx-location.conf de /usr/local/lib/lumex-lxproto-checkuser para publicar o caminho /v1/checkuser via HTTPS no domínio do painel, por exemplo na porta 2053. A porta 18443 deve permanecer local. O cliente 6.3.0 usa a prova da sessão, sem token digitado. As opções 03/04 do submenu LXPROTO destinam-se ao cliente legado.
+O submenu 02 liga ou desliga a API. A instalação não inicia perfis de túnel nem modifica o firewall ou o Nginx. Com o aviso de perfil pendente, configure e inicie o transporte desejado em 02 → 21. Use 10 → 05 para publicar as duas APIs ou o modelo nginx-location.conf de /usr/local/lib/lumex-lxproto-checkuser para integrar apenas /v1/checkuser ao seu próprio proxy. A porta 18443 deve permanecer local. O cliente 6.3.0 usa a prova da sessão, sem token digitado. As opções 03/04 do submenu LXPROTO destinam-se ao cliente legado.
 
 ### [22] FAST DNS (SlowDNS/DNSTT)
 

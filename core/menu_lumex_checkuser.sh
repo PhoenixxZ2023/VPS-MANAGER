@@ -408,6 +408,77 @@ vps_lxcu_sync() (
     return 0
 )
 
+vps_cu_choose_mode() {
+    local -n selected_mode=$1
+    local choice idx
+    local -a modes=(DTPROTO_TCP V2RAY VLESS VMESS TROJAN SHADOWSOCKS WIREGUARD HYSTERIA1 HYSTERIA2 UDP_CUSTOM OVPN_PROXY OVPN_SSL OVPN_TCP OVPN_UDP OVPN_WS OVPN_WSS MASTERDNS_SOCKS5)
+    local -a names=('LXPROTO TCP' V2RAY VLESS VMESS TROJAN SHADOWSOCKS WIREGUARD 'HYSTERIA 1' 'HYSTERIA 2' 'UDP CUSTOM' 'OPENVPN PROXY' 'OPENVPN SSL' 'OPENVPN TCP' 'OPENVPN UDP' 'OPENVPN WS' 'OPENVPN WSS' 'MASTERDNS SOCKS5')
+    local -a options=()
+    for idx in "${!names[@]}"; do options+=("$((idx+1))" "${names[idx]}"); done
+    while :; do
+        [[ ! -t 1 ]] || clear
+        vmt_init; vmt_submenu_open; vmt_submenu_title 'MINHA CONTA · PROTOCOLO'
+        vmt_group 'ESCOLHA O MODO DO PERFIL' "${options[@]}"
+        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR'
+        vmt_prompt; IFS= read -r choice || return 1
+        vmt_after_box_input; vmt_normalize_choice choice
+        [[ $choice != 0 ]] || return 1
+        if [[ $choice =~ ^([1-9]|1[0-7])$ ]]; then
+            selected_mode=${modes[choice-1]}
+            return 0
+        fi
+        vps_ssh_notice error 'Escolha um número de 01 a 17.'
+    done
+}
+
+vps_cu_accounts() {
+    local op modo perfil usuario vence limite plano registro confirm
+    local cli=/usr/local/sbin/lumex-checkuser-v2
+    local -a extra
+    vps_cu2_auto || { vps_ssh_notice error 'Falha ao preparar a API de contas.'; vps_ssh_pause; return; }
+    while :; do
+        [[ ! -t 1 ]] || clear
+        vmt_init; vmt_submenu_open; vmt_submenu_title 'MINHA CONTA · CHECKUSER 2.0'
+        vmt_submenu_info 'Códigos individuais por perfil e protocolo'
+        vmt_group 'GERENCIAMENTO' 1 'EMITIR OU SUBSTITUIR CÓDIGO' 2 'LISTAR CONTAS' 3 'REVOGAR CÓDIGO'
+        vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO CHECKUSER'
+        vmt_prompt; IFS= read -r op || return 0
+        vmt_after_box_input; vmt_normalize_choice op
+        case $op in
+            0) return 0 ;;
+            1)
+                vps_cu_choose_mode modo || continue
+                vps_ssh_form_start "EMITIR CÓDIGO · $modo"
+                extra=()
+                vps_ssh_ask perfil 'ID DO PERFIL NO PAINEL:' || continue
+                vps_ssh_ask usuario 'USUÁRIO:' || continue
+                vps_ssh_ask vence 'PRIMEIRO DIA VENCIDO (AAAA-MM-DD OU ENTER):' || continue
+                vps_ssh_ask limite 'LIMITE DE CONEXÕES (OU ENTER):' || continue
+                vps_ssh_ask plano 'PLANO (OU ENTER):' || continue
+                if [[ ! $perfil =~ ^[A-Za-z0-9_.-]{1,96}$ || ! $usuario =~ ^[A-Za-z0-9_.-]{1,32}$ ||
+                      ( -n $limite && ! $limite =~ ^[1-9][0-9]{0,4}$ ) ]]; then
+                    vps_ssh_notice error 'Perfil, usuário ou limite inválido.'
+                else
+                    [[ -z $limite ]] || extra+=("--limite=$limite")
+                    vps_ssh_ask confirm 'Emitir e invalidar o código anterior desta conta? [s/N]' || continue
+                    [[ $confirm =~ ^[sS]$ ]] || continue
+                    "$cli" emitir "--vence=$vence" "--plano=$plano" "${extra[@]}" -- "$modo" "$perfil" "$usuario" ||
+                        vps_ssh_notice error 'Falha na emissão. Confira os dados.'
+                fi ;;
+            2) vps_ssh_form_start 'CONTAS VINCULADAS'; "$cli" listar ;;
+            3)
+                vps_ssh_form_start 'REVOGAR CÓDIGO'
+                "$cli" listar
+                vps_ssh_ask registro 'REGISTRO (MODO/PERFIL/USUÁRIO):' || continue
+                vps_ssh_ask confirm 'Revogar o código deste registro? [s/N]' || continue
+                [[ $confirm =~ ^[sS]$ ]] || continue
+                "$cli" revogar -- "$registro" || vps_ssh_notice error 'Falha ao revogar.' ;;
+            *) continue ;;
+        esac
+        vps_ssh_pause
+    done
+}
+
 vps_lumex_checkuser_menu() {
     local VMT_SCREEN=lumex-checkuser VMT_SUBMENU=1 VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
     local choice confirm status label
@@ -421,7 +492,7 @@ vps_lumex_checkuser_menu() {
         if ! vps_lxcu_ready && [[ $status == OFF ]]; then status='NÃO INSTALADO'; fi
         vmt_submenu_info "CheckUser global: $status"
         vmt_submenu_info 'Sessões SSH · sem porta nova. API 2.0 opcional.'
-        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP' 4 'MINHA CONTA · INSTALAR E GERIR CÓDIGOS 2.0'
+        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP' 4 'MINHA CONTA · CÓDIGOS 2.0' 5 'CONFIGURAR HTTPS AUTOMÁTICO · 2053'
         vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
         vmt_prompt
         IFS= read -r choice || return 0
@@ -453,37 +524,12 @@ vps_lumex_checkuser_menu() {
                 fi
                 vps_ssh_pause ;;
             3) vps_lxproto_menu ;;
-            4)
-                vps_ssh_form_start 'MINHA CONTA · CHECKUSER 2.0'
-                if ! vps_cu2_auto; then
-                    vps_ssh_notice error 'Não foi possível ativar a API de contas vinculadas.'
-                else
-                    local op modo perfil usuario vence limite plano registro
-                    local -a extra=()
-                    echo '[01] EMITIR OU SUBSTITUIR CÓDIGO  [02] LISTAR  [03] REVOGAR  [0] VOLTAR'
-                    read -rp 'Opção: ' op || return 0
-                    case "$op" in
-                        1|01)
-                            /usr/local/sbin/lumex-checkuser-v2 emitir -h
-                            read -rp 'Modo: ' modo || return 0
-                            read -rp 'ID do perfil: ' perfil || return 0
-                            read -rp 'Usuário: ' usuario || return 0
-                            read -rp 'Primeiro dia vencido AAAA-MM-DD (opcional): ' vence || return 0
-                            read -rp 'Limite (opcional): ' limite || return 0
-                            read -rp 'Plano (opcional): ' plano || return 0
-                            [[ -z $limite ]] || extra+=(--limite "$limite")
-                            read -rp 'Invalidar código anterior e emitir novo? [s/N] ' confirm || return 0
-                            if [[ $confirm =~ ^[sS]$ ]];then
-                                /usr/local/sbin/lumex-checkuser-v2 emitir "$modo" "$perfil" "$usuario" --vence "$vence" --plano "$plano" "${extra[@]}" || echo 'Erro ao emitir.'
-                            fi ;;
-                        2|02) /usr/local/sbin/lumex-checkuser-v2 listar ;;
-                        3|03)
-                            read -rp 'Registro MODO/PERFIL/USUARIO: ' registro || return 0
-                            read -rp 'Revogar? [s/N] ' confirm || return 0
-                            if [[ $confirm =~ ^[sS]$ ]];then /usr/local/sbin/lumex-checkuser-v2 revogar "$registro" || echo 'Erro ao revogar.';fi ;;
-                        *) continue ;;
-                    esac
-                fi
+            4) vps_cu_accounts ;;
+            5)
+                vps_ssh_form_start 'CHECKUSER · HTTPS 2053'
+                echo 'Verificando as APIs e o certificado do painel...'
+                /usr/bin/python3 -I -B "${VMT_PROGRAMS[checkuser_https.py]}" ||
+                    vps_ssh_notice error 'HTTPS não confirmado. Confira o diagnóstico acima.'
                 vps_ssh_pause ;;
         esac
     done
