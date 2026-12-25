@@ -1,4 +1,5 @@
 from pathlib import Path
+import base64
 import hashlib
 import json
 import os
@@ -19,7 +20,7 @@ class PanelFirewallHardening(unittest.TestCase):
             self.assertNotIn("rogellevi/VPS-MANAGER/main/core/webpanel.sh", text)
             self.assertNotIn("/tmp/webpanel.sh", text)
 
-    def panel_case(self, *, fail_download=False, fail_health=False, previous=False):
+    def panel_case(self, *, fail_download=False, fail_health=False, previous=False, use_menu=False, default=False):
         with tempfile.TemporaryDirectory() as d:
             box = Path(d)
             base, units = box / "conf", box / "units"
@@ -36,6 +37,7 @@ class PanelFirewallHardening(unittest.TestCase):
                 unit.write_text("# old unit\n")
             code = r'''
 source "$1/source.sh"
+source "$THEME"
 vps_wp_deps(){ return 0; }
 systemd-analyze(){ return 0; }
 systemctl(){
@@ -48,14 +50,26 @@ vps_wp_fetch(){
     if [[ $FAIL_DOWNLOAD == 1 ]]; then : > "$1"; return 1; fi
     echo '# verified candidate' > "$1"
 }
-vps_wp_apply install 8182
+if [[ $USE_MENU == 1 ]]; then
+    clear(){ echo "--- NOVA TELA ---"; }
+    menu_webpanel_gestion
+else
+    vps_wp_apply install 8182
+fi
 '''
+            data = "s\nadmin\nSenha-fixture-42\nSenha-fixture-42\n"
+            if use_menu:
+                data = ("01\n\ns\nadmin\nSenha-fixture-42\nSenha-fixture-42\n\n00\n" if default else
+                        "01\n443\n18281\ns\nadmin errado\nadmin\ncurta\n"
+                        "Senha-fixture-42\nconfirmacao errada\nSenha-fixture-42\n\n00\n")
             run = subprocess.run(["bash", "-c", code, "_", d], text=True,
-                                 capture_output=True, input="s\nadmin\nSenha-fixture-42\nSenha-fixture-42\n",
+                                 capture_output=True, input=data,
                                  env={**os.environ, "LOG_FILE": str(box/"log"),
                                       "FAIL_DOWNLOAD": str(int(fail_download)),
-                                      "FAIL_HEALTH": str(int(fail_health)), "PREVIOUS": str(int(previous))},
+                                      "FAIL_HEALTH": str(int(fail_health)), "PREVIOUS": str(int(previous)), "USE_MENU": str(int(use_menu)),
+                                      "THEME": str(ROOT / "core/menu_theme.sh")},
                                  timeout=8)
+            self.assertTrue((box/"log").exists(), run.stdout + run.stderr)
             log = (box/"log").read_text()
             if fail_download or fail_health:
                 self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -70,14 +84,35 @@ vps_wp_apply install 8182
             else:
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn("PANEL_HOST=127.0.0.1", unit.read_text())
-                self.assertIn("PANEL_PORT=8182", (web/"panel-local.env").read_text())
+                expected_port = 8181 if default else 18281 if use_menu else 8182
+                self.assertIn(f"PANEL_PORT={expected_port}\n", (web/"panel-local.env").read_text())
+                if use_menu:
+                    self.assertLess(run.stdout.index("--- NOVA TELA ---"), run.stdout.index("PAINEL WEB LOCAL"))
+                    self.assertIn(f"127.0.0.1:{expected_port}", run.stdout)
+                    self.assertNotIn("Senha-fixture-42", run.stdout + run.stderr)
+                    for error in ("Porta inválida", "Usuário inválido", "A senha precisa ter", "As senhas não coincidem"):
+                        if default:
+                            self.assertNotIn(error, run.stdout)
+                        else:
+                            self.assertIn(error, run.stdout)
                 auth = base/"panel_auth.json"
                 self.assertEqual(auth.stat().st_mode & 0o777, 0o600)
                 self.assertRegex(json.loads(auth.read_text())["hash"], r"^pbkdf2_sha256\$600000\$")
                 self.assertNotIn("Senha-fixture-42", auth.read_text()+app.read_text())
+                credentials = json.loads(auth.read_text())
+                self.assertEqual(credentials["user"], "admin")
+                _, iterations, salt, expected_hash = credentials["hash"].split("$")
+                self.assertEqual(hashlib.pbkdf2_hmac("sha256", b"Senha-fixture-42", base64.b64decode(salt),
+                                                    int(iterations)), base64.b64decode(expected_hash))
 
     def test_installs_hash_only_and_forces_local_binding(self):
         self.panel_case()
+
+    def test_install_menu_retries_each_invalid_field_and_uses_custom_port(self):
+        self.panel_case(use_menu=True)
+
+    def test_install_menu_enter_uses_default_loopback_port(self):
+        self.panel_case(use_menu=True, default=True)
 
     def test_download_failure_is_non_destructive(self):
         self.panel_case(fail_download=True, previous=True)
