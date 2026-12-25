@@ -144,8 +144,8 @@ vmt_prompt main
                 self.assertIn("USUÁRIOS ONLINE: 3", out)
                 for text in ("SSH ATIVO", "BHTTP", "STATUS DAS CONEXÕES", "HCR FORJADO"):
                     self.assertNotIn(text, out)
-                self.assertEqual(re.findall(r"^┃ +([0-9]{1,2}) {2}", out, re.M),
-                                 ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "88", "0"])
+                self.assertEqual(re.findall(r"^┃ +\[([0-9]{2})\] \. ", out, re.M),
+                                 ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "99", "00"])
                 self.assertLess(out.index("VPS ›"), out.index("┗"))
 
     def test_bot_shortcut_is_visible_in_all_themes(self):
@@ -161,7 +161,7 @@ vmt_main_view
             for width in (32, 80):
                 with self.subTest(theme=theme, width=width):
                     out = self.run_shell(code, args=(theme, width))
-                    self.assertRegex(out, r"11[.\]]? +BOT OFICIAL DO TELEGRAM")
+                    self.assertRegex(out, r"\[11\] \. BOT OFICIAL DO TELE")
 
     def test_main_bot_shortcut_dispatches_to_the_existing_manager(self):
         for entry in ("menu.sh", "update/menu"):
@@ -175,6 +175,27 @@ vmt_main_view
                 '[xray/xray_accounts.py]=accounts.py); IFS= read -r opcion\n'
                 + handler + "\n" + case, keys="11\n")
             self.assertEqual(out.splitlines(), ["official.sh", "official.py", "provision", "accounts.py"])
+
+    def test_only_new_uninstall_option_dispatches(self):
+        for entry in ("menu.sh", "update/menu"):
+            source = (ROOT / entry).read_text()
+            case = source[source.rindex("case $opcion in"):].split("\nesac", 1)[0] + "\nesac"
+            shell = "uninstall_script() { echo UNINSTALL; }; sleep() { :; }; read -r opcion\n" + case
+            self.assertEqual(self.run_shell(shell, "99\n").strip(), "UNINSTALL")
+            self.assertNotIn("UNINSTALL", self.run_shell(shell, "88\n"))
+
+    def test_main_renders_red_numbers_not_red_labels(self):
+        shell = r"""
+source core/menu_theme.sh
+VMT_THEME=$1 VMT_COLS=$2 VMT_FRAME_WIDTH=$3
+VMT_WARN=$'\e[1;31m' VMT_RESET=$'\e[0m'
+vmt_main_options 1 'GESTÃO DE USUÁRIO SSH' 11 'BOT OFICIAL DO TELEGRAM' 99 'DESINSTALAR SCRIPT'
+"""
+        for args in (("ciano", 48, 40), ("grade", 90, 0), ("classico", 48, 0)):
+            out = self.run_shell(shell, args=args)
+            for n in ("01", "11", "99"):
+                self.assertIn(f"\x1b[1;31m[{n}]\x1b[0m . ", out)
+            self.assertIn("DESINSTALAR SCRIPT", out)
 
     def test_main_never_queries_connection_status(self):
         out = self.run_shell(r"""
@@ -204,9 +225,9 @@ vmt_protocol_choices
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
                     if width >= 70:
-                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21], [22], [23]]
+                        expected = [[i, i + 10] for i in range(1, 11)] + [[0, 21], [22], [23], [24], [25]]
                     else:
-                        expected = [[i] for i in range(1, 24)] + [[0]]
+                        expected = [[i] for i in range(1, 26)] + [[0]]
                     self.assertEqual(rows, expected, out)
                     self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
 

@@ -34,7 +34,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-baecd30f07416dcf0d8540143c63fe12d1db73a9e068413b95535e1f6818d6e8 menu_theme.sh
+1157137dc22e0b00d777784dfe8a53d0ccccbcf14345db8cc3473c89f9ea1a01 menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 e73b8f093afc84df77f541f7eb37fb1410dcfc31d623bdceb2ef79e4dca711a1 menu_lxproto_checkuser.sh
 5284836f221aa99654713ea33fe1be107bf1a8e3dfb076269f10f9ff677f64cf menu_protocolos.sh
@@ -714,7 +714,7 @@ M_OPT5="🌐 Web Panel Management (Dashboard UI)"
 M_OPT6="🔄 Update Script"
 M_OPT7="👥 Install CheckUser (Multi-App)"
 M_OPT8="🔧 Tools & System (Advanced)"
-M_OPT88="❌ Uninstall Script"
+M_OPT99="❌ Uninstall Script"
 M_OPT0="🚪 Exit"
 M_SEL="Select an option: "
 M_ERR="Invalid option."
@@ -740,7 +740,7 @@ M_OPT5="🌐 ${PT_B}GERENCIAR PAINEL WEB (DASHBOARD UI)${PT_N}"
 M_OPT6="🔄 ${PT_B}ATUALIZAR SCRIPT${PT_N}"
 M_OPT7="👥 ${PT_B}INSTALAR CHECKUSER (MULTI-APP)${PT_N}"
 M_OPT8="🔧 ${PT_B}FERRAMENTAS E SISTEMA (AVANÇADO)${PT_N}"
-M_OPT88="❌ ${PT_B}DESINSTALAR SCRIPT${PT_N}"
+M_OPT99="❌ ${PT_B}DESINSTALAR SCRIPT${PT_N}"
 M_OPT0="🚪 ${PT_B}SAIR${PT_N}"
 M_SEL="${PT_B}SELECIONE UMA OPÇÃO: ${PT_N}"
 M_ERR="${PT_B}OPÇÃO INVÁLIDA.${PT_N}"
@@ -766,7 +766,7 @@ M_OPT5="🌐 Gestionar Panel Web (Dashboard UI)"
 M_OPT6="🔄 Actualizar Script"
 M_OPT7="👥 Instalar CheckUser (Multi-App)"
 M_OPT8="🔧 Herramientas y Sistema (Avanzado)"
-M_OPT88="❌ Desinstalar Script"
+M_OPT99="❌ Desinstalar Script"
 M_OPT0="🚪 Salir"
 M_SEL="Seleccione una opción: "
 M_ERR="Opción inválida."
@@ -805,7 +805,7 @@ case $opcion in
 9) vmt_theme_menu || : ;;
 10) vps_lumex_checkuser_menu ;;
 11) menu_bot ;;
-88) uninstall_script ;;
+99) uninstall_script ;;
 0) clear; exit 0 ;;
 *) echo -e "
 ${C_RED}[!] ${M_ERR}${C_RST}"; sleep 1 ;;
