@@ -34,18 +34,27 @@ class WebPanelNginx(unittest.TestCase):
         self.assertIn("return 404;", r.stdout)
         self.assertNotIn("proxy_pass", r.stdout)
 
-    def test_ip_and_domain_configs_enforce_tls_and_peer_address(self):
+    def test_ip_is_restricted_and_domain_allows_any_peer_with_login_limits(self):
         for mode, host, port in (("ip", "192.0.2.1", "9443"), ("domain", "painelssh.example.test", "443")):
             with self.subTest(mode):
-                r = self.run_shell('vps_wp_nginx_config "$1" "$2" "$3" 192.0.2.2 8181 /var/www/acme /tmp/cert /tmp/key',
+                r = self.run_shell('vps_wp_nginx_config "$1" "$2" "$3" 192.0.2.2 8181 /var/www/acme /tmp/cert /tmp/key /tmp/identity.conf',
                                    mode, host, port)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn(f"listen {port} ssl;", r.stdout)
                 self.assertIn(f"server_name {host};", r.stdout)
                 self.assertIn("proxy_pass http://127.0.0.1:8181;", r.stdout)
-                self.assertIn('if ($realip_remote_addr !~ "^(127[.]0[.]0[.]1|192[.]0[.]2[.]2)$") { return 403; }', r.stdout)
-                self.assertIn("allow 192.0.2.2;", r.stdout)
-                self.assertIn("deny all;", r.stdout)
+                if mode == "ip":
+                    self.assertIn('if ($realip_remote_addr !~ "^(127[.]0[.]0[.]1|192[.]0[.]2[.]2)$") { return 403; }', r.stdout)
+                    self.assertIn("allow 192.0.2.2;", r.stdout)
+                    self.assertIn("deny all;", r.stdout)
+                    self.assertIn('X-VPS-Manager-Proxy-Token "";', r.stdout)
+                else:
+                    self.assertNotIn("deny all;", r.stdout)
+                    self.assertNotIn("allow 192.0.2.2;", r.stdout)
+                    self.assertIn("include /tmp/identity.conf;", r.stdout)
+                    self.assertIn("X-VPS-Manager-Client-IP $realip_remote_addr;", r.stdout)
+                    self.assertIn('"POST:/login" $realip_remote_addr;', r.stdout)
+                    self.assertIn("limit_req_status 429;", r.stdout)
                 self.assertIn("proxy_cookie_flags gp_session secure httponly samesite=lax;", r.stdout)
 
     def test_other_process_on_requested_port_stops_setup(self):
@@ -99,16 +108,17 @@ systemctl(){ echo ALTERACAO_INDEVIDA; }
 ss(){ echo "CONSULTA $*" >&2; }
 vps_wp_nginx_setup domain
 '''
-            r = self.run_shell(shell, str(module), data="\n192.0.2.25\npainelssh.example.test\n2083\nadmin@example.test\nn\n")
+            r = self.run_shell(shell, str(module), data="painelssh.example.test\n2083\nn\n")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("sport = :80", r.stderr)
             self.assertIn("sport = :2083", r.stderr)
             self.assertNotIn("sport = :443", r.stderr)
             self.assertIn("painelssh.example.test:2083", r.stdout)
+            self.assertIn("de qualquer rede", r.stdout)
             self.assertNotIn("ALTERACAO_INDEVIDA", r.stdout)
 
     def test_alternate_https_port_keeps_acme_on_80(self):
-        r = self.run_shell("vps_wp_nginx_config domain painelssh.example.test 2083 192.0.2.25 8181 /var/www/acme /tmp/cert /tmp/key")
+        r = self.run_shell("vps_wp_nginx_config domain painelssh.example.test 2083 192.0.2.25 8181 /var/www/acme /tmp/cert /tmp/key /tmp/identity.conf")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("listen 80;", r.stdout)
         self.assertIn("listen 2083 ssl;", r.stdout)
