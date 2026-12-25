@@ -1,16 +1,17 @@
 import hashlib
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class WebPanelNginx(unittest.TestCase):
-    def run_shell(self, script, *args):
+    def run_shell(self, script, *args, data=None):
         return subprocess.run(
             ["bash", "-c", "source core/menu_webpanel_nginx.sh; " + script, "_", *args],
-            cwd=ROOT, text=True, capture_output=True, timeout=8,
+            cwd=ROOT, text=True, capture_output=True, timeout=8, input=data,
         )
 
     def test_manifest_pins_new_module(self):
@@ -59,3 +60,56 @@ class WebPanelNginx(unittest.TestCase):
                                    'OUTPUT="$1"; vps_wp_nginx_reload /site.conf', output)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertNotIn("RELOAD", r.stdout)
+
+    def test_domain_port_accepts_default_and_custom_and_retries(self):
+        shell = 'vps_wp_valid_port() { [[ $1 =~ ^[1-9][0-9]{3,4}$ && $1 -ge 1024 && $1 -le 65535 ]]; }; vps_wp_nginx_domain_port 8181 painelssh.example.test /tmp'
+        for data, expected in (("\n", "443"), ("2083\n", "2083"), ("80\n8181\n65536\n8443\n", "8443")):
+            with self.subTest(data):
+                r = self.run_shell(shell, data=data)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout.strip(), expected)
+
+    def test_empty_input_preserves_managed_port_for_same_hostname(self):
+        shell = 'vps_wp_valid_port() { [[ $1 =~ ^[1-9][0-9]{3,4}$ && $1 -ge 1024 && $1 -le 65535 ]]; }; vps_wp_nginx_domain_port 8181 "$1" "$2"'
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "vps-manager-webpanel-domain.conf"
+            p.write_text("# vps-manager-webpanel domain painelssh.example.test\n    listen 2083 ssl;\n")
+            saved = self.run_shell(shell, "painelssh.example.test", d, data="\n")
+            other = self.run_shell(shell, "outro.example.test", d, data="\n")
+            self.assertEqual(saved.stdout.strip(), "2083")
+            self.assertEqual(other.stdout.strip(), "443")
+
+    def test_domain_custom_port_does_not_check_443_or_change_anything_before_confirming(self):
+        with tempfile.TemporaryDirectory() as d:
+            module = Path(d)/"module.sh"
+            module.write_text((ROOT/"core/menu_webpanel_nginx.sh").read_text()
+                              .replace("(( EUID == 0 ))", "true"))
+            shell = r'''
+source "$1"
+vps_wp_local(){ return 0; }
+vps_wp_http_port(){ echo 8181; }
+vps_wp_http_probe(){ return 0; }
+vps_wp_display_ip(){ echo 192.0.2.10; }
+vps_wp_tls_valid_domain(){ return 0; }
+vps_wp_nginx_dns_matches(){ return 0; }
+vps_wp_valid_port(){ [[ $1 =~ ^[1-9][0-9]{3,4}$ && $1 -ge 1024 && $1 -le 65535 ]]; }
+nginx(){ echo ALTERACAO_INDEVIDA; }
+certbot(){ echo ALTERACAO_INDEVIDA; }
+systemctl(){ echo ALTERACAO_INDEVIDA; }
+ss(){ echo "CONSULTA $*" >&2; }
+vps_wp_nginx_setup domain
+'''
+            r = self.run_shell(shell, str(module), data="\n192.0.2.25\npainelssh.example.test\n2083\nadmin@example.test\nn\n")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("sport = :80", r.stderr)
+            self.assertIn("sport = :2083", r.stderr)
+            self.assertNotIn("sport = :443", r.stderr)
+            self.assertIn("painelssh.example.test:2083", r.stdout)
+            self.assertNotIn("ALTERACAO_INDEVIDA", r.stdout)
+
+    def test_alternate_https_port_keeps_acme_on_80(self):
+        r = self.run_shell("vps_wp_nginx_config domain painelssh.example.test 2083 192.0.2.25 8181 /var/www/acme /tmp/cert /tmp/key")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("listen 80;", r.stdout)
+        self.assertIn("listen 2083 ssl;", r.stdout)
+        self.assertNotIn("listen 443 ssl;", r.stdout)
