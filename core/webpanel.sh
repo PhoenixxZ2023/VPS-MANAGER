@@ -86,11 +86,15 @@ with open(sys.argv[1],"x",encoding="utf-8") as f:
 ' "$dest"
 }
 
+vps_wp_http_probe() {
+    curl --disable --noproxy '*' --max-time 2 -fsS "http://127.0.0.1:$1/login" >/dev/null 2>&1
+}
+
 vps_wp_healthy() {
     local port=$1 n
     for n in {1..10}; do
         if systemctl is-active --quiet vps-webpanel.service &&
-           curl --disable --noproxy '*' -fs --max-time 2 "http://127.0.0.1:$port/login" >/dev/null; then
+           vps_wp_http_probe "$port"; then
             return 0
         fi
         sleep 1
@@ -206,7 +210,10 @@ vps_wp_apply() (
     committed=1
     systemctl enable vps-webpanel.service >/dev/null || echo 'Painel ativo, mas não foi possível habilitar no boot.'
     # Legacy environment is no longer used by the unit; don't move/delete another tool's config.
+    echo 'PAINEL ATIVADO COM SUCESSO'
+    printf 'IP da VPS: %s\n' "$(vps_wp_display_ip)"
     echo "Painel ativo somente em http://127.0.0.1:$port."
+    echo "Porta HTTP local: $port"
     echo "No computador: ssh -N -L $port:127.0.0.1:$port USUARIO@IP_DA_VPS"
     echo "Depois, abra http://127.0.0.1:$port no navegador."
 )
@@ -297,13 +304,14 @@ vps_wp_tls_show() {
     else
         echo 'HTTPS local não respondeu ou o certificado não pôde ser verificado.'
     fi
+    printf 'IP da VPS: %s\n' "$(vps_wp_display_ip)"
     echo 'No Cloudflare: mantenha a validação TLS ligada e habilite Protect with Access antes de publicar.'
     echo 'A chave privada não sai da VPS. O navegador usa o certificado público do Cloudflare.'
 }
 
 vps_wp_tls_install() (
     local dir=/etc/vps-manager/webpanel-tls unit=/etc/systemd/system/vps-webpanel-tls.service
-    local backend domain frontend confirm bin stage='' fd published=0 done_tls=0 n
+    local backend domain frontend preferred=8444 confirm bin stage='' fd published=0 done_tls=0 n
     (( EUID == 0 )) || { echo 'Execute como root.'; return 1; }
     umask 077
     vps_wp_local || { echo 'Instale primeiro o Painel Web Local na opção 01.'; return 1; }
@@ -319,8 +327,9 @@ vps_wp_tls_install() (
     domain=${domain,,}
     vps_wp_tls_valid_domain "$domain" ||
         { echo 'Subdomínio inválido. Não use URL, porta, barra ou curinga.'; return 1; }
-    IFS= read -r -p 'Porta HTTPS local [8444]: ' frontend || return 1
-    frontend=${frontend:-8444}
+    [[ $backend != 8444 ]] || preferred=8445
+    IFS= read -r -p "Porta HTTPS local [$preferred]: " frontend || return 1
+    frontend=${frontend:-$preferred}
     vps_wp_valid_port "$frontend" && [[ $frontend != "$backend" ]] ||
         { echo 'Escolha uma porta entre 1024 e 65535 diferente da porta HTTP do painel.'; return 1; }
     printf 'Criar certificado exclusivo de %s e ativar HTTPS apenas em 127.0.0.1:%s?\n' "$domain" "$frontend"
@@ -374,22 +383,125 @@ vps_wp_tls_install() (
     return 1
 )
 
+vps_wp_display_ip() {
+    local addr=''
+    IFS=$' \t' read -r addr _ <<<"${IP:-}"
+    if [[ $addr =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || ( $addr == *:* && $addr =~ ^[0-9A-Fa-f:.]+$ ) ]]; then
+        printf '%s\n' "$addr"
+    else
+        printf '%s\n' 'não identificado'
+    fi
+}
+
+vps_wp_http_port() {
+    local port
+    port=$(sed -nE 's/^PANEL_PORT=([0-9]{4,5})$/\1/p' /etc/vps-manager/webpanel/panel-local.env 2>/dev/null) || return 1
+    vps_wp_valid_port "$port" || return 1
+    printf '%s\n' "$port"
+}
+
+vps_wp_service_state() {
+    local state
+    state=$(systemctl show -p LoadState -p ActiveState --value "$1" 2>/dev/null) || :
+    case $'\n'"$state"$'\n' in
+        *$'\nnot-found\n'*) printf '%s\n' 'NÃO CONFIGURADO' ;;
+        *$'\nactive\n'*) printf '%s\n' 'ATIVO' ;;
+        *$'\nactivating\n'*) printf '%s\n' 'INICIANDO' ;;
+        *$'\nfailed\n'*) printf '%s\n' 'FALHOU' ;;
+        *$'\ninactive\n'*) printf '%s\n' 'PARADO' ;;
+        *) printf '%s\n' 'NÃO VERIFICADO' ;;
+    esac
+}
+
+vps_wp_show_status() {
+    local hport='' tport='' domain='' hstate tstate hlabel tlabel
+    local tls=/etc/vps-manager/webpanel-tls
+    hstate=$(vps_wp_service_state vps-webpanel.service)
+    tstate=$(vps_wp_service_state vps-webpanel-tls.service)
+    hport=$(vps_wp_http_port) || hport=''
+    if [[ $hstate == ATIVO ]]; then
+        if ! vps_wp_local; then
+            hstate='LEGADO / NÃO VERIFICADO'
+            hport=''
+        elif [[ -z $hport ]] || ! vps_wp_http_probe "$hport"; then
+            hstate='SEM RESPOSTA'
+        fi
+    fi
+    [[ ! -r $tls/domain ]] || IFS= read -r domain <"$tls/domain"
+    [[ ! -r $tls/port ]] || IFS= read -r tport <"$tls/port"
+    vps_wp_valid_port "$tport" || tport=''
+    vps_wp_tls_valid_domain "$domain" || domain=''
+    if [[ $tstate == ATIVO ]] &&
+       { [[ -z $domain || -z $tport ]] || ! vps_wp_tls_health "$tls/server.crt" "$domain" "$tport" 2>/dev/null; }; then
+        tstate='NÃO VALIDADO'
+    fi
+    hlabel="PAINEL HTTP: $hstate${hport:+ | 127.0.0.1:$hport}"
+    tlabel="HTTPS LOCAL: $tstate${tport:+ | 127.0.0.1:$tport}"
+    local rows=("IP DA VPS: $(vps_wp_display_ip)" "$hlabel" "$tlabel")
+    [[ -z $domain ]] || rows+=("DOMÍNIO CONFIGURADO: $domain")
+    if declare -F vmt_submenu_info >/dev/null; then
+        vmt_submenu_info "${rows[0]}"
+        if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
+            # Não passe sequências ANSI dentro do texto quebrado em várias linhas.
+            vmt_submenu_row "${rows[1]}" '' "$([[ $hstate == ATIVO ]] && printf %s "$VMT_OK" || printf %s "$VMT_D")"
+            vmt_submenu_row "${rows[2]}" '' "$([[ $tstate == ATIVO ]] && printf %s "$VMT_OK" || printf %s "$VMT_D")"
+        else
+            vmt_submenu_info "${rows[1]}"
+            vmt_submenu_info "${rows[2]}"
+        fi
+        [[ -z $domain ]] || vmt_submenu_info "${rows[3]}"
+    else
+        printf '%s\n' "${rows[@]}"
+    fi
+}
+
+vps_wp_menu_view() {
+    local VMT_SCREEN=webpanel VMT_SUBMENU=1
+    local options=(
+        1 'INSTALAR PAINEL' 2 'ALTERAR PORTA LOCAL' 3 'PARAR PAINEL'
+        4 'REINICIAR PAINEL LOCAL' 5 'ATUALIZAR / MIGRAR PARA ACESSO LOCAL'
+        6 'CONFIGURAR DOMÍNIO HTTPS (LOCAL)' 7 'VER DOMÍNIO E CERTIFICADO'
+        0 'VOLTAR'
+    )
+    if declare -F vmt_submenu_open >/dev/null; then
+        vmt_init
+        vmt_submenu_open
+        vmt_submenu_title 'PAINEL WEB SSH'
+        vps_wp_show_status
+        vmt_group 'OPÇÕES DO PAINEL' "${options[@]}"
+        vmt_prompt webpanel
+    else
+        local i
+        printf '\nVPS-MANAGER / PAINEL WEB SSH\n\n'
+        vps_wp_show_status
+        printf '\nOPÇÕES DO PAINEL\n'
+        for (( i=0; i<${#options[@]}; i+=2 )); do
+            printf '[%02d] . %s\n' "${options[i]}" "${options[i+1]}"
+        done
+        printf 'Escolha: '
+    fi
+}
+
 menu_webpanel_gestion() {
-    local choice port
+    local choice port VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
     while true; do
         clear 2>/dev/null || :
-        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
-            printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n6. CONFIGURAR DOMÍNIO HTTPS (LOCAL)\n7. VER DOMÍNIO E CERTIFICADO\n0. VOLTAR\n'
-        )
-        IFS= read -r -p 'Escolha: ' choice || return 0
+        vps_wp_menu_view
+        IFS= read -r choice || return 0
+        if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
         case "$choice" in
             1|5) vps_wp_apply install || : ;;
             2) IFS= read -r -p 'Nova porta (1024 a 65535): ' port || return 0
                [[ -n $port ]] && vps_wp_apply port "$port" ;;
             3) systemctl stop vps-webpanel.service && echo 'Painel parado.' ;;
-            4) if vps_wp_local; then systemctl restart vps-webpanel.service
-               else echo 'Migre o painel pela opção 5 antes de iniciar a versão local.'; fi ;;
+            4) if vps_wp_local && port=$(vps_wp_http_port); then
+                   if systemctl restart vps-webpanel.service && vps_wp_healthy "$port"; then
+                       printf 'PAINEL ATIVO | HTTP local: http://127.0.0.1:%s | IP da VPS: %s\n' "$port" "$(vps_wp_display_ip)"
+                   else
+                       echo 'Não foi possível confirmar o painel ativo. Consulte os logs do serviço.'
+                   fi
+               else echo 'Instale ou migre o painel para acesso local primeiro.'; fi ;;
             6) vps_wp_tls_install || : ;;
             7) vps_wp_tls_show || : ;;
             0) return 0 ;;

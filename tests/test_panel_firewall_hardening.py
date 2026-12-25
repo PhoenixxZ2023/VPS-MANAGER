@@ -88,8 +88,10 @@ fi
                 expected_port = 8181 if default else 18281 if use_menu else 8182
                 self.assertIn(f"PANEL_PORT={expected_port}\n", (web/"panel-local.env").read_text())
                 if use_menu:
-                    self.assertLess(run.stdout.index("--- NOVA TELA ---"), run.stdout.index("PAINEL WEB LOCAL"))
+                    self.assertLess(run.stdout.index("--- NOVA TELA ---"), run.stdout.index("PAINEL WEB SSH"))
                     self.assertIn(f"127.0.0.1:{expected_port}", run.stdout)
+                    self.assertIn("PAINEL ATIVADO COM SUCESSO", run.stdout)
+                    self.assertIn("OPÇÕES DO PAINEL", run.stdout)
                     self.assertNotIn("Senha-fixture-42", run.stdout + run.stderr)
                     for error in ("Porta inválida", "Usuário inválido", "A senha precisa ter", "As senhas não coincidem"):
                         if default:
@@ -157,6 +159,30 @@ vps_wp_tls_unit /etc/vps-manager/webpanel-tls /usr/bin/stunnel4
         self.assertIn("DynamicUser=yes", result.stdout)
         self.assertIn("IPAddressDeny=any", result.stdout)
         self.assertIn("LoadCredential=server.key:", result.stdout)
+
+    def test_status_separates_http_and_https_and_checks_health(self):
+        script = r'''
+source core/menu_theme.sh
+source core/webpanel.sh
+vps_wp_service_state() { [[ $1 == vps-webpanel.service ]] && echo ATIVO || echo 'NÃO CONFIGURADO'; }
+vps_wp_http_port() { echo 8444; }
+vps_wp_local() { return 0; }
+vps_wp_http_probe() { [[ $HEALTH == yes ]]; }
+vmt_init() { VMT_THEME=ciano VMT_COLS=50 VMT_OK= VMT_D= VMT_LINE= VMT_A= VMT_B= VMT_TEXT= VMT_RESET=; }
+IP=192.0.2.25
+HEALTH=$1
+vps_wp_menu_view
+'''
+        for health in ("yes", "no"):
+            r = subprocess.run(["bash", "-c", script, "_", health],cwd=ROOT,text=True,
+                               capture_output=True,timeout=8)
+            self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+            self.assertIn("IP DA VPS: 192.0.2.25", r.stdout)
+            self.assertIn("127.0.0.1:8444", r.stdout)
+            self.assertIn("HTTPS LOCAL: NÃO CONFIGURADO", r.stdout)
+            self.assertIn("PAINEL HTTP: ATIVO" if health == "yes" else "PAINEL HTTP: SEM RESPOSTA", r.stdout)
+            self.assertRegex(r.stdout, r"(?m)^┣━+┫\n┃ OPÇÕES DO PAINEL")
+            self.assertTrue(all(len(row) == 49 for row in r.stdout.splitlines()))
 
     def firewall_case(self, data):
         with tempfile.TemporaryDirectory() as d:
