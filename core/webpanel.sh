@@ -461,6 +461,7 @@ vps_wp_menu_view() {
         1 'INSTALAR PAINEL' 2 'ALTERAR PORTA LOCAL' 3 'PARAR PAINEL'
         4 'REINICIAR PAINEL LOCAL' 5 'ATUALIZAR / MIGRAR PARA ACESSO LOCAL'
         6 'CONFIGURAR DOMÍNIO HTTPS (LOCAL)' 7 'VER DOMÍNIO E CERTIFICADO'
+        8 'HTTPS COM NGINX (IP OU DOMÍNIO)'
         0 'VOLTAR'
     )
     if declare -F vmt_submenu_open >/dev/null; then
@@ -504,6 +505,7 @@ menu_webpanel_gestion() {
                else echo 'Instale ou migre o painel para acesso local primeiro.'; fi ;;
             6) vps_wp_tls_install || : ;;
             7) vps_wp_tls_show || : ;;
+            8) vps_wp_nginx_menu || : ;;
             0) return 0 ;;
             *) echo 'Opção inválida.' ;;
         esac
