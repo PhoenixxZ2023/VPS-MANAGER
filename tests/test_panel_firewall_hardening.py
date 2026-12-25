@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -119,6 +120,43 @@ fi
 
     def test_failed_migration_restores_files_without_reopening_legacy(self):
         self.panel_case(fail_health=True, previous=True)
+
+    @unittest.skipUnless(shutil.which("openssl"), "openssl ausente")
+    def test_origin_tls_uses_a_unique_local_key_and_hostname(self):
+        script = r'''
+source "$1"
+vps_wp_tls_certificate "$2" painelssh.example.test
+'''
+        with tempfile.TemporaryDirectory() as d:
+            result = subprocess.run(["bash", "-c", script, "_", str(ROOT/"core/webpanel.sh"), d],
+                                    text=True, capture_output=True, timeout=8)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            key, cert = Path(d)/"server.key", Path(d)/"server.crt"
+            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+            for hostname, valid in (("painelssh.example.test", True), ("painel.example.test", False)):
+                verification = subprocess.run(["openssl","verify","-CAfile",str(cert),"-verify_hostname",
+                                               hostname,str(cert)], capture_output=True,timeout=5)
+                self.assertEqual(verification.returncode == 0, valid)
+
+    def test_origin_tls_gateway_is_loopback_only(self):
+        script = r'''
+source "$1"
+for value in '*.example.test' 'https://example.test' 'host:8181' 'example.test/path' 'localhost'; do
+    if vps_wp_tls_valid_domain "$value"; then exit 1; fi
+done
+vps_wp_tls_valid_domain 'painelssh.example.test' || exit 1
+vps_wp_tls_config /etc/vps-manager/webpanel-tls 8444 8181
+vps_wp_tls_unit /etc/vps-manager/webpanel-tls /usr/bin/stunnel4
+'''
+        result = subprocess.run(["bash","-c",script,"_",str(ROOT/"core/webpanel.sh")],
+                                text=True, capture_output=True,timeout=5)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("accept = 127.0.0.1:8444", result.stdout)
+        self.assertIn("connect = 127.0.0.1:8181", result.stdout)
+        self.assertIn("sslVersionMin = TLSv1.2", result.stdout)
+        self.assertIn("DynamicUser=yes", result.stdout)
+        self.assertIn("IPAddressDeny=any", result.stdout)
+        self.assertIn("LoadCredential=server.key:", result.stdout)
 
     def firewall_case(self, data):
         with tempfile.TemporaryDirectory() as d:

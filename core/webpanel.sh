@@ -211,12 +211,175 @@ vps_wp_apply() (
     echo "Depois, abra http://127.0.0.1:$port no navegador."
 )
 
+# TLS separado do LumeX. Nenhuma rota, DNS ou firewall é alterado aqui.
+vps_wp_tls_valid_domain() {
+    local LC_ALL=C
+    [[ ${#1} -le 253 &&
+       $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]
+}
+
+vps_wp_tls_certificate() {
+    local dir=$1 domain=$2
+    vps_wp_tls_valid_domain "$domain" || return 1
+    (
+        umask 077
+        openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 \
+            -subj "/CN=$domain" -addext "subjectAltName=DNS:$domain" \
+            -addext 'basicConstraints=critical,CA:FALSE' \
+            -addext 'extendedKeyUsage=serverAuth' \
+            -keyout "$dir/server.key" -out "$dir/server.crt" 2>"$dir/openssl.log" &&
+        openssl verify -CAfile "$dir/server.crt" -purpose sslserver \
+            -verify_hostname "$domain" "$dir/server.crt" >/dev/null
+    )
+}
+
+vps_wp_tls_config() {
+    local dir=$1 frontend=$2 backend=$3
+    cat <<CONFIG
+foreground = yes
+pid =
+[wp-tls]
+client = no
+accept = 127.0.0.1:$frontend
+connect = 127.0.0.1:$backend
+cert = $dir/server.crt
+key = /run/credentials/vps-webpanel-tls.service/server.key
+sslVersionMin = TLSv1.2
+CONFIG
+}
+
+vps_wp_tls_unit() {
+    local dir=$1 stunnel=$2
+    cat <<UNIT
+# vps-manager: TLS de origem do painel local
+[Unit]
+Description=VPS-MANAGER HTTPS local do painel
+After=vps-webpanel.service
+Requires=vps-webpanel.service
+PartOf=vps-webpanel.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=server.key:$dir/server.key
+ExecStart=$stunnel $dir/stunnel.conf
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
+vps_wp_tls_health() {
+    local crt=$1 domain=$2 port=$3
+    curl --disable --noproxy '*' --proto '=https' --cacert "$crt" \
+        --resolve "$domain:$port:127.0.0.1" --max-time 3 -fsS \
+        "https://$domain:$port/login" >/dev/null
+}
+
+vps_wp_tls_show() {
+    local dir=/etc/vps-manager/webpanel-tls domain port
+    [[ -r $dir/domain && -r $dir/port ]] || { echo 'HTTPS local não configurado.'; return 1; }
+    IFS= read -r domain <"$dir/domain" && IFS= read -r port <"$dir/port" || return 1
+    vps_wp_tls_valid_domain "$domain" && vps_wp_valid_port "$port" || return 1
+    printf '\nDomínio: %s\nOrigem do Cloudflare Tunnel: https://127.0.0.1:%s\nOrigin Server Name: %s\nCA Pool: %s/server.crt\n' "$domain" "$port" "$domain" "$dir"
+    openssl x509 -in "$dir/server.crt" -noout -enddate
+    if vps_wp_tls_health "$dir/server.crt" "$domain" "$port"; then
+        echo 'HTTPS local ativo, com certificado verificado.'
+    else
+        echo 'HTTPS local não respondeu ou o certificado não pôde ser verificado.'
+    fi
+    echo 'No Cloudflare: mantenha a validação TLS ligada e habilite Protect with Access antes de publicar.'
+    echo 'A chave privada não sai da VPS. O navegador usa o certificado público do Cloudflare.'
+}
+
+vps_wp_tls_install() (
+    local dir=/etc/vps-manager/webpanel-tls unit=/etc/systemd/system/vps-webpanel-tls.service
+    local backend domain frontend confirm bin stage='' fd published=0 done_tls=0 n
+    (( EUID == 0 )) || { echo 'Execute como root.'; return 1; }
+    umask 077
+    vps_wp_local || { echo 'Instale primeiro o Painel Web Local na opção 01.'; return 1; }
+    backend=$(sed -nE 's/^PANEL_PORT=([0-9]{4,5})$/\1/p' /etc/vps-manager/webpanel/panel-local.env) || return 1
+    vps_wp_valid_port "$backend" && vps_wp_healthy "$backend" ||
+        { echo 'O painel local precisa estar ativo antes de configurar HTTPS.'; return 1; }
+    bin=$(command -v stunnel4 || command -v stunnel) || {
+        echo 'Dependência ausente. No Ubuntu/Debian, instale com: apt-get install stunnel4'; return 1;
+    }
+    [[ $bin =~ ^/[A-Za-z0-9_./-]+$ && -x $bin ]] || return 1
+    command -v openssl >/dev/null || return 1
+    IFS= read -r -p 'Subdomínio do painel, sem https://: ' domain || return 1
+    domain=${domain,,}
+    vps_wp_tls_valid_domain "$domain" ||
+        { echo 'Subdomínio inválido. Não use URL, porta, barra ou curinga.'; return 1; }
+    IFS= read -r -p 'Porta HTTPS local [8444]: ' frontend || return 1
+    frontend=${frontend:-8444}
+    vps_wp_valid_port "$frontend" && [[ $frontend != "$backend" ]] ||
+        { echo 'Escolha uma porta entre 1024 e 65535 diferente da porta HTTP do painel.'; return 1; }
+    printf 'Criar certificado exclusivo de %s e ativar HTTPS apenas em 127.0.0.1:%s?\n' "$domain" "$frontend"
+    IFS= read -r -p 'Confirmar [s/N]? ' confirm || return 1
+    [[ $confirm == [sS] ]] || return 0
+    [[ ! -L /etc/vps-manager && ! -L /etc/vps-manager/.webpanel-tls.lock ]] || return 1
+    exec {fd}>/etc/vps-manager/.webpanel-tls.lock || return 1
+    flock -n "$fd" || { echo 'Outra configuração de HTTPS está em curso.'; return 1; }
+    if [[ -e $dir || -L $dir || -e $unit || -L $unit ]] ||
+       [[ $(systemctl show -p LoadState --value vps-webpanel-tls.service 2>/dev/null) != not-found ]]; then
+        echo 'Já existe uma configuração de HTTPS local; nenhum certificado foi substituído.'
+        return 1
+    fi
+    stage=$(mktemp -d /etc/vps-manager/.tls.XXXXXXXX) || return 1
+    tls_cleanup() {
+        if (( published && ! done_tls )); then
+            systemctl stop vps-webpanel-tls.service || :
+            rm -f -- "$unit"
+            rm -rf -- "$dir"
+            systemctl daemon-reload || :
+        fi
+        rm -rf -- "$stage"
+    }
+    trap tls_cleanup EXIT
+    trap 'exit 1' HUP INT TERM
+    vps_wp_tls_certificate "$stage" "$domain" ||
+        { echo 'Não foi possível gerar ou verificar o certificado.'; return 1; }
+    rm -f -- "$stage/openssl.log"
+    vps_wp_tls_config "$dir" "$frontend" "$backend" >"$stage/stunnel.conf" || return 1
+    vps_wp_tls_unit "$dir" "$bin" >"$stage/vps-webpanel-tls.service" || return 1
+    printf '%s\n' "$domain" >"$stage/domain" && printf '%s\n' "$frontend" >"$stage/port" || return 1
+    systemd-analyze verify "$stage/vps-webpanel-tls.service" || return 1
+    mkdir -m 0755 -- "$dir" || return 1
+    published=1
+    install -m 0600 "$stage/server.key" "$dir/server.key" || return 1
+    install -m 0644 "$stage/server.crt" "$stage/stunnel.conf" "$stage/domain" "$stage/port" "$dir/" || return 1
+    vps_wp_replace "$stage/vps-webpanel-tls.service" "$unit" 0644 || return 1
+    systemctl daemon-reload && systemctl start vps-webpanel-tls.service ||
+        { echo 'Falha ao iniciar HTTPS local; painel HTTP original mantido.'; return 1; }
+    for n in {1..8}; do
+        if vps_wp_tls_health "$dir/server.crt" "$domain" "$frontend" 2>/dev/null; then
+            done_tls=1
+            systemctl enable vps-webpanel-tls.service >/dev/null ||
+                echo 'HTTPS ativo, mas não foi habilitado para iniciar no boot.'
+            vps_wp_tls_show
+            return 0
+        fi
+        sleep 1
+    done
+    echo 'O teste HTTPS falhou. Verifique se a porta escolhida está livre. Painel HTTP original mantido.'
+    return 1
+)
+
 menu_webpanel_gestion() {
     local choice port
     while true; do
         clear 2>/dev/null || :
         $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
-            printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n0. VOLTAR\n'
+            printf '\nVPS-MANAGER / PAINEL WEB LOCAL\n\n1. INSTALAR PAINEL\n2. ALTERAR PORTA LOCAL\n3. PARAR PAINEL\n4. REINICIAR PAINEL LOCAL\n5. ATUALIZAR / MIGRAR PARA ACESSO LOCAL\n6. CONFIGURAR DOMÍNIO HTTPS (LOCAL)\n7. VER DOMÍNIO E CERTIFICADO\n0. VOLTAR\n'
         )
         IFS= read -r -p 'Escolha: ' choice || return 0
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice choice; fi
@@ -227,6 +390,8 @@ menu_webpanel_gestion() {
             3) systemctl stop vps-webpanel.service && echo 'Painel parado.' ;;
             4) if vps_wp_local; then systemctl restart vps-webpanel.service
                else echo 'Migre o painel pela opção 5 antes de iniciar a versão local.'; fi ;;
+            6) vps_wp_tls_install || : ;;
+            7) vps_wp_tls_show || : ;;
             0) return 0 ;;
             *) echo 'Opção inválida.' ;;
         esac
