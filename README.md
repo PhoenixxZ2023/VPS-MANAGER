@@ -150,6 +150,15 @@ Para configurar Xray e o bot:
 
 O bot oficial reutiliza a implementação do XRAY2026 adaptada ao VPS-MANAGER (`botvpsmanager.sh` e `botvpsmanager.py`). Em instalações existentes, execute **6. Atualizar Script** antes de abrir o menu do bot. Atualizar o script baixa os módulos; só a ação **Instalar ou atualizar bot** altera o serviço do Telegram. O atalho em **Ferramentas e Sistema → 3** também continua disponível.
 
+## Acesso HTTPS ao Painel Web SSH pelo Nginx (sem Cloudflare Tunnel)
+
+Com o painel HTTP local iniciado, abra **[05] Gerenciar Painel Web → [08] HTTPS com Nginx**. Em Debian/Ubuntu, o assistente pode instalar o Nginx após confirmação, ou usar a instalação existente. Ele só cria um site dedicado em `/etc/nginx/conf.d/`, testa a configuração e mantém a escuta do painel em `127.0.0.1`. Não modifica os sites/certificados do LumeX nem abre portas no firewall. Os modos exigem um **IPv4 de origem autorizado** (o IP público da rede em que o administrador está usando o navegador, não o IP da VPS).
+
+- **[01] IP com HTTPS restrito:** sugere a porta externa `9443`. Usa certificado autoassinado exclusivo para o IPv4 informado. Importe/confie na cópia do certificado público obtida pelo seu SSH antes de acessar; não ignore alertas de certificado. Não é preciso cadastrar domínio nem usar Cloudflare.
+- **[02] Domínio com HTTPS restrito:** usa a `443`, com certificado público do Let’s Encrypt. Para este modo direto, o DNS deve apontar ao IPv4 da VPS (registro `A` **Somente DNS**, sem proxy e sem outros endereços). A porta `80` precisa chegar ao Nginx para a validação e renovação do certificado; nela o site serve apenas os arquivos de desafio. A `443` é compartilhada por domínio, desde que pertença ao Nginx. As demais rotas, incluindo as do LumeX, ficam como estavam. Não altere a configuração de outros domínios no Cloudflare.
+
+Se a porta necessária pertence a outro serviço ou a configuração entra em conflito, pare e revise em vez de desligar o outro serviço. Para fechar um teste, retire apenas o site dedicado e valide/recarregue o Nginx. O HTTPS com Tunnel continua disponível separadamente.
+
 ## HTTPS de origem para o Painel Web SSH
 
 Depois de instalar e testar o painel local, acesse **menu principal → 05. Gerenciar Painel Web → 06. Configurar domínio HTTPS (Local)**. No Ubuntu/Debian, essa opção usa o pacote `stunnel4` e o OpenSSL. Informe o subdomínio (sem `https://`) e escolha uma porta TLS local diferente da HTTP (padrão `8444`). Ela cria uma chave exclusiva e um certificado de origem autoassinado com validade de 365 dias. A opção **07** mostra o domínio, a validade e testa a origem com verificação do certificado.
