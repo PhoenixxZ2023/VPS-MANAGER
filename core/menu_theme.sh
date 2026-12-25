@@ -88,10 +88,14 @@ vmt_group() {
         return 0
     fi
     vmt_heading "$title"
+    if [[ ${VMT_SCREEN:-} == main ]]; then
+        vmt_main_options "$@"
+        return 0
+    fi
     while (( $# >= 2 )); do
         n=$1 label=$2; shift 2
         colour=$VMT_B
-        case ${VMT_SCREEN:-}:$n in ssh:2|main:88) colour=$VMT_WARN;; esac
+        case ${VMT_SCREEN:-}:$n in ssh:2) colour=$VMT_WARN;; esac
         case $VMT_THEME in
             grade)
                 left="[$n] $label"
@@ -99,8 +103,8 @@ vmt_group() {
                     next_n=$1 next_label=$2
                     right="[$next_n] $next_label"
                     if (( ${#left} <= cell && ${#right} <= cell )) &&
-                        [[ ${VMT_SCREEN:-}:$n != ssh:2 && ${VMT_SCREEN:-}:$n != main:88 &&
-                           ${VMT_SCREEN:-}:$next_n != ssh:2 && ${VMT_SCREEN:-}:$next_n != main:88 ]]; then
+                        [[ ${VMT_SCREEN:-}:$n != ssh:2 &&
+                           ${VMT_SCREEN:-}:$next_n != ssh:2 ]]; then
                         printf ' %s%-*s%s │ %s%s%s\n' "$VMT_B" "$cell" "$left" "$VMT_RESET" "$VMT_B" "$right" "$VMT_RESET"
                         shift 2; continue
                     fi
@@ -391,13 +395,27 @@ vmt_after_box_input() {
     VMT_FRAME_CURSOR=0
 }
 
-vmt_box_options() {
-    local n label color
+# A numeração deste renderizador é exclusiva do menu principal.
+vmt_main_options() {
+    local marker label right_marker right_label gap
     while (( $# >= 2 )); do
-        n=$1 label=$2 color=$VMT_B$VMT_TEXT
-        [[ $n != 88 ]] || color=$VMT_WARN
-        vmt_box_line "$VMT_A$(printf '%2s' "$n")$VMT_RESET  $color$label"
+        printf -v marker '[%02d]' "$1"
+        label=$2
         shift 2
+        if (( VMT_FRAME_WIDTH > 0 )); then
+            vmt_submenu_row "$label" "$VMT_WARN$marker$VMT_RESET . " "$VMT_B$VMT_TEXT"
+        elif [[ $VMT_THEME == grade ]] && (( VMT_COLS >= 81 && $# >= 2 && ${#label} <= 31 && ${#2} <= 31 )) &&
+             [[ $marker != '[99]' && $1 != 99 ]]; then
+            printf -v right_marker '[%02d]' "$1"
+            right_label=$2
+            gap=$((31 - ${#label}))
+            printf ' %s%s%s . %s%s%s%*s │ %s%s%s . %s%s%s\n' \
+                "$VMT_WARN" "$marker" "$VMT_RESET" "$VMT_B" "$label" "$VMT_RESET" "$gap" '' \
+                "$VMT_WARN" "$right_marker" "$VMT_RESET" "$VMT_B" "$right_label" "$VMT_RESET"
+            shift 2
+        else
+            printf ' %s%s%s . %s%s%s\n' "$VMT_WARN" "$marker" "$VMT_RESET" "$VMT_B" "$label" "$VMT_RESET"
+        fi
     done
 }
 
@@ -546,8 +564,8 @@ vmt_main_ciano() {
 
     vmt_box_border ┣ ┫
     vmt_box_line "$VMT_A$(vmt_lang 'MENU PRINCIPAL' 'MENÚ PRINCIPAL' 'MAIN MENU')"
-    vmt_box_options \
-        1 "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" \
+    vmt_main_options \
+        1 "$(vmt_lang 'GESTÃO DE USUÁRIO SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" \
         2 "$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')" \
         3 "$(vmt_lang 'CONFIGURAR BANNER HTML' 'CONFIGURAR BANNER HTML' 'CONFIGURE HTML BANNER')" \
         4 "$(vmt_lang 'MONITOR DE PORTAS' 'MONITOR DE PUERTOS' 'PORT MONITOR')" \
@@ -558,7 +576,7 @@ vmt_main_ciano() {
         9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')" \
         10 "CHECKUSER LUMEX" \
         11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')" \
-        88 "$(vmt_lang 'DESINSTALAR SCRIPT' 'DESINSTALAR SCRIPT' 'UNINSTALL SCRIPT')" \
+        99 "$(vmt_lang 'DESINSTALAR SCRIPT' 'DESINSTALAR SCRIPT' 'UNINSTALL SCRIPT')" \
         0 "$(vmt_lang 'SAIR' 'SALIR' 'EXIT')"
 }
 
@@ -578,7 +596,7 @@ vmt_main_view() {
     printf ' %s: %s\n %s: %s\n %s: %s\n' "$(vmt_clean_label "$M_OS")" "$OS" "$M_IP" "$IP" "$(vmt_clean_label "$M_DOM")" "$(vmt_clean_label "$SUBDOMINIO")"
     show2=$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')
     vmt_group "$(vmt_lang 'ACESSO E PROTOCOLOS' 'ACCESO Y PROTOCOLOS' 'ACCESS & PROTOCOLS')" \
-        1 "$(vmt_lang 'GESTÃO DE USUÁRIOS SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" 2 "$show2" \
+        1 "$(vmt_lang 'GESTÃO DE USUÁRIO SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" 2 "$show2" \
         3 "$(vmt_clean_label "$M_OPT3")" 4 "$(vmt_clean_label "$M_OPT4")" 7 "$(vmt_clean_label "$M_OPT7")" \
         10 "CHECKUSER LUMEX" \
         11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')"
@@ -586,7 +604,7 @@ vmt_main_view() {
         5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")" \
         9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')"
     vmt_group "$(vmt_lang 'SAÍDA' 'SALIDA' 'EXIT')" \
-        88 "$(vmt_clean_label "$M_OPT88")" 0 "$(vmt_clean_label "$M_OPT0")"
+        99 "$(vmt_clean_label "$M_OPT99")" 0 "$(vmt_clean_label "$M_OPT0")"
 }
 
 vmt_submenu_title() {
