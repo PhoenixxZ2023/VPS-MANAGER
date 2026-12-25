@@ -396,7 +396,7 @@ SCREEN
                               "INSTALAR BHTTP PROXY", "BHTTP v2.0 - GESTIÓN",
                               "BHTTP DTUNNEL (SSH)", "TURBOPROXY-VPN", "CORE MANAGER",
                               "TURBO MULTIPROXY |", "MOTOR UNIFICADO HAPROXY",
-                              "PAINEL WEB LOCAL", "FIREWALL", "TEMAS MANAGER"):
+                              "PAINEL WEB SSH", "FIREWALL", "TEMAS MANAGER"):
                     self.assertRegex(nested, r"(?m)^┃[^\n]*" + re.escape(label), nested)
                 for option in ("[01] . CRIAR USUÁRIO SSH", "[00] . VOLTAR AO MENU PRINCIPAL",
                                "[07] . ALTERAR PORTA LOCAL", "[08] . DESINSTALAR BTUN COMPLETO"):
