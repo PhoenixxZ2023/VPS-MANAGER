@@ -18,7 +18,7 @@ assert answers == {expected}
 }
 
 vps_wp_nginx_config() {
-    local mode=$1 host=$2 port=$3 admin=$4 backend=$5 root=$6 cert=$7 key=$8
+    local mode=$1 host=$2 port=$3 admin=$4 backend=$5 root=$6 cert=$7 key=$8 identity=${9:-}
     local peer_re=${admin//./[.]}
     echo '# VPS-MANAGER: site dedicado do Painel Web SSH'
     if [[ $mode == acme || $mode == domain ]]; then
@@ -39,6 +39,16 @@ server {
 CONF
     fi
     [[ $mode != acme ]] || return 0
+    if [[ $mode == domain ]]; then
+        [[ -n $identity ]] || return 1
+        cat <<'CONF'
+map "$request_method:$uri" $vps_ssh_panel_login_peer {
+    default "";
+    "POST:/login" $realip_remote_addr;
+}
+limit_req_zone $vps_ssh_panel_login_peer zone=vps_ssh_panel_login:1m rate=6r/m;
+CONF
+    fi
     cat <<CONF
 server {
     listen $port ssl;
@@ -48,14 +58,28 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     if (\$host != "$host") { return 421; }
     location / {
-        # Use também o endereço do par antes de qualquer real_ip_header global.
+CONF
+    if [[ $mode == ip ]]; then
+        cat <<CONF
         if (\$realip_remote_addr !~ "^(127[.]0[.]0[.]1|$peer_re)\$") { return 403; }
         allow $admin;
         allow 127.0.0.1;
         deny all;
+        proxy_set_header X-VPS-Manager-Proxy-Token "";
+        proxy_set_header X-VPS-Manager-Client-IP "";
+CONF
+    else
+        cat <<CONF
+        include $identity;
+        proxy_set_header X-VPS-Manager-Client-IP \$realip_remote_addr;
+        limit_req zone=vps_ssh_panel_login burst=4 nodelay;
+        limit_req_status 429;
+CONF
+    fi
+    cat <<CONF
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-For \$realip_remote_addr;
         proxy_hide_header X-VPS-Manager-Web;
         add_header X-VPS-Manager-Web "painel-ssh" always;
         proxy_cookie_flags gp_session secure httponly samesite=lax;
@@ -67,13 +91,14 @@ CONF
 
 vps_wp_nginx_reload() {
     local file=$1 out
-    out=$(nginx -T 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+    nginx -t || return 1
+    out=$(nginx -T 2>&1) || { echo 'Não foi possível conferir a configuração ativa do Nginx.' >&2; return 1; }
     if ! grep -Fxq "# configuration file $file:" <<<"$out" ||
         grep -qi 'conflicting server name' <<<"$out"; then
         echo 'O arquivo não é carregado pelo Nginx ou há domínio duplicado. Alteração cancelada.' >&2
         return 1
     fi
-    nginx -t && systemctl reload nginx.service
+    systemctl reload nginx.service
 }
 
 vps_wp_nginx_probes() {
@@ -121,9 +146,40 @@ vps_wp_nginx_domain_port() {
     done
 }
 
+vps_wp_nginx_identity() (
+    local work=$1 directory=$2 backend=$3 app=/etc/vps-manager/webpanel/app.py
+    local token_file=/etc/vps-manager/webpanel/nginx-proxy.token token fd
+    umask 077
+    [[ ! -L ${app%/*}/.migration.lock && ! -L $app && -f $app && ! -L $token_file ]] || return 1
+    exec {fd}>"${app%/*}/.migration.lock" || return 1
+    flock -n "$fd" || { echo 'Outra atualização do painel está em curso.'; return 1; }
+    vps_wp_hash_valid /etc/vps-manager/panel_auth.json ||
+        { echo 'Configure o login do painel local antes de publicar HTTPS.'; return 1; }
+    vps_wp_fetch "$work/bridge.py" || return 1
+
+    if [[ ! -e $token_file ]]; then
+        python3 -c 'import secrets; print(secrets.token_hex(32))' >"$work/proxy-token" &&
+            vps_wp_replace "$work/proxy-token" "$token_file" 0600 || return 1
+    fi
+    [[ -f $token_file && $(stat -c '%u:%a' "$token_file") == 0:600 ]] || return 1
+    IFS= read -r token <"$token_file" || return 1
+    [[ $token =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf 'proxy_set_header X-VPS-Manager-Proxy-Token "%s";\n' "$token" >"$work/identity.conf" &&
+        vps_wp_replace "$work/identity.conf" "$directory/identity.conf" 0600 || return 1
+    if ! cmp -s "$work/bridge.py" "$app"; then
+        cp -- "$app" "$work/bridge-before.py" || return 1
+        vps_wp_replace "$work/bridge.py" "$app" 0600 || return 1
+        if ! systemctl restart vps-webpanel.service || ! vps_wp_healthy "$backend"; then
+            vps_wp_replace "$work/bridge-before.py" "$app" 0600 && systemctl restart vps-webpanel.service || :
+            echo 'Falha ao validar o painel atualizado; não foi publicado.' >&2
+            return 1
+        fi
+    fi
+)
+
 vps_wp_nginx_setup() (
     local mode=$1 base=/etc/vps-manager/webpanel-nginx conf=/etc/nginx/conf.d
-    local file backend addr host admin email='' port answer packages=() cert key dir lock stage marker
+    local file backend addr host admin='' port answer packages=() cert key dir lock stage marker
     local touched=0 ok=0 had_file=0 created_ip_cert=0 attempt cert_name
     [[ $mode == domain || $mode == ip ]] && (( EUID == 0 )) || return 1
     umask 077
@@ -131,11 +187,13 @@ vps_wp_nginx_setup() (
         { echo 'Instale e ative primeiro o Painel Web Local na opção 01.'; return 1; }
 
     addr=$(vps_wp_display_ip)
-    IFS= read -r -p "IPv4 público da VPS [$addr]: " answer || return 1
-    addr=${answer:-$addr}
-    vps_wp_nginx_ipv4 "$addr" || { echo 'IPv4 da VPS inválido.'; return 1; }
-    IFS= read -r -p 'Seu IPv4 público (único IP autorizado a acessar): ' admin || return 1
-    vps_wp_nginx_ipv4 "$admin" || { echo 'Informe um IPv4 válido, sem faixa ou máscara.'; return 1; }
+    if [[ $mode == ip ]]; then
+        IFS= read -r -p "IPv4 público da VPS [$addr]: " answer || return 1
+        addr=${answer:-$addr}
+        IFS= read -r -p 'Seu IPv4 público (único IP autorizado a acessar): ' admin || return 1
+        vps_wp_nginx_ipv4 "$admin" || { echo 'Informe um IPv4 válido, sem faixa ou máscara.'; return 1; }
+    fi
+    vps_wp_nginx_ipv4 "$addr" || { echo 'IPv4 público da VPS não identificado. Verifique o IP mostrado no menu principal.'; return 1; }
 
     if [[ $mode == domain ]]; then
         IFS= read -r -p 'Domínio do painel, sem https://: ' host || return 1
@@ -146,8 +204,6 @@ vps_wp_nginx_setup() (
             echo 'O domínio precisa resolver somente para o IPv4 da VPS. Use um A Somente DNS, sem proxy, e confira se não há AAAA incorreto.'
             return 1
         }
-        IFS= read -r -p 'E-mail para o certificado Let’s Encrypt: ' email || return 1
-        [[ $email =~ ^[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { echo 'E-mail inválido.'; return 1; }
         echo 'A validação Let’s Encrypt exige que a porta 80 externa chegue ao Nginx. O script não abre portas.'
     else
         host=$addr
@@ -171,7 +227,12 @@ vps_wp_nginx_setup() (
         printf 'Pacotes que serão instalados: %s\n' "${packages[*]}"
     fi
 
-    printf 'Ativar Nginx HTTPS para %s:%s, restrito ao IP %s? O backend continua em 127.0.0.1:%s.\n' "$host" "$port" "$admin" "$backend"
+    if [[ $mode == domain ]]; then
+        printf 'Publicar HTTPS em %s:%s com login obrigatório, de qualquer rede?\n' "$host" "$port"
+        echo 'A emissão aceita os termos do Let’s Encrypt. O instalador pode atualizar e reiniciar apenas o Painel Web SSH.'
+    else
+        printf 'Ativar Nginx HTTPS para %s:%s, restrito ao IP %s?\n' "$host" "$port" "$admin"
+    fi
     IFS= read -r -p 'Confirmar [s/N]? ' answer || return 1
     [[ $answer == [sS] ]] || return 0
 
@@ -220,10 +281,11 @@ vps_wp_nginx_setup() (
         vps_wp_replace "$stage/site.conf" "$file" 0644 && vps_wp_nginx_reload "$file" || return 1
         cert_name="vps-ssh-$host"
         certbot certonly --webroot -w "$dir/acme" --cert-name "$cert_name" -d "$host" \
-            --non-interactive --agree-tos --email "$email" --keep-until-expiring \
+            --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring \
             --deploy-hook 'nginx -t && systemctl reload nginx.service' || return 1
         cert="/etc/letsencrypt/live/$cert_name/fullchain.pem"
         key="/etc/letsencrypt/live/$cert_name/privkey.pem"
+        vps_wp_nginx_identity "$stage" "$dir" "$backend" || return 1
     else
         cert="$dir/$host.crt"; key="$dir/$host.key"
         [[ ! -L $cert && ! -L $key ]] || return 1
@@ -240,7 +302,7 @@ vps_wp_nginx_setup() (
     fi
     [[ -r $cert && -r $key ]] || return 1
 
-    { printf '%s\n' "$marker"; vps_wp_nginx_config "$mode" "$host" "$port" "$admin" "$backend" "$dir/acme" "$cert" "$key"; } > "$stage/site.conf" || return 1
+    { printf '%s\n' "$marker"; vps_wp_nginx_config "$mode" "$host" "$port" "$admin" "$backend" "$dir/acme" "$cert" "$key" "$dir/identity.conf"; } > "$stage/site.conf" || return 1
     touched=1
     vps_wp_replace "$stage/site.conf" "$file" 0644 && vps_wp_nginx_reload "$file" || return 1
     for attempt in {1..5}; do
@@ -248,7 +310,8 @@ vps_wp_nginx_setup() (
             ok=1
             if [[ $port == 443 ]]; then printf 'HTTPS verificado na VPS: https://%s\n' "$host"
             else printf 'HTTPS verificado na VPS: https://%s:%s\n' "$host" "$port"; fi
-            printf 'Acesso restrito ao seu IP: %s. Valide no navegador a partir da rede autorizada.\n' "$admin"
+            if [[ $mode == ip ]]; then printf 'Acesso restrito ao seu IP: %s.\n' "$admin"
+            else echo 'Acesso de qualquer rede com usuário e senha do painel.'; fi
             [[ $mode != ip ]] || printf 'Certificado público para confiar no dispositivo: %s (nunca copie a chave).\n' "$cert"
             return 0
         fi
@@ -266,10 +329,10 @@ vps_wp_nginx_menu() {
             vmt_init
             vmt_submenu_open
             vmt_submenu_title 'HTTPS COM NGINX'
-            vmt_group 'TIPO DE ACESSO' 1 'IP COM HTTPS RESTRITO' 2 'DOMÍNIO COM HTTPS RESTRITO' 0 'VOLTAR'
+            vmt_group 'TIPO DE ACESSO' 1 'IP COM HTTPS RESTRITO' 2 'DOMÍNIO COM HTTPS (QUALQUER REDE)' 0 'VOLTAR'
             vmt_prompt webpanel
         else
-            printf '\nPAINEL WEB SSH / HTTPS COM NGINX\n\n[01] . IP COM HTTPS RESTRITO\n[02] . DOMÍNIO COM HTTPS RESTRITO\n[00] . VOLTAR\nEscolha: '
+            printf '\nPAINEL WEB SSH / HTTPS COM NGINX\n\n[01] . IP COM HTTPS RESTRITO\n[02] . DOMÍNIO COM HTTPS (QUALQUER REDE)\n[00] . VOLTAR\nEscolha: '
         fi
         IFS= read -r choice || return 0
         if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
