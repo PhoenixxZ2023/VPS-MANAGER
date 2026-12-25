@@ -421,7 +421,7 @@ vps_lumex_checkuser_menu() {
         if ! vps_lxcu_ready && [[ $status == OFF ]]; then status='NÃO INSTALADO'; fi
         vmt_submenu_info "CheckUser global: $status"
         vmt_submenu_info 'Sessões SSH · sem porta nova. API 2.0 opcional.'
-        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP' 4 'MINHA CONTA · CÓDIGOS 2.0'
+        vmt_group 'GERENCIAMENTO' 1 'INSTALAR CHECKUSER LUMEX' 2 "$label" 3 'CHECKUSER LXPROTO · BHTTP / XHTTP' 4 'MINHA CONTA · INSTALAR E GERIR CÓDIGOS 2.0'
         vmt_group 'NAVEGAÇÃO' 0 'VOLTAR AO MENU PRINCIPAL'
         vmt_prompt
         IFS= read -r choice || return 0
@@ -455,8 +455,8 @@ vps_lumex_checkuser_menu() {
             3) vps_lxproto_menu ;;
             4)
                 vps_ssh_form_start 'MINHA CONTA · CHECKUSER 2.0'
-                if [[ ! -x /usr/local/sbin/lumex-checkuser-v2 ]]; then
-                    echo 'Instale com bash instalar-checkuser-v2.sh no pacote da VPS.'
+                if ! vps_cu2_auto; then
+                    vps_ssh_notice error 'Não foi possível ativar a API de contas vinculadas.'
                 else
                     local op modo perfil usuario vence limite plano registro
                     local -a extra=()

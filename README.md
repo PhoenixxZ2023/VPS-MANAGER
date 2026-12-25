@@ -20,7 +20,7 @@ Disponível para DTPROTO_TCP, V2RAY, VLESS, VMESS, TROJAN, SHADOWSOCKS, WIREGUAR
 
 O administrador cadastra os dados separadamente. A API consulta o registro indicado pelo código, modo e ID do perfil. Não verifica a identidade no motor VPN, não sincroniza usuários, não encerra sessões e não impõe limites. Quem possui o código e conhece o perfil pode consultar aquele cadastro até revogação ou substituição. Vencimento é informativo. Não compartilhe códigos entre clientes.
 
-1. Na raiz deste repositório, use `sudo bash instalar-checkuser-v2.sh` em Linux com Python 3.9+, systemd e porta local 18444 livre. Acrescente `--avulso` para preservar o menu. A integração do menu exige menussh original da 6.2.0. O serviço inicia em 127.0.0.1 e lê /etc/lumex-checkuser-v2/accounts.json.
+1. Em Linux com Python 3.9+ e systemd, abra `menussh` → 10 → 04. A primeira abertura baixa, verifica e ativa a API em 127.0.0.1 na porta 18444. Os cadastros ficam em /etc/lumex-checkuser-v2/accounts.json. A opção volta a ativar o serviço se estiver parado.
 2. Inclua o trecho de core/checkuser-v2/nginx.conf no bloco HTTPS do domínio, por exemplo na porta 2053 com certificado válido. Preserve /v1/checkuser. Confira `sudo nginx -t` antes de recarregar o Nginx. No painel, informe https://seu-dominio:2053/v2/account no campo de contas vinculadas.
 3. Em menussh → 10 → 04 emita o código, ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
 
@@ -260,14 +260,9 @@ O CheckUser informa o limite; não altera a regra de limite de conexões.
 
 ### CheckUser LXPROTO BHTTP / XHTTP
 
-No CheckUser LumeX (menussh → 10) abra **03 · CHECKUSER LXPROTO**.
-Instale usando o ZIP oficial desta revisão pelo submenu **01**, com o BTUN
-parado. Reinicie os perfis pelo menu 21, ligue a API pelo submenu **02** e
-use **03/04** para emitir/revogar o token individual. O backend é só local
-(127.0.0.1:18443); a entrada é HTTPS :2053 via um proxy com certificado válido.
-O guia no ZIP explica o proxy, as permissões, o token e a reversão sem tocar no
-SSH. O Manager não abre portas, não cria regras de firewall e não compartilha
-tokens com o Painel LumeX.
+Atualize o menu em `menussh` → 06. Em Linux x86_64, escolha **10 → 03 → 01** para instalar e ativar. O instalador prepara o núcleo local do BTUN Completo se estiver ausente, verifica o pacote por SHA-256 e habilita a API no boot. O teste local exige HTTP 401 sem credencial. Se houver um núcleo ou perfil LXPROTO rodando na primeira instalação, pare-o em 02 → 21. O BHTTP SSH pode permanecer ligado.
+
+O submenu 02 liga ou desliga a API. A instalação não inicia perfis de túnel nem modifica o firewall ou o Nginx. Com o aviso de perfil pendente, configure e inicie o transporte desejado em 02 → 21. Use o modelo nginx-location.conf de /usr/local/lib/lumex-lxproto-checkuser para publicar o caminho /v1/checkuser via HTTPS no domínio do painel, por exemplo na porta 2053. A porta 18443 deve permanecer local. O cliente 6.3.0 usa a prova da sessão, sem token digitado. As opções 03/04 do submenu LXPROTO destinam-se ao cliente legado.
 
 ### [22] FAST DNS (SlowDNS/DNSTT)
 
