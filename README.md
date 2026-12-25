@@ -150,6 +150,14 @@ Para configurar Xray e o bot:
 
 O bot oficial reutiliza a implementação do XRAY2026 adaptada ao VPS-MANAGER (`botvpsmanager.sh` e `botvpsmanager.py`). Em instalações existentes, execute **6. Atualizar Script** antes de abrir o menu do bot. Atualizar o script baixa os módulos; só a ação **Instalar ou atualizar bot** altera o serviço do Telegram. O atalho em **Ferramentas e Sistema → 3** também continua disponível.
 
+## HTTPS de origem para o Painel Web SSH
+
+Depois de instalar e testar o painel local, acesse **menu principal → 05. Gerenciar Painel Web → 06. Configurar domínio HTTPS (Local)**. No Ubuntu/Debian, essa opção usa o pacote `stunnel4` e o OpenSSL. Informe o subdomínio (sem `https://`) e escolha uma porta TLS local diferente da HTTP (padrão `8444`). Ela cria uma chave exclusiva e um certificado de origem autoassinado com validade de 365 dias. A opção **07** mostra o domínio, a validade e testa a origem com verificação do certificado.
+
+O serviço HTTPS escuta só em `127.0.0.1`, encaminhando para o painel existente. Ele não altera Nginx, o Painel LumeX, o certificado do LumeX, portas públicas, DNS ou firewall. Não altere a porta HTTP local sem ajustar também o destino TLS em `stunnel.conf`.
+
+Para acesso pelo navegador, configure uma aplicação **Cloudflare Access** para o subdomínio com um grupo restrito e, depois, a rota de um **Cloudflare Tunnel** no mesmo servidor. Use a origem `https://127.0.0.1:8444` (ou a porta escolhida), **Origin Server Name** com o subdomínio e **CA Pool** apontando para `/etc/vps-manager/webpanel-tls/server.crt`. Mantenha a validação TLS habilitada e ative **Protect with Access** antes de publicar. Não exponha a porta local nem troque o certificado público do Cloudflare pelo certificado de origem. Se precisar interromper esse teste, desative a rota e pare só `vps-webpanel-tls.service`.
+
 ## HCR e BHTTP em portas diretas
 
 Para testar HCR v2 no HTTP Custom, abra **2 → 3 → 2**, configure o serviço e informe a porta pública no aplicativo. Para compartilhar a porta com o TURBO MULTIPROXY, configure o HCR v2 em modo plain em uma porta local separada e informe essa porta no menu **2 → 16**. O binário v2 incluído é Linux x86-64.
