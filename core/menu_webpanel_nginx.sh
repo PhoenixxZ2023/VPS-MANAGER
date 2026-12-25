@@ -96,6 +96,31 @@ vps_wp_nginx_ports_safe() {
     done
 }
 
+# 443 é a exceção HTTPS padrão; portas alternativas devem ser não privilegiadas.
+vps_wp_nginx_domain_port_valid() {
+    [[ $1 == 443 ]] || vps_wp_valid_port "$1"
+}
+
+vps_wp_nginx_domain_port() {
+    local backend=$1 host=$2 file="$3/vps-manager-webpanel-domain.conf"
+    local default=443 previous='' selected
+    if [[ -f $file && ! -L $file ]] && grep -Fxq "# vps-manager-webpanel domain $host" "$file"; then
+        previous=$(sed -nE 's/^[[:space:]]*listen ([0-9]{1,5}) ssl;$/\1/p' "$file") || previous=''
+        if vps_wp_nginx_domain_port_valid "$previous" && [[ $previous != "$backend" ]]; then
+            default=$previous
+        fi
+    fi
+    while true; do
+        IFS= read -r -p "Porta HTTPS externa [$default] (Enter mantém): " selected || return 1
+        selected=${selected:-$default}
+        if vps_wp_nginx_domain_port_valid "$selected" && [[ $selected != "$backend" ]]; then
+            printf '%s\n' "$selected"
+            return 0
+        fi
+        echo 'Escolha 443 ou uma porta de 1024 a 65535 diferente da porta do painel HTTP local.' >&2
+    done
+}
+
 vps_wp_nginx_setup() (
     local mode=$1 base=/etc/vps-manager/webpanel-nginx conf=/etc/nginx/conf.d
     local file backend addr host admin email='' port answer packages=() cert key dir lock stage marker
@@ -113,10 +138,10 @@ vps_wp_nginx_setup() (
     vps_wp_nginx_ipv4 "$admin" || { echo 'Informe um IPv4 válido, sem faixa ou máscara.'; return 1; }
 
     if [[ $mode == domain ]]; then
-        port=443
         IFS= read -r -p 'Domínio do painel, sem https://: ' host || return 1
         host=${host,,}
         vps_wp_tls_valid_domain "$host" || { echo 'Domínio inválido.'; return 1; }
+        port=$(vps_wp_nginx_domain_port "$backend" "$host" "$conf") || return 1;
         vps_wp_nginx_dns_matches "$host" "$addr" || {
             echo 'O domínio precisa resolver somente para o IPv4 da VPS. Use um A Somente DNS, sem proxy, e confira se não há AAAA incorreto.'
             return 1
@@ -133,10 +158,11 @@ vps_wp_nginx_setup() (
     fi
 
     command -v ss >/dev/null || { echo 'Comando ss não encontrado.'; return 1; }
-    if [[ $mode == domain ]]; then vps_wp_nginx_ports_safe 80 443 || return 1
+    if [[ $mode == domain ]]; then vps_wp_nginx_ports_safe 80 "$port" || return 1
     else vps_wp_nginx_ports_safe "$port" || return 1; fi
     if ! command -v nginx >/dev/null; then
-        vps_wp_nginx_ports_safe 80 443 || return 1
+        # O site padrão do pacote Nginx usa HTTP 80, não HTTPS 443.
+        vps_wp_nginx_ports_safe 80 || return 1
         packages+=(nginx)
     fi
     if [[ $mode == domain ]] && ! command -v certbot >/dev/null; then packages+=(certbot); fi
