@@ -396,32 +396,38 @@ vmt_after_box_input() {
 }
 
 # A numeração deste renderizador é exclusiva do menu principal.
+vmt_main_marker() {
+    local destination=$1 number=$2 yellow=$3 digits=$VMT_WARN
+    if [[ $number == 99 ]]; then
+        printf -v "$destination" '%s[%02d]%s' "$yellow" "$number" "$VMT_RESET"
+    else
+        printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
+    fi
+}
+
 vmt_main_options() {
-    local marker label right_marker right_label gap marker_style label_style
+    local number marker label right_marker right_label gap yellow= label_style
+    [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
     while (( $# >= 2 )); do
-        printf -v marker '[%02d]' "$1"
-        label=$2
+        number=$1 label=$2
         shift 2
-        marker_style=$VMT_WARN
+        vmt_main_marker marker "$number" "$yellow"
         label_style=$VMT_B
         if (( VMT_FRAME_WIDTH > 0 )); then label_style+=$VMT_TEXT; fi
-        if [[ $marker == '[99]' && -n $VMT_WARN ]]; then
-            marker_style=$'\e[1;93m'
-            label_style=$VMT_WARN
-        fi
+        if [[ $number == 99 && -n $VMT_WARN ]]; then label_style=$VMT_WARN; fi
         if (( VMT_FRAME_WIDTH > 0 )); then
-            vmt_submenu_row "$label" "$marker_style$marker$VMT_RESET . " "$label_style"
+            vmt_submenu_row "$label" "$marker . " "$label_style"
         elif [[ $VMT_THEME == grade ]] && (( VMT_COLS >= 81 && $# >= 2 && ${#label} <= 31 && ${#2} <= 31 )) &&
-             [[ $marker != '[99]' && $1 != 99 ]]; then
-            printf -v right_marker '[%02d]' "$1"
+             [[ $number != 99 && $1 != 99 ]]; then
+            vmt_main_marker right_marker "$1" "$yellow"
             right_label=$2
             gap=$((31 - ${#label}))
-            printf ' %s%s%s . %s%s%s%*s │ %s%s%s . %s%s%s\n' \
-                "$VMT_WARN" "$marker" "$VMT_RESET" "$VMT_B" "$label" "$VMT_RESET" "$gap" '' \
-                "$VMT_WARN" "$right_marker" "$VMT_RESET" "$VMT_B" "$right_label" "$VMT_RESET"
+            printf ' %s . %s%s%s%*s │ %s . %s%s%s\n' \
+                "$marker" "$VMT_B" "$label" "$VMT_RESET" "$gap" '' \
+                "$right_marker" "$VMT_B" "$right_label" "$VMT_RESET"
             shift 2
         else
-            printf ' %s%s%s . %s%s%s\n' "$marker_style" "$marker" "$VMT_RESET" "$label_style" "$label" "$VMT_RESET"
+            printf ' %s . %s%s%s\n' "$marker" "$label_style" "$label" "$VMT_RESET"
         fi
     done
 }
