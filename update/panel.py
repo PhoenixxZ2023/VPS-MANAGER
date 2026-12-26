@@ -452,7 +452,7 @@ I_RESELL  = _svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3-5.5 6
 I_SEARCH  = _svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)
 
 # Aplica el tema antes de pintar (evita parpadeo)
-THEME_INIT = """<script>(function(){var t='dark';try{t=localStorage.getItem('gp-theme')||(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
+THEME_INIT = """<script>(function(){var t='console';try{t=localStorage.getItem('gp-theme')||'console';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
 
 CSS = """
 :root{--radius:14px;--font:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;--head-font:var(--font);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--on-accent:#fff;}
@@ -774,6 +774,50 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
 :root[data-theme="gaming"] .toast-err{box-shadow:0 0 22px rgba(255,56,96,.45)}
 :root[data-theme="gaming"] .toast-warn{box-shadow:0 0 22px rgba(255,184,0,.45)}
 :root[data-theme="gaming"] .toast-info{box-shadow:0 0 22px rgba(0,240,255,.45)}
+
+/* Console VPS-MANAGER: navegação de terminal, controles de navegador. */
+:root[data-theme="console"]{color-scheme:dark;--bg:#080d16;--surface:#101929;--surface-2:#0b1422;
+  --border:#273a52;--text:#e1edf9;--muted:#a2b6ca;--accent:#60dbea;--ok:#65e6a2;--warn:#ffd079;
+  --danger:#ff818e;--on-accent:#071620;--radius:8px;--shadow:none;--head-font:var(--mono)}
+.sw-console{background:linear-gradient(135deg,#101929 50%,#60dbea 50%)}
+.console-hero[hidden]{display:none}
+.console-hero{display:grid;gap:12px;padding:16px;margin-bottom:14px;border:1px solid var(--border);
+  border-radius:var(--radius);background:var(--surface)}
+.console-bar,.console-metric-head,.console-links{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.console-bar h1{margin:0;font:750 clamp(18px,4vw,26px)/1.1 var(--head-font)}
+.console-kicker{font:700 11px var(--mono);letter-spacing:.12em;color:var(--accent);margin:0 0 5px}
+.console-time{font:600 11px var(--mono);color:var(--muted);text-align:right}
+.console-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.console-metric{min-width:0;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);padding:8px 10px}
+.console-metric-head{font:700 12px var(--mono);color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.console-metric-head output{color:var(--text);font-variant-numeric:tabular-nums}
+.console-metric progress{width:100%;height:5px;display:block;accent-color:var(--accent)}
+.console-links{justify-content:flex-start;flex-wrap:wrap}
+.console-links .btn{width:auto;min-height:44px}
+#userGrid{grid-template-columns:minmax(0,1fr);gap:6px}
+#userGrid .ssh-card{display:grid;align-items:center;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(96px,.43fr);
+  gap:10px;padding:8px 12px;box-shadow:none}
+#userGrid .ssh-card .u-head{margin:0;gap:8px;min-width:0}
+#userGrid .ssh-card .avatar{width:30px;height:30px;flex:none;font-size:13px}
+#userGrid .ssh-card .u-name{font-size:14px;overflow-wrap:anywhere}
+#userGrid .ssh-card .tag{font-size:10px;padding:3px 5px;max-width:8em;text-align:center}
+#userGrid .ssh-facts{padding:0;border:0;margin:0;gap:8px}
+#userGrid .ssh-facts dt{font-size:10px}
+#userGrid .ssh-facts dd{font-size:12px;margin:0}
+#userGrid .ssh-options{margin:0;border:0;min-width:0}
+#userGrid .ssh-options > summary{padding:0 4px;gap:5px;min-height:44px;font-size:12px}
+#userGrid .ssh-card:has(details[open]) .ssh-options{grid-column:1/-1;border-top:1px solid var(--border)}
+#userGrid .ssh-options .actions{margin:0;gap:6px}
+.console-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.console-controls .btn{min-height:44px}
+.console-note{font-size:13px;color:var(--muted);margin:8px 0 12px}
+.svc-grid .svc{padding:10px;box-shadow:none}
+@media(max-width:640px){
+  #userGrid .ssh-card{grid-template-columns:minmax(0,1fr) 82px;gap:3px 8px;padding:8px 9px}
+  #userGrid .ssh-card .u-head{grid-column:1/-1}
+  .console-metric{padding:7px 6px}.console-hero{padding:10px}.console-time{max-width:105px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 """
 
 JS = """
@@ -782,7 +826,7 @@ JS = """
       btn=document.getElementById('themeBtn'),
       menu=document.getElementById('themeMenu'),
       label=document.getElementById('themeLabel'),
-      names={light:'Claro',dark:'Oscuro',paper:'Papel',gaming:'Gaming'};
+      names={console:'Console',light:'Claro',dark:'Oscuro',paper:'Papel',gaming:'Gaming'};
   function mark(t){
     menu.querySelectorAll('[data-t]').forEach(function(b){b.setAttribute('aria-checked', b.dataset.t===t);});
     if(label) label.textContent=names[t]||'Tema';
@@ -855,33 +899,51 @@ JS = """
 
   var navBtns=document.querySelectorAll('[data-nav]'), views=document.querySelectorAll('.view');
   function showView(v){
-    if(!document.querySelector('[data-nav="'+v+'"]')) v='all';
+    if(!Array.from(navBtns).some(function(b){return b.dataset.nav===v;})) v='all';
     views.forEach(function(s){
-      if(v==='all') s.hidden = (s.dataset.view==='services' || s.dataset.view==='monitor');
+      if(v==='all') s.hidden = !['overview','ssh'].includes(s.dataset.view);
       else s.hidden = (s.dataset.view !== v);
     });
     navBtns.forEach(function(b){
       if(b.dataset.nav===v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
-    document.querySelectorAll('[data-stats]').forEach(function(s){s.hidden=!(v==='all'||s.dataset.stats===v);});
-    var sw=document.getElementById('searchWrap'); if(sw) sw.style.display=(v==='resellers'||v==='services'||v==='monitor')?'none':'';
+    document.querySelectorAll('[data-stats]').forEach(function(s){s.hidden=!(s.dataset.stats===v||(v==='all'&&s.dataset.stats==='ssh'));});
+    var sw=document.getElementById('searchWrap'); if(sw) sw.style.display=(['resellers','services','monitor','bot'].includes(v))?'none':'';
     try{localStorage.setItem('gp-view',v);}catch(e){}
     if(window.history&&history.replaceState) history.replaceState(null,'','#'+v);
-    if(v==='monitor') startStats(); else stopStats();
+    if(v==='monitor'||v==='all') startStats(); else stopStats();
     if(v==='services') refreshServices();
+    if(v==='bot') refreshBot();
   }
   if(navBtns.length){
     navBtns.forEach(function(b){b.addEventListener('click',function(){showView(b.dataset.nav);setDrawer(false);window.scrollTo(0,0);});});
     var start=(location.hash||'').replace('#','');
     if(!start){try{start=localStorage.getItem('gp-view')||'all';}catch(e){start='all';}}
   }
+  var sshClientHost='';
   document.addEventListener('click',function(e){
-      var b=e.target.closest('[data-copy]'); if(!b) return;
-      var txt=b.dataset.copy, old=b.textContent;
-      function done(){b.textContent='¡Copiado!';setTimeout(function(){b.textContent=old;},1800);}
-      if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done);}
-      else{var t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();
-        try{document.execCommand('copy');}catch(e){} document.body.removeChild(t);done();}
+    var b=e.target.closest('[data-copy]'); if(!b || b.disabled) return;
+    var txt=b.dataset.copy, old=b.textContent;
+    function feedback(label){b.textContent=label;setTimeout(function(){b.textContent=old;},1600);}
+    function fallback(value){
+      var t=document.createElement('textarea');t.value=value;document.body.appendChild(t);t.select();
+      var copied=false;
+      try{copied=document.execCommand('copy');}catch(err){}
+      t.remove();feedback(copied?'Copiado!':'Não copiou');
+    }
+    function copy(value){
+      if(navigator.clipboard&&window.isSecureContext){
+        navigator.clipboard.writeText(value).then(function(){feedback('Copiado!');})
+          .catch(function(){fallback(value);});
+      }else{fallback(value);}
+    }
+    if(!b.hasAttribute('data-ssh-lookup')){copy(txt);return;}
+    if(sshClientHost){copy(txt.replace('IP_OU_DOMINIO_DA_VPS',sshClientHost));return;}
+    b.disabled=true;b.textContent='Buscando IP…';
+    fetchPanel('/api/ssh-host',{cache:'no-store'}).then(function(data){
+      sshClientHost=data.host||'';
+      copy(sshClientHost?txt.replace('IP_OU_DOMINIO_DA_VPS',sshClientHost):txt);
+    }).catch(function(){feedback('IP indisponível');}).finally(function(){b.disabled=false;});
   });
   document.querySelectorAll('[data-reload]').forEach(function(b){b.addEventListener('click',function(){location.reload();});});
   document.querySelectorAll('[data-toggle-pw]').forEach(function(b){
@@ -943,6 +1005,19 @@ JS = """
       grid.textContent='Não foi possível carregar os serviços. Toque em Atualizar.';
     }).finally(function(){grid.dataset.loading='0';});
   }
+  function refreshBot(){
+    var el=document.getElementById('officialBotStatus');
+    if(!el || sessionBusy || el.dataset.loading==='1') return;
+    el.dataset.loading='1';
+    fetchPanel('/api/official-bot',{cache:'no-store'}).then(function(data){
+      if(sessionBusy) return;
+      el.textContent=data.status;
+      el.className='dot '+(data.active?'c-ok':'c-muted');
+    }).catch(function(){el.textContent='Status indisponível';})
+      .finally(function(){el.dataset.loading='0';});
+  }
+  var botBtn=document.getElementById('refreshOfficialBot');
+  if(botBtn) botBtn.addEventListener('click',refreshBot);
   var serviceButton=document.getElementById('refreshServices');
   if(serviceButton) serviceButton.addEventListener('click',refreshServices);
   if(sshGrid){
@@ -1081,6 +1156,12 @@ JS = """
   }
   function applyStats(s){
     var set=function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
+    [['Cpu',s.cpu],['Ram',s.ram_pct],['Disk',s.disk_pct]].forEach(function(entry){
+      set('overview'+entry[0],entry[1]+'%');
+      var bar=document.getElementById('overviewBar'+entry[0]);
+      if(bar) bar.value=entry[1];
+    });
+    set('overviewUptime','Ativo há '+s.uptime_human);
     set('mCpu', s.cpu+'%'); set('mCpu2', s.cpu+'%');
     set('mRam', s.ram_pct+'%'); set('mRam2', s.ram_pct+'%');
     set('mRamTxt', hb(s.ram_used)+' / '+hb(s.ram_total));
@@ -1106,7 +1187,7 @@ JS = """
     paintNetChart();
   }
   function fetchStats(){
-    if(!sessionBusy) fetchPanel('/api/stats',{cache:'no-store'}).then(applyStats).catch(function(){});
+    if(!sessionBusy && !document.hidden) fetchPanel('/api/stats',{cache:'no-store'}).then(applyStats).catch(function(){});
   }
   function startStats(){
     if(statsTimer) return;
@@ -1135,6 +1216,7 @@ TOPBAR = f"""
     </button>
     <div class="dd-menu" id="themeMenu" role="menu">
       <div class="dd-title">Apariencia</div>
+      <button class="dd-item" role="menuitemradio" data-t="console"><span class="sw sw-console"></span>Console</button>
       <button class="dd-item" role="menuitemradio" data-t="light"><span class="sw sw-light"></span>Claro</button>
       <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
       <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
@@ -1149,7 +1231,7 @@ FOOTER = f"""
 <footer class="footer"><div class="footer-in">
   <div class="footer-brand">{_svg('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/>', 18)} VPS MANAGER</div>
   <div class="footer-live">v2.3</div>
-  <div>© %%YEAR%% Todos los derechos reservados</div>
+  <div>© %%YEAR%% Todos os direitos reservados</div>
 </div></footer>
 """
 
@@ -1176,7 +1258,8 @@ def page(title, body, nav="", minimal=False):
       </button>
       <div class="dd-menu" id="themeMenu" role="menu">
         <div class="dd-title">Apariencia</div>
-        <button class="dd-item" role="menuitemradio" data-t="light"><span class="sw sw-light"></span>Claro</button>
+        <button class="dd-item" role="menuitemradio" data-t="console"><span class="sw sw-console"></span>Console</button>
+      <button class="dd-item" role="menuitemradio" data-t="light"><span class="sw sw-light"></span>Claro</button>
         <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
         <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
         <button class="dd-item" role="menuitemradio" data-t="gaming"><span class="sw sw-gaming"></span>Gaming</button>
@@ -1800,7 +1883,7 @@ def qr_svg(text):
     except Exception:
         return None
 
-def get_domain():
+def get_domain(lookup=True):
     try:
         with open(os.path.join(BASE_DIR, "dominio")) as f:
             d = f.read().strip()
@@ -1808,9 +1891,13 @@ def get_domain():
             return d
     except Exception:
         pass
-    _, ip = run(["curl", "-s", "--max-time", "5", "ipv4.icanhazip.com"])
-    ip = ip.strip()
-    return ip if HOST_RE.match(ip) else ""
+    if not lookup:
+        return ""
+    _, value = run(["curl", "-4fsS", "--max-time", "3", "https://ipv4.icanhazip.com"], timeout=4)
+    try:
+        return str(ipaddress.IPv4Address(value.strip()))
+    except ValueError:
+        return ""
 
 def _read_port(filename, default):
     """Lee un puerto configurado por el menú (/etc/vps-manager/<archivo>)."""
@@ -2004,9 +2091,9 @@ def user_exp_info(u, shadow, today):
     return f"{dias} Días", "CLIENTE", "c-ok", dias, exp_date
 
 
-def build_client_text(u, password, days_str, limit, exp_date):
+def build_client_text(u, password, days_str, limit, exp_date, host=None):
     """Texto listo para enviar al cliente (SSH)."""
-    dom = get_domain() or "TU_IP_O_DOMINIO"
+    dom = (get_domain() if host is None else host) or "IP_OU_DOMINIO_DA_VPS"
     pass_line = password if password else "(la contraseña que configuraste)"
     return (
         f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -2037,6 +2124,8 @@ def ssh_cards_snapshot():
     blocked_count = 0
     expirados_count = 0
     user_cards = ""
+    client_host = get_domain(lookup=False) if users else ""
+    deferred_host = "" if client_host else " data-ssh-lookup"
 
     for u in users:
         total_users += 1
@@ -2062,9 +2151,9 @@ def ssh_cards_snapshot():
             action_btn = post_btn(f"/action/unlock/{uq}", "Desbloquear", "btn-orange")
         else:
             if conns > 0:
-                status_text = "EN LÍNEA"; status_cls = "c-ok"; online_count += 1
+                status_text = "ONLINE"; status_cls = "c-ok"; online_count += 1
             else:
-                status_text = "DESCONECTADO"; status_cls = "c-muted"
+                status_text = "OFFLINE"; status_cls = "c-muted"
             action_btn = post_btn(f"/action/lock/{uq}", "Bloquear", "btn-orange")
 
         renew_btn = post_btn(f"/action/renew/{uq}", "+30 días", "btn-primary")
@@ -2073,7 +2162,7 @@ def ssh_cards_snapshot():
         name = escape(u)
         days_val = max(1, dias_int) if dias_int is not None and dias_int > 0 else 30
         limit_val = limit if limit > 0 else 1
-        client_txt = escape(build_client_text(u, "", dias_restantes, limit if limit > 0 else "∞", exp_date), quote=True)
+        client_txt = escape(build_client_text(u, "", dias_restantes, limit if limit > 0 else "∞", exp_date, host=client_host), quote=True)
         user_cards += f"""
         <div class="card ssh-card" data-name="{name.lower()}">
             <div class="u-head">
@@ -2083,15 +2172,15 @@ def ssh_cards_snapshot():
                 <span class="tag {badge_cls}">{badge}</span>
             </div>
             <dl class="ssh-facts">
-                <div><dt>Conexiones</dt><dd class="conn {conn_cls}">{conn_txt}</dd></div>
-                <div><dt>Tiempo restante</dt><dd>{dias_restantes}</dd></div>
+                <div><dt>Conexões</dt><dd class="conn {conn_cls}">{conn_txt}</dd></div>
+                <div><dt>Validade</dt><dd>{dias_restantes}</dd></div>
             </dl>
             <details class="ssh-options">
-                <summary aria-label="Acciones: {name}">Acciones <span aria-hidden="true">⌄</span></summary>
+                <summary aria-label="Ações: {name}">Ações <span aria-hidden="true">⌄</span></summary>
                 <div class="actions four">
                     <button type="button" class="btn btn-ghost" data-open-edit
                         data-user="{name}" data-days="{days_val}" data-limit="{limit_val}">Editar</button>
-                    <button type="button" class="btn btn-primary" data-copy="{client_txt}">Datos</button>
+                    <button type="button" class="btn btn-primary" data-copy="{client_txt}"{deferred_host}>Dados</button>
                     {renew_btn}{action_btn}{delete_btn}
                 </div>
             </details>
@@ -2213,13 +2302,14 @@ def index():
                 <button type="button" class="modal-x" id="drawerClose" aria-label="Cerrar menú">×</button>
             </div>
             <div class="side-title">Cuentas</div>
-            <button type="button" class="nav-item" data-nav="all">{I_GRID}<span>Todas las cuentas</span></button>
-            <button type="button" class="nav-item" data-nav="ssh">{I_TERM}<span>Cuentas SSH</span><span class="n" data-ssh-count="total">{total_users}</span></button>
+            <button type="button" class="nav-item" data-nav="all">{I_GRID}<span>Visão geral</span></button>
+            <button type="button" class="nav-item" data-nav="ssh">{I_TERM}<span>Usuários SSH</span><span class="n" data-ssh-count="total">{total_users}</span></button>
             <button type="button" class="nav-item" data-nav="v2ray">{I_BOLT}<span>Cuentas V2Ray</span><span class="n">{len(v2_items)}</span></button>
             <button type="button" class="nav-item" data-nav="resellers">{I_RESELL}<span>Revendedores</span></button>
             <div class="side-title" style="margin-top:10px">Sistema</div>
             <button type="button" class="nav-item" data-nav="monitor">{I_ONLINE}<span>Monitor VPS</span></button>
-            <button type="button" class="nav-item" data-nav="services">{I_SERVER}<span>Servicios activos</span></button>
+            <button type="button" class="nav-item" data-nav="services">{I_SERVER}<span>Conexões e portas</span></button>
+            <button type="button" class="nav-item" data-nav="bot">{I_BOLT}<span>Bot oficial</span></button>
             <div class="drawer-foot">
                 <div style="margin-bottom:10px">Sesión: <strong>{escape(get_panel_user())}</strong></div>
                 <button type="button" class="btn btn-ghost btn-block" data-open="modalPass" style="margin-bottom:8px">Cambiar contraseña</button>
@@ -2261,11 +2351,30 @@ def index():
     body = f"""
         {share_html}
         <div class="toast-container" id="liveSshNotice"></div>
+        <section class="view console-hero" data-view="overview" aria-labelledby="overviewTitle" lang="pt-BR">
+            <div class="console-bar">
+                <div><p class="console-kicker">VPS-MANAGER / CONSOLE</p><h1 id="overviewTitle">Visão geral</h1></div>
+                <span class="console-time" id="overviewUptime">Ativo há {escape(st['uptime_human'])}</span>
+            </div>
+            <div class="console-metrics">
+                <div class="console-metric"><div class="console-metric-head">CPU <output id="overviewCpu">—</output></div>
+                    <progress id="overviewBarCpu" aria-label="Uso de CPU" max="100"></progress></div>
+                <div class="console-metric"><div class="console-metric-head">RAM <output id="overviewRam">{st['ram_pct']}%</output></div>
+                    <progress id="overviewBarRam" aria-label="Uso de RAM" max="100" value="{st['ram_pct']}"></progress></div>
+                <div class="console-metric"><div class="console-metric-head">DISCO <output id="overviewDisk">{st['disk_pct']}%</output></div>
+                    <progress id="overviewBarDisk" aria-label="Uso de disco" max="100" value="{st['disk_pct']}"></progress></div>
+            </div>
+            <div class="console-links" aria-label="Atalhos">
+                <button type="button" class="btn btn-ghost" data-nav="services">Conexões</button>
+                <button type="button" class="btn btn-ghost" data-nav="monitor">Monitor</button>
+                <button type="button" class="btn btn-ghost" data-nav="bot">Bot oficial</button>
+            </div>
+        </section>
         <section class="stats" data-stats="ssh">
-            <div class="stat ok"><div class="stat-ic">{I_ONLINE}</div><div><div class="stat-num" data-ssh-count="online">{online_count}</div><div class="stat-lbl">En línea</div></div></div>
-            <div class="stat warn"><div class="stat-ic">{I_CLOCK}</div><div><div class="stat-num" data-ssh-count="expired">{expirados_count}</div><div class="stat-lbl">Expirados</div></div></div>
-            <div class="stat danger"><div class="stat-ic">{I_BAN}</div><div><div class="stat-num" data-ssh-count="blocked">{blocked_count}</div><div class="stat-lbl">Bloqueados</div></div></div>
-            <div class="stat accent"><div class="stat-ic">{I_USERS}</div><div><div class="stat-num" data-ssh-count="total">{total_users}</div><div class="stat-lbl">Usuarios SSH</div></div></div>
+            <div class="stat ok"><div class="stat-ic">{I_ONLINE}</div><div><div class="stat-num" data-ssh-count="online">{online_count}</div><div class="stat-lbl">Online</div></div></div>
+            <div class="stat warn"><div class="stat-ic">{I_CLOCK}</div><div><div class="stat-num" data-ssh-count="expired">{expirados_count}</div><div class="stat-lbl">Vencidas</div></div></div>
+            <div class="stat danger"><div class="stat-ic">{I_BAN}</div><div><div class="stat-num" data-ssh-count="blocked">{blocked_count}</div><div class="stat-lbl">Bloqueadas</div></div></div>
+            <div class="stat accent"><div class="stat-ic">{I_USERS}</div><div><div class="stat-num" data-ssh-count="total">{total_users}</div><div class="stat-lbl">Contas SSH</div></div></div>
         </section>
         <section class="stats three" data-stats="v2ray">
             <div class="stat accent"><div class="stat-ic">{I_BOLT22}</div><div><div class="stat-num">{len(v2_items)}</div><div class="stat-lbl">Cuentas V2Ray</div></div></div>
@@ -2273,7 +2382,7 @@ def index():
             <div class="stat warn"><div class="stat-ic">{I_CLOCK}</div><div><div class="stat-num">{v2_week}</div><div class="stat-lbl">Últimos 7 días</div></div></div>
         </section>
 
-        <div class="searchbar" id="searchWrap"><div class="search">{I_SEARCH}<input type="text" id="search" placeholder="Buscar usuario o cuenta..." autocomplete="off"></div></div>
+        <div class="searchbar" id="searchWrap"><div class="search">{I_SEARCH}<input type="text" id="search" placeholder="Buscar conta SSH ou Xray…" autocomplete="off"></div></div>
 
         <div class="modal" id="modalSsh" role="dialog" aria-modal="true" aria-labelledby="tSsh">
             <form class="modal-box" action="/create_ssh" method="POST" autocomplete="off">
@@ -2365,10 +2474,10 @@ def index():
 
         <div class="view" data-view="ssh">
             <div class="section-head">
-                <h2 class="section-title">Cuentas SSH <span class="count" data-ssh-count="total">{total_users}</span></h2>
-                <button type="button" class="btn btn-success" data-open="modalSsh">＋ Crear SSH</button>
+                <h2 class="section-title">Contas SSH <span class="count" data-ssh-count="total">{total_users}</span></h2>
+                <button type="button" class="btn btn-success" data-open="modalSsh">＋ Criar SSH</button>
             </div>
-            <section class="grid" id="userGrid">{usr_html}</section>
+            <section class="grid" id="userGrid" aria-label="Lista de contas SSH">{usr_html}</section>
         </div>
 
         <div class="view" data-view="v2ray">
@@ -2432,10 +2541,22 @@ def index():
 
         <div class="view" data-view="services">
             <div class="section-head">
-                <h2 class="section-title">Servicios activos</h2>
+                <h2 class="section-title">Conexões e portas</h2>
                 <button type="button" class="btn btn-ghost" id="refreshServices">Atualizar</button>
             </div>
+            <p class="console-note">Estado observado dentro da VPS. Uma porta em escuta não garante acesso pela internet.</p>
             <section class="grid svc-grid" id="serviceGrid" aria-live="polite"><div class="empty">Carregando serviços…</div></section>
+        </div>
+        <div class="view" data-view="bot" lang="pt-BR">
+            <div class="section-head">
+                <h2 class="section-title">Bot oficial do VPS-MANAGER</h2>
+                <button type="button" class="btn btn-ghost" id="refreshOfficialBot">Atualizar status</button>
+            </div>
+            <section class="card">
+                <p id="officialBotStatus" class="dot c-muted" role="status">Consultando…</p>
+                <p>Gerencia contas SSH e Xray pelo Telegram.</p>
+                <p class="console-note">Para instalar, atualizar, ligar ou desligar: <code>menusssh → [11] BOT OFICIAL DO TELEGRAM</code>.</p>
+            </section>
         </div>
     """
     return page("Panel", body, nav=drawer)
@@ -2907,6 +3028,36 @@ def api_services():
     return jsonify(html=pt_html(svc_cards))
 
 
+def official_bot_status():
+    """Consulta a unidade de serviço sem ler token, ambiente ou arquivos de credenciais."""
+    rc, out = run(["systemctl", "show", "--property=LoadState,ActiveState,ExecStart",
+                   "botxray.service"], timeout=2)
+    fields = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    if fields.get("LoadState") == "not-found":
+        return {"status": "Bot oficial não instalado", "active": False}
+    if rc != 0 or fields.get("LoadState") != "loaded":
+        return {"status": "Status indisponível", "active": False}
+    if not re.search(r"(?:^|\s)/etc/vps-manager/core/xray/botvpsmanager\.py(?=\s|;|$)",
+                     fields.get("ExecStart", "")):
+        return {"status": "A unidade pertence a outro bot", "active": False}
+    state = fields.get("ActiveState")
+    labels = {"active": "Ativo", "inactive": "Parado", "failed": "Falhou",
+              "activating": "Iniciando", "deactivating": "Encerrando"}
+    return {"status": labels.get(state, "Status indisponível"), "active": state == "active"}
+
+
+@app.route('/api/ssh-host')
+@live_panel_data
+def api_ssh_host():
+    return jsonify(host=get_domain())
+
+
+@app.route('/api/official-bot')
+@live_panel_data
+def api_official_bot():
+    return jsonify(official_bot_status())
+
+
 @app.route('/api/stats')
 @live_panel_data
 def api_stats():
@@ -2933,7 +3084,7 @@ def login():
             session["t"] = time.time()
             session["csrf"] = secrets.token_hex(16)
             audit("LOGIN_OK")
-            toast("ok", "Bienvenido al panel.")
+            toast("ok", "Bem-vindo ao painel.")
             return redirect(url_for('index'))
         register_fail(ip)
         audit(f"LOGIN_FALLIDO usuario={u[:32]!r}")
