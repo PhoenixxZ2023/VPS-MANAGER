@@ -3,8 +3,8 @@
 vps_wp_fetch() {
     local dest=$1
     curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 45 \
-        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/988b385a4d78b6f0694a7d7fd019781e7392014f/update/panel.py &&
-    printf '%s  %s\n' 'd916321d999c8ccfd78a4d6c1ff500784728379e96b3af74c1060d6d088064c5' "$dest" |
+        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/6b556565c819a44df4fe048d264d4f1f1a6d733c/update/panel.py &&
+    printf '%s  %s\n' '23cfd01c1a5400702b0e01d7c110562549328c4d9b49f7fd87997768c6a3f110' "$dest" |
         sha256sum --status -c - &&
     python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' "$dest"
 }

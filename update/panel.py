@@ -678,6 +678,10 @@ def _set_nonce():
 
 @app.after_request
 def _security_headers(resp):
+    # Older Werkzeug versions expand relative Location headers using the
+    # upstream HTTP scheme. Keep local redirects relative so the browser
+    # preserves the public scheme, host and port (including HTTPS via Nginx).
+    resp.autocorrect_location_header = False
     n = getattr(g, "nonce", "")
     resp.headers["Content-Security-Policy"] = (
         f"default-src 'none'; script-src 'nonce-{n}'; style-src 'unsafe-inline'; "
