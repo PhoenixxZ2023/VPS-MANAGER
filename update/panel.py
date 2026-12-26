@@ -590,6 +590,16 @@ input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-m
 .modal-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
 .modal-foot .btn{flex:1}
 
+/* Confirmação SSH: mesmo cartão e paleta dos outros modais. */
+.delete-dialog{margin:auto;padding:0;width:min(calc(100% - 32px),460px);color:var(--text)}
+.delete-dialog::backdrop{background:rgba(0,0,0,.62);backdrop-filter:blur(3px)}
+.delete-dialog .modal-head{justify-content:flex-start;gap:12px}
+.delete-dialog .delete-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;
+  border:1px solid var(--danger);border-radius:10px;color:var(--danger);font-weight:800}
+.delete-dialog .delete-copy{line-height:1.55;margin:0 0 16px;overflow-wrap:anywhere}
+.delete-dialog .modal-foot .btn{min-height:44px}
+@media(max-width:360px){.delete-dialog .modal-foot{flex-wrap:wrap}.delete-dialog .modal-foot .btn{flex:1 0 100%}}
+
 /* ───── CONEXIONES ───── */
 .meter{height:6px;margin:0 0 6px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}
 .meter i{display:block;height:100%;width:var(--w);background:var(--c);border-radius:999px;transition:width .3s}
@@ -866,6 +876,33 @@ JS = """
     f.addEventListener('submit',function(e){if(!confirm(f.dataset.confirm))e.preventDefault();});
   });
 
+  // A exclusão só envia o POST pelo botão de confirmação do diálogo.
+  var deleteDialog=document.getElementById('modalDeleteSsh');
+  if(deleteDialog){
+    var deleteForm=document.getElementById('formDeleteSsh'),
+        deleteSubmit=document.getElementById('confirmDeleteSsh'), deleteTrigger;
+    document.querySelectorAll('[data-delete-ssh]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var u=b.dataset.deleteSsh;
+        deleteTrigger=b;
+        deleteForm.setAttribute('action','/action/delete/'+encodeURIComponent(u));
+        document.getElementById('deleteSshUser').textContent=u;
+        deleteSubmit.disabled=false;
+        deleteDialog.showModal();
+      });
+    });
+    document.getElementById('cancelDeleteSsh').addEventListener('click',function(){deleteDialog.close();});
+    deleteForm.addEventListener('submit',function(e){
+      if(!deleteDialog.open || deleteSubmit.disabled){e.preventDefault();return;}
+      deleteSubmit.disabled=true;
+    });
+    deleteDialog.addEventListener('close',function(){
+      deleteSubmit.disabled=true;
+      deleteForm.removeAttribute('action');
+      if(deleteTrigger) deleteTrigger.focus();
+    });
+  }
+
   // ── Editar SSH ──
   document.querySelectorAll('[data-open-edit]').forEach(function(b){
     b.addEventListener('click',function(){
@@ -1128,7 +1165,7 @@ def strip_match(text, u):
         i += 1
     return "\n".join(out)
 
-def edit_sshd_config(modify):
+def edit_sshd_config(modify, *, reload_only=False):
     """Modifica sshd_config, valida con 'sshd -t' y restaura si queda inválido."""
     try:
         with open(SSHD_CONFIG) as f:
@@ -1136,9 +1173,17 @@ def edit_sshd_config(modify):
     except Exception as e:
         return False, f"No se pudo leer sshd_config: {e}"
     try:
+        updated = modify(original)
+    except Exception as e:
+        return False, f"Não foi possível preparar a configuração SSH: {e}"
+    if reload_only and updated == original:
+        return True, ""
+    sshd_bin = shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
+    if reload_only and not sshd_bin:
+        return False, "Não foi possível localizar o sshd para validar a configuração."
+    try:
         with open(SSHD_CONFIG, "w") as f:
-            f.write(modify(original))
-        sshd_bin = shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
+            f.write(updated)
         if sshd_bin:
             code, _ = run([sshd_bin, "-t"])
             if code != 0:
@@ -1146,6 +1191,10 @@ def edit_sshd_config(modify):
                     f.write(original)
                 return False, "La configuración SSH quedó inválida; se restauró la anterior."
         if run(["systemctl", "reload", "ssh"])[0] != 0:
+            if reload_only:
+                with open(SSHD_CONFIG, "w") as f:
+                    f.write(original)
+                return False, "Não foi possível recarregar o SSH; a configuração anterior foi restaurada."
             run(["systemctl", "restart", "ssh"])
         return True, ""
     except Exception as e:
@@ -1895,7 +1944,8 @@ def index():
             action_btn = post_btn(f"/action/lock/{uq}", "Bloquear", "btn-orange")
 
         renew_btn = post_btn(f"/action/renew/{uq}", "+30 días", "btn-primary")
-        delete_btn = post_btn(f"/action/delete/{uq}", "Eliminar", "btn-red", "¿Eliminar este usuario?")
+        delete_btn = (f'<button type="button" class="btn btn-red" lang="pt-BR" translate="no" '
+                      f'data-delete-ssh="{escape(u, quote=True)}">Excluir</button>')
         name = escape(u)
         days_val = max(1, dias_int) if dias_int is not None and dias_int > 0 else 30
         limit_val = limit if limit > 0 else 1
@@ -2139,6 +2189,19 @@ def index():
                 </div>
             </form>
         </div>
+
+        <dialog class="modal-box delete-dialog" id="modalDeleteSsh" lang="pt-BR" translate="no"
+                aria-labelledby="tDeleteSsh" aria-describedby="dDeleteSsh">
+            <form id="formDeleteSsh" method="POST">
+                {csrf_input()}
+                <div class="modal-head"><span class="delete-icon" aria-hidden="true">!</span><h3 id="tDeleteSsh">Excluir conta SSH?</h3></div>
+                <p class="delete-copy" id="dDeleteSsh">A conta <strong id="deleteSshUser"></strong> perderá o acesso SSH. Esta ação não pode ser desfeita.</p>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-ghost" id="cancelDeleteSsh" autofocus>Cancelar</button>
+                    <button type="submit" class="btn btn-red" id="confirmDeleteSsh" disabled>Excluir conta</button>
+                </div>
+            </form>
+        </dialog>
 
         <div class="modal" id="modalPass" role="dialog" aria-modal="true" aria-labelledby="tPass">
             <form class="modal-box" action="/change_password" method="POST" autocomplete="off">
@@ -2504,13 +2567,81 @@ def v2ray_qr(vid):
             f'{blocks}<a href="/" class="btn btn-ghost">Volver al panel</a></div>')
     return Response(page("QR V2Ray", body))
 
+def remove_ssh_banner_block(text, user, banner):
+    """Retira só o bloco de banner gerado pelo painel, nunca um bloco personalizado."""
+    lines = text.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if re.match(r"^\s*Match\s+", line, re.I)]
+    remove = set()
+    for start, end in zip(starts, starts[1:] + [len(lines)]):
+        directives = [i for i in range(start + 1, end)
+                      if lines[i].strip() and not lines[i].lstrip().startswith("#")]
+        if (lines[start].split() == ["Match", "User", user] and len(directives) == 1
+                and lines[directives[0]].split() == ["Banner", banner]):
+            remove.update((start, directives[0]))
+    updated = "".join(line for i, line in enumerate(lines) if i not in remove)
+    if any(line.split()[:2] == ["Banner", banner] for line in updated.splitlines()):
+        raise ValueError("O banner ainda é usado por uma regra personalizada do SSH.")
+    return updated
+
+
+def delete_ssh_account(user):
+    # O chamador já revalidou a conta gerenciada. Não force exclusões com sessões
+    # em uso e nunca remova arquivos da conta antes de confirmar a exclusão.
+    code, detail = run(["userdel", "--", user], timeout=30)
+    if code != 0:
+        audit(f"DELETE_SSH_FAIL {user} exit={code} {str(detail)[:400]!r}")
+        if code == 8:
+            toast("err", f"A conta '{user}' tem sessões ou processos ativos. Encerre-os e tente novamente.")
+        else:
+            toast("err", f"O sistema não confirmou a exclusão de '{user}' (código {code}). Consulte o log do painel.")
+        return
+    try:
+        pwd.getpwnam(user)
+    except KeyError:
+        pass
+    except OSError as e:
+        audit(f"DELETE_SSH_VERIFY_FAIL {user} {str(e)[:400]!r}")
+        toast("err", f"Não foi possível confirmar se a conta '{user}' foi excluída. Consulte o log do painel.")
+        return
+    else:
+        audit(f"DELETE_SSH_VERIFY_FAIL {user} account_still_exists")
+        toast("err", f"A conta '{user}' ainda existe. Nenhum cadastro do painel foi removido.")
+        return
+
+    banner = os.path.join(BASE_DIR, f"banner_{user}.net")
+    limit = os.path.join(BASE_DIR, f"limite_{user}")
+    paths = [limit]
+    pending = []
+    if os.path.lexists(banner):
+        ok, reason = edit_sshd_config(lambda txt: remove_ssh_banner_block(txt, user, banner), reload_only=True)
+        if ok:
+            paths.append(banner)
+        else:
+            pending.append(reason)
+    for path in paths:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            pending.append(str(e))
+    if pending:
+        audit(f"DELETE_SSH_CLEANUP {user} {str(pending)[:400]!r}")
+        toast("warn", f"Conta '{user}' excluída, mas há pendências na limpeza. Consulte o log do painel.")
+    else:
+        audit(f"DELETE {user}")
+        toast("ok", f"Conta '{user}' excluída.")
+
+
 @app.route('/action/<cmd>/<user>', methods=['POST'])
 @requires_auth
 @csrf_protect
 def action(cmd, user):
     # Solo cuentas normales: jamás root ni usuarios del sistema
     if cmd not in ("lock", "unlock", "delete", "renew") or user not in managed_users():
-        toast("err", "Acción no permitida o usuario inexistente.")
+        message = ("Esta conta não existe ou não é gerenciada pelo painel." if cmd == "delete"
+                   else "Acción no permitida o usuario inexistente.")
+        toast("err", message)
         return redirect(url_for('index'))
 
     if cmd == "lock":
@@ -2520,14 +2651,8 @@ def action(cmd, user):
         run(["usermod", "-U", user])
         toast("ok", f"Usuario '{user}' desbloqueado.")
     elif cmd == "delete":
-        run(["userdel", "-f", user])
-        for fn in (f"banner_{user}.net", f"limite_{user}"):
-            try:
-                os.remove(os.path.join(BASE_DIR, fn))
-            except OSError:
-                pass
-        edit_sshd_config(lambda txt: strip_match(txt, user))
-        toast("ok", f"Usuario '{user}' eliminado.")
+        delete_ssh_account(user)
+        return redirect(url_for('index'))
     elif cmd == "renew":
         # Suma 30 días al tiempo restante (no reinicia desde hoy)
         today = int(time.time() // 86400)
