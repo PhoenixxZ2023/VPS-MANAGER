@@ -62,7 +62,8 @@ interactive:x:1024:1024::/:/bin/bash
     def test_mutation_routes_do_not_run_commands_for_unmanaged_accounts(self):
         run = Mock(side_effect=AssertionError("system command is not allowed"))
         ns = functions("action", "edit_ssh", managed_users=lambda: ["sshclient"],
-                       toast=lambda *a: None, redirect=lambda x: x, url_for=lambda x: x, run=run)
+                       toast=lambda *a: None, redirect=lambda x: x, url_for=lambda x: x,
+                       wants_panel_json=lambda: False, run=run)
         for cmd in ("lock", "unlock", "delete", "renew"):
             self.assertEqual(ns["action"](cmd, "opc"), "index")
         self.assertEqual(ns["edit_ssh"]("ubuntu"), "index")
