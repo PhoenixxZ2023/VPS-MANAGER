@@ -2078,10 +2078,10 @@ def index():
                     <div class="full"><label for="curPass">Contraseña actual</label>
                         <input id="curPass" type="password" name="current" required autocomplete="current-password"></div>
                     <div class="full"><label for="newPass">Nueva contraseña</label>
-                        <input id="newPass" type="password" name="new" minlength="8" maxlength="64" required autocomplete="new-password"
-                               placeholder="Mínimo 8 caracteres"></div>
+                        <input id="newPass" type="password" name="new" minlength="6" maxlength="256" required autocomplete="new-password"
+                               placeholder="Mínimo 6 caracteres, sin espacios"></div>
                     <div class="full"><label for="newPass2">Repetir nueva contraseña</label>
-                        <input id="newPass2" type="password" name="confirm" minlength="8" maxlength="64" required autocomplete="new-password"></div>
+                        <input id="newPass2" type="password" name="confirm" minlength="6" maxlength="256" required autocomplete="new-password"></div>
                     <p class="muted" style="margin:0;font-size:12px;grid-column:1/-1">Se guarda con hash PBKDF2-SHA256 en el servidor (nunca en texto plano).</p>
                     <div class="full modal-foot">
                         <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
@@ -2648,11 +2648,11 @@ def change_password():
         toast("err", "La contraseña actual no es correcta.")
         return redirect(url_for("index"))
 
-    if len(new) < 8 or len(new) > 64:
-        toast("err", "La nueva contraseña debe tener entre 8 y 64 caracteres.")
+    if not 6 <= len(new) <= 256:
+        toast("err", "La nueva contraseña debe tener entre 6 y 256 caracteres.")
         return redirect(url_for("index"))
-    if any(ord(c) < 32 or ord(c) == 127 for c in new):
-        toast("err", "La nueva contraseña contiene caracteres no válidos.")
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in new):
+        toast("err", "La nueva contraseña no puede contener espacios ni caracteres de control.")
         return redirect(url_for("index"))
     if new != confirm:
         toast("err", "La nueva contraseña y la confirmación no coinciden.")
