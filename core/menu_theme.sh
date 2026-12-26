@@ -397,13 +397,20 @@ vmt_after_box_input() {
 
 # A numeração deste renderizador é exclusiva do menu principal.
 vmt_main_options() {
-    local marker label right_marker right_label gap
+    local marker label right_marker right_label gap marker_style label_style
     while (( $# >= 2 )); do
         printf -v marker '[%02d]' "$1"
         label=$2
         shift 2
+        marker_style=$VMT_WARN
+        label_style=$VMT_B
+        if (( VMT_FRAME_WIDTH > 0 )); then label_style+=$VMT_TEXT; fi
+        if [[ $marker == '[99]' && -n $VMT_WARN ]]; then
+            marker_style=$'\e[1;93m'
+            label_style=$VMT_WARN
+        fi
         if (( VMT_FRAME_WIDTH > 0 )); then
-            vmt_submenu_row "$label" "$VMT_WARN$marker$VMT_RESET . " "$VMT_B$VMT_TEXT"
+            vmt_submenu_row "$label" "$marker_style$marker$VMT_RESET . " "$label_style"
         elif [[ $VMT_THEME == grade ]] && (( VMT_COLS >= 81 && $# >= 2 && ${#label} <= 31 && ${#2} <= 31 )) &&
              [[ $marker != '[99]' && $1 != 99 ]]; then
             printf -v right_marker '[%02d]' "$1"
@@ -414,7 +421,7 @@ vmt_main_options() {
                 "$VMT_WARN" "$right_marker" "$VMT_RESET" "$VMT_B" "$right_label" "$VMT_RESET"
             shift 2
         else
-            printf ' %s%s%s . %s%s%s\n' "$VMT_WARN" "$marker" "$VMT_RESET" "$VMT_B" "$label" "$VMT_RESET"
+            printf ' %s%s%s . %s%s%s\n' "$marker_style" "$marker" "$VMT_RESET" "$label_style" "$label" "$VMT_RESET"
         fi
     done
 }

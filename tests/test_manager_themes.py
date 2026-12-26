@@ -184,18 +184,31 @@ vmt_main_view
             self.assertEqual(self.run_shell(shell, "99\n").strip(), "UNINSTALL")
             self.assertNotIn("UNINSTALL", self.run_shell(shell, "88\n"))
 
-    def test_main_renders_red_numbers_not_red_labels(self):
+    def test_main_highlights_only_uninstall_in_yellow_and_red(self):
         shell = r"""
 source core/menu_theme.sh
-VMT_THEME=$1 VMT_COLS=$2 VMT_FRAME_WIDTH=$3
-VMT_WARN=$'\e[1;31m' VMT_RESET=$'\e[0m'
-vmt_main_options 1 'GESTÃO DE USUÁRIO SSH' 11 'BOT OFICIAL DO TELEGRAM' 99 'DESINSTALAR SCRIPT'
+vps_ssh_online_summary() { :; }
+theme=$1 cols=$2 mode=$3
+vmt_init() {
+    VMT_THEME=$theme VMT_COLS=$cols
+    if [[ $mode == color ]]; then
+        VMT_WARN=$'\e[1;31m' VMT_RESET=$'\e[0m'
+        VMT_B=$'\e[1m' VMT_TEXT=$'\e[38;5;255m'
+    fi
+}
+SYS_LANG=pt M_OPT99='DESINSTALAR SCRIPT' M_OPT0='SAIR'
+vmt_main_view
 """
-        for args in (("ciano", 48, 40), ("grade", 90, 0), ("classico", 48, 0)):
-            out = self.run_shell(shell, args=args)
-            for n in ("01", "11", "99"):
-                self.assertIn(f"\x1b[1;31m[{n}]\x1b[0m . ", out)
-            self.assertIn("DESINSTALAR SCRIPT", out)
+        for theme, width in (("ciano", 48), ("ciano", 30), ("grade", 90), ("classico", 48)):
+            with self.subTest(theme=theme, width=width):
+                out = self.run_shell(shell, args=(theme, width, "color"))
+                for n in ("01", "11", "00"):
+                    self.assertIn(f"\x1b[1;31m[{n}]\x1b[0m . \x1b[1m", out)
+                self.assertIn("\x1b[1;93m[99]\x1b[0m . \x1b[1;31mDESINSTALAR SCRIPT", out)
+                self.assertEqual(out.count("\x1b[1;93m"), 1)
+                plain = self.run_shell(shell, args=(theme, width, "plain"))
+                self.assertIn("[99] . DESINSTALAR SCRIPT", plain)
+                self.assertNotIn("\x1b", plain)
 
     def test_main_never_queries_connection_status(self):
         out = self.run_shell(r"""
