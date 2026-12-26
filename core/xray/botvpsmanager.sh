@@ -9,6 +9,9 @@ BOT_DIR="/etc/vps-manager/core/xray"
 BOT_SOURCE="${1:-$BOT_DIR/botvpsmanager.py}"
 PROVISION_SOURCE="${2:-$BOT_DIR/provision}"
 ACCOUNTS_SOURCE="${3:-$BOT_DIR/xray_accounts.py}"
+# The manager passes its versioned menu renderer as the fourth argument.
+THEME_SOURCE="${4:-${BASH_SOURCE[0]%/*}/../menu_theme.sh}"
+if [[ -r $THEME_SOURCE ]]; then source "$THEME_SOURCE"; fi
 BOT_SHA="bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356"
 PROVISION_SHA="2efb86f3d53207dc9a159c799bf14278e40e84969d153b9dce7934b8a9fb631f"
 ACCOUNTS_SHA="34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433"
@@ -280,37 +283,54 @@ func_view_logs() {
 # ==========================================
 # MENU PRINCIPAL DO GERENCIADOR
 # ==========================================
-while true; do
-    clear
-    echo -e "${AZUL}==================================================${RESET}"
-    echo -e "${AMARELO}      BOT OFICIAL DO VPS-MANAGER      ${RESET}"
-    echo -e "${AZUL}==================================================${RESET}"
-
-    status_msg="${VERMELHO}NÃO INSTALADO${RESET}"
-    if [ -f /etc/systemd/system/botxray.service ]; then
+bot_menu_screen() {
+    local state='NÃO INSTALADO' VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+    local install_label='INSTALAR OU ATUALIZAR BOT' logs_label='VER LOGS EM TEMPO REAL'
+    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '\e[H\e[2J'; fi
+    if [[ -f $UNIT ]]; then
         if systemctl is-active --quiet botxray 2>/dev/null; then
-            status_msg="${VERDE}ATIVO E RODANDO${RESET}"
+            state='ATIVO E RODANDO'
         else
-            status_msg="${VERMELHO}PARADO / DESATIVADO${RESET}"
+            state='PARADO / DESATIVADO'
         fi
     fi
+    if declare -F vmt_main_options >/dev/null; then
+        vmt_init
+        vmt_submenu_open
+        vmt_submenu_title 'BOT OFICIAL DO VPS-MANAGER'
+        if (( VMT_FRAME_WIDTH > 0 && VMT_FRAME_WIDTH < 37 )); then
+            vmt_submenu_info 'STATUS DO BOT'
+            vmt_submenu_info "$state"
+            install_label='INSTALAR / ATUALIZAR'
+            logs_label='LOGS EM TEMPO REAL'
+        else
+            vmt_submenu_info "STATUS DO BOT: $state"
+        fi
+        if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+        vmt_main_options \
+            1 "$install_label" \
+            2 'LIGAR BOT' \
+            3 'DESLIGAR BOT' \
+            4 "$logs_label" \
+            0 'VOLTAR'
+        vmt_prompt
+    else
+        printf 'BOT OFICIAL DO VPS-MANAGER\nSTATUS DO BOT: %s\n\n' "$state"
+        printf ' [01] . INSTALAR OU ATUALIZAR BOT\n [02] . LIGAR BOT\n [03] . DESLIGAR BOT\n'
+        printf ' [04] . VER LOGS EM TEMPO REAL\n [00] . VOLTAR\n\nVPS › Digite a opção: '
+    fi
+    IFS= read -r opt || return 1
+    if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
+}
 
-    echo -e " STATUS DO BOT: ${status_msg}"
-    echo -e "${AZUL}==================================================${RESET}"
-    echo -e " ${VERDE}[1]${RESET} INSTALAR OU ATUALIZAR BOT"
-    echo -e " ${VERDE}[2]${RESET} LIGAR BOT"
-    echo -e " ${VERDE}[3]${RESET} DESLIGAR BOT"
-    echo -e " ${VERDE}[4]${RESET} VER LOGS EM TEMPO REAL"
-    echo -e " ${VERMELHO}[0]${RESET} VOLTAR AO MENU PRINCIPAL"
-    echo -e "${AZUL}==================================================${RESET}"
-
-    read -r -p "Escolha uma opção: " opt || exit 0
+while true; do
+    bot_menu_screen || exit 0
     case "${opt:-}" in
-        1) func_install_bot ;;
-        2) func_start_bot ;;
-        3) func_stop_bot ;;
-        4) func_view_logs ;;
-        0) exit 0 ;;
+        1|01) func_install_bot ;;
+        2|02) func_start_bot ;;
+        3|03) func_stop_bot ;;
+        4|04) func_view_logs ;;
+        0|00) exit 0 ;;
         *) echo -e "${VERMELHO}Opção inválida!${RESET}"; sleep 1 ;;
     esac
 done

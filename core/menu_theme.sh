@@ -417,7 +417,7 @@ vmt_main_options() {
         if [[ $number == 99 && -n $VMT_WARN ]]; then label_style=$VMT_WARN; fi
         if (( VMT_FRAME_WIDTH > 0 )); then
             vmt_submenu_row "$label" "$marker . " "$label_style"
-        elif [[ $VMT_THEME == grade ]] && (( VMT_COLS >= 81 && $# >= 2 && ${#label} <= 31 && ${#2} <= 31 )) &&
+        elif [[ $VMT_THEME == grade ]] && (( $# >= 2 )) && (( VMT_COLS >= 81 && ${#label} <= 31 && ${#2} <= 31 )) &&
              [[ $number != 99 && $1 != 99 ]]; then
             vmt_main_marker right_marker "$1" "$yellow"
             right_label=$2

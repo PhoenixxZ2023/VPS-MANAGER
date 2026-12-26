@@ -172,9 +172,9 @@ vmt_main_view
                 'bash() { printf "%s\\n" "$@"; }; '
                 'declare -A VMT_PROGRAMS=([xray/botvpsmanager.sh]=official.sh '
                 '[xray/botvpsmanager.py]=official.py [xray/provision]=provision '
-                '[xray/xray_accounts.py]=accounts.py); IFS= read -r opcion\n'
+                '[xray/xray_accounts.py]=accounts.py [menu_theme.sh]=theme.sh); IFS= read -r opcion\n'
                 + handler + "\n" + case, keys="11\n")
-            self.assertEqual(out.splitlines(), ["official.sh", "official.py", "provision", "accounts.py"])
+            self.assertEqual(out.splitlines(), ["official.sh", "official.py", "provision", "accounts.py", "theme.sh"])
 
     def test_only_new_uninstall_option_dispatches(self):
         for entry in ("menu.sh", "update/menu"):
