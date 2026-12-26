@@ -184,7 +184,7 @@ vmt_main_view
             self.assertEqual(self.run_shell(shell, "99\n").strip(), "UNINSTALL")
             self.assertNotIn("UNINSTALL", self.run_shell(shell, "88\n"))
 
-    def test_main_highlights_only_uninstall_in_yellow_and_red(self):
+    def test_main_colors_brackets_and_digits_separately(self):
         shell = r"""
 source core/menu_theme.sh
 vps_ssh_online_summary() { :; }
@@ -202,10 +202,13 @@ vmt_main_view
         for theme, width in (("ciano", 48), ("ciano", 30), ("grade", 90), ("classico", 48)):
             with self.subTest(theme=theme, width=width):
                 out = self.run_shell(shell, args=(theme, width, "color"))
-                for n in ("01", "11", "00"):
-                    self.assertIn(f"\x1b[1;31m[{n}]\x1b[0m . \x1b[1m", out)
-                self.assertIn("\x1b[1;93m[99]\x1b[0m . \x1b[1;31mDESINSTALAR SCRIPT", out)
-                self.assertEqual(out.count("\x1b[1;93m"), 1)
+                for i in (*range(12), 99):
+                    color = "\x1b[1;93m"
+                    marker = (f"{color}[99]" if i == 99 else
+                              f"{color}[\x1b[1;31m{i:02d}{color}]")
+                    label_style = "\x1b[1;31m" if i == 99 else "\x1b[1m"
+                    self.assertIn(f"{marker}\x1b[0m . {label_style}", out)
+                self.assertIn("\x1b[1;31mDESINSTALAR SCRIPT", out)
                 plain = self.run_shell(shell, args=(theme, width, "plain"))
                 self.assertIn("[99] . DESINSTALAR SCRIPT", plain)
                 self.assertNotIn("\x1b", plain)
