@@ -82,7 +82,9 @@ CONF
         proxy_set_header X-Forwarded-For \$realip_remote_addr;
         proxy_hide_header X-VPS-Manager-Web;
         add_header X-VPS-Manager-Web "painel-ssh" always;
-        proxy_cookie_flags gp_session secure httponly samesite=lax;
+        # O painel já emite HttpOnly e SameSite=Lax. Acrescenta Secure
+        # no vhost HTTPS, também no Nginx 1.18 (sem proxy_cookie_flags).
+        proxy_cookie_path "~^/\$" "/; Secure";
         proxy_pass http://127.0.0.1:$backend;
     }
 }
@@ -282,7 +284,7 @@ vps_wp_nginx_setup() (
         cert_name="vps-ssh-$host"
         certbot certonly --webroot -w "$dir/acme" --cert-name "$cert_name" -d "$host" \
             --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring \
-            --deploy-hook 'nginx -t && systemctl reload nginx.service' || return 1
+            --deploy-hook 'nginx -t -q && systemctl reload nginx.service' || return 1
         cert="/etc/letsencrypt/live/$cert_name/fullchain.pem"
         key="/etc/letsencrypt/live/$cert_name/privkey.pem"
         vps_wp_nginx_identity "$stage" "$dir" "$backend" || return 1

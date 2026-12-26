@@ -55,7 +55,8 @@ class WebPanelNginx(unittest.TestCase):
                     self.assertIn("X-VPS-Manager-Client-IP $realip_remote_addr;", r.stdout)
                     self.assertIn('"POST:/login" $realip_remote_addr;', r.stdout)
                     self.assertIn("limit_req_status 429;", r.stdout)
-                self.assertIn("proxy_cookie_flags gp_session secure httponly samesite=lax;", r.stdout)
+                self.assertIn('proxy_cookie_path "~^/$" "/; Secure";', r.stdout)
+                self.assertNotRegex(r.stdout, r"(?m)^\s*proxy_cookie_flags\s")
 
     def test_other_process_on_requested_port_stops_setup(self):
         r = self.run_shell('ss(){ echo \'LISTEN users:(("haproxy",pid=10,fd=3))\'; }; vps_wp_nginx_ports_safe 443')
