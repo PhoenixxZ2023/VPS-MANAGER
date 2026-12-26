@@ -1,7 +1,8 @@
 from flask import Flask, request, Response, redirect, url_for, g, session, jsonify
 from datetime import datetime, timedelta
 from functools import wraps
-from html import escape
+from html import escape, unescape
+from html.parser import HTMLParser
 from urllib.parse import quote
 import subprocess
 import shutil
@@ -23,92 +24,367 @@ import threading
 from contextlib import contextmanager
 from datetime import date
 
-# ── i18n pt-BR (somente exibição; catálogo: /etc/vps-manager/i18n/pt-BR.py.tsv) ──
-import re as _pt_re, os as _pt_os
-_PT_STATE = {'k': None, 'd': {}, 'rx': None}
-def _pt_ready():
-    try:
-        lm = _pt_os.stat('/etc/vps-manager/lang').st_mtime
-        tm = _pt_os.stat('/etc/vps-manager/i18n/pt-BR.py.tsv').st_mtime
-    except OSError:
-        _PT_STATE.update(k=None, d={}, rx=None)
-        return False
-    if _PT_STATE['k'] != (lm, tm):
-        d = {}
-        try:
-            if open('/etc/vps-manager/lang').read().strip() == 'pt':
-                for ln in open('/etc/vps-manager/i18n/pt-BR.py.tsv', encoding='utf-8'):
-                    k, _, v = ln.rstrip('\n').partition('\t')
-                    if k and v:
-                        d[k] = v
-        except Exception:
-            d = {}
-        pats = [(r'(?<!\w)' if k[0].isalnum() else '') + _pt_re.escape(k) + (r'(?!\w)' if k[-1].isalnum() else '')
-                for k in sorted(d, key=len, reverse=True)]
-        _PT_STATE.update(k=(lm, tm), d=d, rx=(_pt_re.compile('|'.join(pats)) if pats else None))
-    return bool(_PT_STATE['rx'])
-def pt_text(s, mode='plain'):
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    d = _PT_STATE['d']
-    if mode == 'ansi':
-        f = lambda m: '\033[1m' + d[m.group(0)] + '\033[22m'
-    elif mode == 'bold':
-        f = lambda m: '<b>' + d[m.group(0)] + '</b>'
+# Interface web: texto de origem, PT-BR, ES e EN (tabulado).
+_WEB_CATALOG = """
+Idioma	Idioma	Idioma	Language
+Aplicar idioma	Aplicar idioma	Aplicar idioma	Apply language
+Abrir menú	Abrir menu	Abrir menú	Open menu
+Acceso bloqueado temporalmente. Inténtalo de nuevo en unos minutos.	Acesso bloqueado temporariamente. Tente novamente em alguns minutos.	Acceso bloqueado temporalmente. Inténtalo de nuevo en unos minutos.	Access temporarily locked. Try again in a few minutes.
+Actualizar	Atualizar	Actualizar	Refresh
+Administración VPS	Administração da VPS	Administración VPS	VPS management
+Apariencia	Aparência	Apariencia	Appearance
+Atalhos	Atalhos	Accesos rápidos	Shortcuts
+Ativo há {0}	Ativo há {0}	Activo desde hace {0}	Up for {0}
+Atualizar	Atualizar	Actualizar	Refresh
+Atualizar status	Atualizar status	Actualizar estado	Refresh status
+Ações	Ações	Acciones	Actions
+Ações: {0}	Ações: {0}	Acciones: {0}	Actions: {0}
+Aún no hay cuentas V2Ray creadas desde el panel.	Ainda não há contas V2Ray criadas pelo painel.	Aún no hay cuentas V2Ray creadas desde el panel.	No V2Ray accounts have been created in the panel yet.
+Bloqueadas	Bloqueadas	Bloqueadas	Blocked
+Bloqueado	Bloqueado	Bloqueado	Blocked
+BLOQUEADO	BLOQUEADO	BLOQUEADO	BLOCKED
+BLOQUEADA	BLOQUEADA	BLOQUEADA	BLOCKED
+Bloquear	Bloquear	Bloquear	Block
+Desbloquear	Desbloquear	Desbloquear	Unblock
+Bot oficial	Bot oficial	Bot oficial	Official bot
+Bot oficial do VPS-MANAGER	Bot oficial do VPS-MANAGER	Bot oficial de VPS-MANAGER	Official VPS-MANAGER bot
+Buscar conta SSH ou Xray…	Buscar conta SSH ou Xray…	Buscar cuenta SSH o Xray…	Search SSH or Xray accounts…
+Cambiar contraseña	Alterar senha	Cambiar contraseña	Change password
+Cambiar contraseña del panel	Alterar senha do painel	Cambiar contraseña del panel	Change panel password
+Cambiar tema	Alterar tema	Cambiar tema	Change theme
+Cancelar	Cancelar	Cancelar	Cancel
+Carregando serviços…	Carregando serviços…	Cargando servicios…	Loading services…
+Cerrar	Fechar	Cerrar	Close
+Cerrar menú	Fechar menu	Cerrar menú	Close menu
+Cerrar sesión	Encerrar sessão	Cerrar sesión	Log out
+Claro	Claro	Claro	Light
+Conexões	Conexões	Conexiones	Connections
+Conexões e portas	Conexões e portas	Conexiones y puertos	Connections and ports
+Consultando…	Consultando…	Consultando…	Checking…
+Contas SSH	Contas SSH	Cuentas SSH	SSH accounts
+Contraseña	Senha	Contraseña	Password
+Contraseña actual	Senha atual	Contraseña actual	Current password
+Copiar enlace	Copiar link	Copiar enlace	Copy link
+Copiar texto	Copiar texto	Copiar texto	Copy text
+Creada	Criada	Creada	Created
+Creadas hoy	Criadas hoje	Creadas hoy	Created today
+Crear SSH	Criar SSH	Crear SSH	Create SSH
+Crear cuenta	Criar conta	Crear cuenta	Create account
+Crear cuenta SSH	Criar conta SSH	Crear cuenta SSH	Create SSH account
+Crear cuenta V2Ray	Criar conta V2Ray	Crear cuenta V2Ray	Create V2Ray account
+Créditos disponibles	Créditos disponíveis	Créditos disponibles	Available credits
+Cuentas	Contas	Cuentas	Accounts
+Cuentas V2Ray	Contas V2Ray	Cuentas V2Ray	V2Ray accounts
+DISCO	DISCO	DISCO	DISK
+Dados	Dados	Datos	Details
+Datos para el cliente{0}	Dados para o cliente{0}	Datos para el cliente{0}	Client details{0}
+Demasiados intentos	Muitas tentativas	Demasiados intentos	Too many attempts
+Días a sumar	Dias a adicionar	Días a sumar	Days to add
+Días de duración	Dias de validade	Días de duración	Validity in days
+Días restantes (exactos)	Dias restantes (exatos)	Días restantes (exactos)	Days remaining (exact)
+(dejar vacío = no cambiar)	(deixe em branco para manter)	(dejar vacío = no cambiar)	(leave blank to keep unchanged)
+Editar	Editar	Editar	Edit
+Editar cuenta SSH	Editar conta SSH	Editar cuenta SSH	Edit SSH account
+Encerrando sessão…	Encerrando sessão…	Cerrando sesión…	Logging out…
+Enlace	Link	Enlace	Link
+Entrando…	Entrando…	Iniciando sesión…	Signing in…
+Entrar	Entrar	Entrar	Sign in
+Enviado (TX)	Enviado (TX)	Enviado (TX)	Sent (TX)
+Estado observado dentro da VPS. Uma porta em escuta não garante acesso pela internet.	Estado observado dentro da VPS. Uma porta em escuta não garante acesso pela internet.	Estado observado dentro de la VPS. Un puerto en escucha no garantiza acceso desde Internet.	Status observed inside the VPS. A listening port does not guarantee Internet access.
+Excluir	Excluir	Eliminar	Delete
+Excluir conta	Excluir conta	Eliminar cuenta	Delete account
+Excluir conta SSH?	Excluir conta SSH?	¿Eliminar cuenta SSH?	Delete SSH account?
+A conta	A conta	La cuenta	The account
+perderá o acesso SSH. Esta ação não pode ser desfeita.	perderá o acesso SSH. Esta ação não pode ser desfeita.	perderá el acceso SSH. Esta acción no se puede deshacer.	will lose SSH access. This action cannot be undone.
+Gerencia contas SSH e Xray pelo Telegram.	Gerencia contas SSH e Xray pelo Telegram.	Gestiona cuentas SSH y Xray desde Telegram.	Manages SSH and Xray accounts through Telegram.
+Guardar	Salvar	Guardar	Save
+Guardar cambios	Salvar alterações	Guardar cambios	Save changes
+Iniciar sesión	Entrar	Iniciar sesión	Sign in
+Lista de contas SSH	Lista de contas SSH	Lista de cuentas SSH	SSH account list
+Load average	Carga média	Load average	Load average
+Los contadores son acumulados desde el arranque del sistema. La vista se actualiza sola cada 5 s.	Os contadores acumulam desde a inicialização. A tela atualiza a cada 5 s.	Los contadores son acumulados desde el arranque del sistema. La vista se actualiza sola cada 5 s.	Counters are cumulative since boot. This view updates every 5 seconds.
+Límite de conexiones	Limite de conexões	Límite de conexiones	Connection limit
+Menú	Menu	Menú	Menu
+Monitor del VPS	Monitor da VPS	Monitor del VPS	VPS monitor
+Mostrar	Mostrar	Mostrar	Show
+Ocultar	Ocultar	Ocultar	Hide
+Mínimo 6 caracteres, sin espacios	Mínimo de 6 caracteres, sem espaços	Mínimo 6 caracteres, sin espacios	At least 6 characters, no spaces
+Navegación	Navegação	Navegación	Navigation
+Nenhuma conta SSH cadastrada.	Nenhuma conta SSH cadastrada.	No hay cuentas SSH registradas.	No SSH accounts registered.
+No hay revendedores registrados.	Não há revendedores cadastrados.	No hay revendedores registrados.	No resellers registered.
+No se pudo completar	Não foi possível concluir	No se pudo completar	Could not complete
+No se pudo generar el QR (enlace demasiado largo). Usa el botón de copiar.	Não foi possível gerar o QR (link muito longo). Use o botão de copiar.	No se pudo generar el QR (enlace demasiado largo). Usa el botón de copiar.	Could not generate the QR code (link too long). Use the copy button.
+Nombre descriptivo	Nome descritivo	Nombre descriptivo	Display name
+Nueva contraseña	Nova senha	Nueva contraseña	New password
+Opcional	Opcional	Opcional	Optional
+Oscuro	Escuro	Oscuro	Dark
+Panel de administración VPS	Painel de administração da VPS	Panel de administración VPS	VPS administration panel
+Papel	Papel	Papel	Paper
+Para instalar, atualizar, ligar ou desligar:	Para instalar, atualizar, ligar ou desligar:	Para instalar, actualizar, activar o desactivar:	To install, update, start or stop:
+Protocolo	Protocolo	Protocolo	Protocol
+RESELLER	REVENDEDOR	RESELLER	RESELLER
+Recibido (RX)	Recebido (RX)	Recibido (RX)	Received (RX)
+Renovar	Renovar	Renovar	Renew
+Repetir nueva contraseña	Repetir nova senha	Repetir nueva contraseña	Repeat new password
+Revendedores	Revendedores	Revendedores	Resellers
+Se guarda con hash PBKDF2-SHA256 en el servidor (nunca en texto plano).	A senha é salva com hash PBKDF2-SHA256 no servidor, nunca em texto puro.	Se guarda con hash PBKDF2-SHA256 en el servidor (nunca en texto plano).	The password is stored on the server as a PBKDF2-SHA256 hash, never as plain text.
+Sesión:	Sessão:	Sesión:	Session:
+Sistema	Sistema	Sistema	System
+Tema	Tema	Tema	Theme
+Todos os direitos reservados	Todos os direitos reservados	Todos los derechos reservados	All rights reserved
+Tráfico de red (total)	Tráfego de rede (total)	Tráfico de red (total)	Total network traffic
+Uptime	Tempo ativo	Uptime	Uptime
+Uso de CPU	Uso de CPU	Uso de CPU	CPU usage
+Uso de RAM	Uso de RAM	Uso de RAM	RAM usage
+Uso de disco	Uso de disco	Uso de disco	Disk usage
+Uso de recursos	Uso de recursos	Uso de recursos	Resource usage
+Usuario	Usuário	Usuario	Username
+Usuários SSH	Usuários SSH	Usuarios SSH	SSH users
+Validade	Validade	Validez	Validity
+Vence	Vence	Vence	Expires
+Vencidas	Vencidas	Vencidas	Expired
+Visão geral	Visão geral	Vista general	Overview
+Volver al panel	Voltar ao painel	Volver al panel	Back to panel
+días	dias	días	days
+ej: carlos	ex.: carlos	ej: carlos	e.g. carlos
+usuario	usuário	usuario	username
+Últimos 7 días	Últimos 7 dias	Últimos 7 días	Last 7 days
+＋ Crear V2Ray	＋ Criar V2Ray	＋ Crear V2Ray	＋ Create V2Ray
+＋ Criar SSH	＋ Criar SSH	＋ Crear SSH	＋ Create SSH
+＋ Criar V2Ray	＋ Criar V2Ray	＋ Crear V2Ray	＋ Create V2Ray
+ACTIVO	ATIVO	ACTIVO	ACTIVE
+INACTIVO	INATIVO	INACTIVO	INACTIVE
+ACTIVA	ATIVA	ACTIVA	ACTIVE
+VENCIDA	VENCIDA	VENCIDA	EXPIRED
+EXPIRADO	EXPIRADO	EXPIRADO	EXPIRED
+CLIENTE	CLIENTE	CLIENTE	CLIENT
+DEMO	TESTE	DEMO	TRIAL
+Ilimitado	Ilimitado	Ilimitado	Unlimited
+Sin vencimiento · no registrada en Xray	Sem vencimento · não cadastrada no Xray	Sin vencimiento · no registrada en Xray	No expiration · not registered in Xray
+Sin vencimiento	Sem vencimento	Sin vencimiento	No expiration
+sin vencimiento	sem vencimento	sin vencimiento	no expiration
+{0} Días	{0} dias	{0} Días	{0} days
+{0} DÍA	{0} DIA	{0} DÍA	{0} DAY
+{0} DÍAS	{0} DIAS	{0} DÍAS	{0} DAYS
+Puerto {0}	Porta {0}	Puerto {0}	Port {0}
+3 a 32 caracteres: minúsculas, números, _ o -	3 a 32 caracteres: minúsculas, números, _ ou -	3 a 32 caracteres: minúsculas, números, _ o -	3 to 32 characters: lowercase letters, digits, _ or -
+Sessão encerrada.	Sessão encerrada.	Sesión cerrada.	Signed out.
+Sessão encerrada. Entre novamente.	Sessão encerrada. Entre novamente.	Sesión cerrada. Inicia sesión de nuevo.	Session ended. Sign in again.
+Sessão inválida. Reabra o painel e tente novamente.	Sessão inválida. Reabra o painel e tente novamente.	Sesión inválida. Vuelve a abrir el panel e inténtalo de nuevo.	Invalid session. Reopen the panel and try again.
+Sesión inválida. Recarga el panel e inténtalo de nuevo.	Sessão inválida. Recarregue o painel e tente novamente.	Sesión inválida. Recarga el panel e inténtalo de nuevo.	Invalid session. Reload the panel and try again.
+Usuario o contraseña incorrectos.	Usuário ou senha incorretos.	Usuario o contraseña incorrectos.	Incorrect username or password.
+Tu sesión expiró. Inicia sesión de nuevo.	Sua sessão expirou. Entre novamente.	Tu sesión expiró. Inicia sesión de nuevo.	Your session expired. Sign in again.
+Bem-vindo ao painel.	Bem-vindo ao painel.	Bienvenido al panel.	Welcome to the panel.
+Bot oficial não instalado	Bot oficial não instalado	Bot oficial no instalado	Official bot is not installed
+Status indisponível	Status indisponível	Estado no disponible	Status unavailable
+A unidade pertence a outro bot	A unidade pertence a outro bot	La unidad pertenece a otro bot	The service belongs to a different bot
+Ativo	Ativo	Activo	Active
+Parado	Parado	Detenido	Stopped
+Falhou	Falhou	Falló	Failed
+Iniciando	Iniciando	Iniciando	Starting
+Encerrando	Encerrando	Deteniendo	Stopping
+Copiado!	Copiado!	¡Copiado!	Copied!
+Não copiou	Não copiou	No se copió	Not copied
+Buscando IP…	Buscando IP…	Buscando IP…	Looking up IP…
+IP indisponível	IP indisponível	IP no disponible	IP unavailable
+Não foi possível carregar os serviços. Toque em Atualizar.	Não foi possível carregar os serviços. Toque em Atualizar.	No se pudieron cargar los servicios. Pulsa Actualizar.	Could not load services. Tap Refresh.
+Excluindo…	Excluindo…	Eliminando…	Deleting…
+Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.	Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.	No se pudo confirmar la eliminación. Revisa la cuenta antes de intentarlo de nuevo.	Could not confirm deletion. Check the account before trying again.
+Estado indisponível	Estado indisponível	Estado no disponible	Status unavailable
+A conta '{0}' tem sessões ou processos ativos. Encerre-os e tente novamente.	A conta '{0}' tem sessões ou processos ativos. Encerre-os e tente novamente.	La cuenta '{0}' tiene sesiones o procesos activos. Ciérralos y vuelve a intentarlo.	Account '{0}' has active sessions or processes. Stop them and try again.
+O sistema não confirmou a exclusão de '{0}' (código {1}). Consulte o log do painel.	O sistema não confirmou a exclusão de '{0}' (código {1}). Consulte o log do painel.	El sistema no confirmó la eliminación de '{0}' (código {1}). Consulta el registro del panel.	The system did not confirm deletion of '{0}' (code {1}). Check the panel log.
+Não foi possível confirmar se a conta '{0}' foi excluída. Consulte o log do painel.	Não foi possível confirmar se a conta '{0}' foi excluída. Consulte o log do painel.	No se pudo confirmar si se eliminó la cuenta '{0}'. Consulta el registro del panel.	Could not confirm whether '{0}' was deleted. Check the panel log.
+A conta '{0}' ainda existe. Nenhum cadastro do painel foi removido.	A conta '{0}' ainda existe. Nenhum cadastro do painel foi removido.	La cuenta '{0}' aún existe. No se eliminó ningún registro del panel.	Account '{0}' still exists. No panel records were removed.
+Conta '{0}' excluída, mas há pendências na limpeza. Consulte o log do painel.	Conta '{0}' excluída, mas há pendências na limpeza. Consulte o log do painel.	Cuenta '{0}' eliminada, pero hay tareas de limpieza pendientes. Consulta el registro del panel.	Account '{0}' deleted, but cleanup is still pending. Check the panel log.
+Conta '{0}' excluída.	Conta '{0}' excluída.	Cuenta '{0}' eliminada.	Account '{0}' deleted.
+Esta conta não existe ou não é gerenciada pelo painel.	Esta conta não existe ou não é gerenciada pelo painel.	Esta cuenta no existe o no está gestionada por el panel.	This account does not exist or is not managed by the panel.
+Acción no permitida o usuario inexistente.	Ação não permitida ou usuário inexistente.	Acción no permitida o usuario inexistente.	Action not permitted or user not found.
+Usuario inválido: usa 3 a 32 caracteres en minúsculas, números, _ o -.	Usuário inválido: use 3 a 32 caracteres minúsculos, números, _ ou -.	Usuario inválido: usa 3 a 32 caracteres en minúsculas, números, _ o -.	Invalid username: use 3–32 lowercase letters, digits, _ or -.
+La contraseña debe tener entre 4 y 64 caracteres, sin saltos de línea.	A senha deve ter de 4 a 64 caracteres, sem quebra de linha.	La contraseña debe tener entre 4 y 64 caracteres, sin saltos de línea.	The password must contain 4 to 64 characters without line breaks.
+Los días deben ser un número entre 1 y 3650.	Informe um número de dias entre 1 e 3650.	Los días deben ser un número entre 1 y 3650.	Enter a number of days between 1 and 3650.
+Los días deben estar entre 1 y 3650.	Informe um número de dias entre 1 e 3650.	Los días deben estar entre 1 y 3650.	Enter a number of days between 1 and 3650.
+El límite de conexiones debe ser un número entre 1 y 1000.	O limite de conexões deve ficar entre 1 e 1000.	El límite de conexiones debe ser un número entre 1 y 1000.	The connection limit must be between 1 and 1000.
+El usuario '{0}' ya existe en el sistema.	O usuário '{0}' já existe no sistema.	El usuario '{0}' ya existe en el sistema.	User '{0}' already exists on the system.
+No se pudo crear el usuario: {0}	Não foi possível criar o usuário: {0}	No se pudo crear el usuario: {0}	Could not create user: {0}
+No se pudo asignar la contraseña: {0}	Não foi possível definir a senha: {0}	No se pudo asignar la contraseña: {0}	Could not set the password: {0}
+Usuario SSH '{0}' creado con éxito{1}. Copia los datos abajo.	Usuário SSH '{0}' criado com sucesso{1}. Copie os dados abaixo.	Usuario SSH '{0}' creado con éxito{1}. Copia los datos abajo.	SSH user '{0}' created{1}. Copy the details below.
+Usuario '{0}' bloqueado.	Usuário '{0}' bloqueado.	Usuario '{0}' bloqueado.	User '{0}' blocked.
+Usuario '{0}' desbloqueado.	Usuário '{0}' desbloqueado.	Usuario '{0}' desbloqueado.	User '{0}' unblocked.
+Usuario '{0}' renovado: +30 días (vence {1}).	Usuário '{0}' renovado: +30 dias (vence em {1}).	Usuario '{0}' renovado: +30 días (vence {1}).	User '{0}' renewed for 30 more days (expires {1}).
+Usuario inexistente o no gestionable.	Usuário inexistente ou não gerenciado pelo painel.	Usuario inexistente o no gestionable.	User not found or not managed by this panel.
+No se pudo cambiar la contraseña: {0}	Não foi possível alterar a senha: {0}	No se pudo cambiar la contraseña: {0}	Could not change the password: {0}
+No se pudo cambiar la expiración: {0}	Não foi possível alterar o vencimento: {0}	No se pudo cambiar la expiración: {0}	Could not change the expiration: {0}
+No se pudo guardar el límite: {0}	Não foi possível salvar o limite: {0}	No se pudo guardar el límite: {0}	Could not save the limit: {0}
+No se modificó ningún campo.	Nenhum campo foi alterado.	No se modificó ningún campo.	No fields changed.
+Usuario '{0}' actualizado: {1}.	Usuário '{0}' atualizado: {1}.	Usuario '{0}' actualizado: {1}.	User '{0}' updated: {1}.
+La contraseña actual no es correcta.	A senha atual está incorreta.	La contraseña actual no es correcta.	The current password is incorrect.
+La nueva contraseña debe tener entre 6 y 256 caracteres.	A nova senha deve ter de 6 a 256 caracteres.	La nueva contraseña debe tener entre 6 y 256 caracteres.	The new password must contain 6 to 256 characters.
+La nueva contraseña no puede contener espacios ni caracteres de control.	A nova senha não pode conter espaços nem caracteres de controle.	La nueva contraseña no puede contener espacios ni caracteres de control.	The new password cannot contain spaces or control characters.
+La nueva contraseña y la confirmación no coinciden.	A nova senha e a confirmação não coincidem.	La nueva contraseña y la confirmación no coinciden.	The new password and confirmation do not match.
+La nueva contraseña debe ser distinta a la actual.	A nova senha deve ser diferente da atual.	La nueva contraseña debe ser distinta a la actual.	The new password must differ from the current one.
+No se pudo guardar la nueva contraseña: {0}	Não foi possível salvar a nova senha: {0}	No se pudo guardar la nueva contraseña: {0}	Could not save the new password: {0}
+Contraseña del panel actualizada (guardada con hash).	Senha do painel alterada e salva com hash.	Contraseña del panel actualizada (guardada con hash).	Panel password updated and stored as a hash.
+Cuenta V2Ray no encontrada.	Conta V2Ray não encontrada.	Cuenta V2Ray no encontrada.	V2Ray account not found.
+UUID inválido.	UUID inválido.	UUID inválido.	Invalid UUID.
+Cuenta V2Ray eliminada del panel y de Xray.	Conta V2Ray removida do painel e do Xray.	Cuenta V2Ray eliminada del panel y de Xray.	V2Ray account removed from the panel and Xray.
+Cuenta renovada hasta {0}.	Conta renovada até {0}.	Cuenta renovada hasta {0}.	Account renewed until {0}.
+No se pudo guardar la renovación: {0}	Não foi possível salvar a renovação: {0}	No se pudo guardar la renovación: {0}	Could not save the renewal: {0}
+No se pudo reactivar la cuenta en Xray: {0}	Não foi possível reativar a conta no Xray: {0}	No se pudo reactivar la cuenta en Xray: {0}	Could not reactivate the account in Xray: {0}
+Nombre inválido: usa hasta 40 caracteres (letras, números, espacio, . _ -).	Nome inválido: use até 40 caracteres (letras, números, espaço, . _ -).	Nombre inválido: usa hasta 40 caracteres (letras, números, espacio, . _ -).	Invalid name: use up to 40 characters (letters, digits, spaces, . _ -).
+No se pudo obtener el dominio o la IP del servidor.	Não foi possível obter o domínio ou o IP da VPS.	No se pudo obtener el dominio o la IP del servidor.	Could not determine the server domain or IP.
+Ya existe una cuenta {0} llamada '{1}'.	Já existe uma conta {0} chamada '{1}'.	Ya existe una cuenta {0} llamada '{1}'.	A {0} account named '{1}' already exists.
+No se pudo registrar la cuenta en Xray: {0}	Não foi possível cadastrar a conta no Xray: {0}	No se pudo registrar la cuenta en Xray: {0}	Could not register the account in Xray: {0}
+No se pudo guardar la cuenta V2Ray: {0}	Não foi possível salvar a conta V2Ray: {0}	No se pudo guardar la cuenta V2Ray: {0}	Could not save the V2Ray account: {0}
+Cuenta {0} '{1}' creada y activa en Xray hasta {2}.	Conta {0} '{1}' criada e ativa no Xray até {2}.	Cuenta {0} '{1}' creada y activa en Xray hasta {2}.	{0} account '{1}' created and active in Xray until {2}.
+No se pudo quitar la cuenta de Xray (no se borró): {0}	Não foi possível remover a conta do Xray. A conta foi mantida: {0}	No se pudo quitar la cuenta de Xray (no se borró): {0}	Could not remove the account from Xray. The account was kept: {0}
+Vencimiento actualizado a {0}, pero la cuenta sigue BLOQUEADA: desbloquéala para que conecte.	Vencimento atualizado para {0}, mas a conta segue BLOQUEADA: desbloqueie para voltar a conectar.	Vencimiento actualizado a {0}, pero la cuenta sigue BLOQUEADA: desbloquéala para que conecte.	Expiration updated to {0}, but the account is still BLOCKED. Unblock it to restore access.
+Cuenta antigua que nunca estuvo en Xray: elimínala y créala de nuevo.	Conta antiga que nunca esteve no Xray: exclua e crie de novo.	Cuenta antigua que nunca estuvo en Xray: elimínala y créala de nuevo.	Old account never registered in Xray. Delete it and create it again.
+No se pudo cambiar el estado en Xray (sin cambios): {0}	Não foi possível mudar o estado no Xray. Nenhuma alteração feita: {0}	No se pudo cambiar el estado en Xray (sin cambios): {0}	Could not change the Xray status. Nothing changed: {0}
+¿Eliminar esta cuenta? También se quitará del servidor Xray y dejará de conectar.	Excluir esta conta? Ela também será removida do Xray e perderá o acesso.	¿Eliminar esta cuenta? También se quitará del servidor Xray y dejará de conectar.	Delete this account? It will also be removed from Xray and lose access.
+¿Bloquear esta cuenta? Dejará de conectar hasta que la desbloquees.	Bloquear esta conta? Ela perderá o acesso até ser desbloqueada.	¿Bloquear esta cuenta? Dejará de conectar hasta que la desbloquees.	Block this account? It will lose access until unblocked.
+Eliminar	Excluir	Eliminar	Delete
+Panel	Painel	Panel	Dashboard
+Error	Erro	Error	Error
+Expirado	Expirado	Expirado	Expired
+Online	Online	En línea	Online
+ONLINE	ONLINE	EN LÍNEA	ONLINE
+OFFLINE	OFFLINE	DESCONECTADO	OFFLINE
+© {0} Todos os direitos reservados	© {0} Todos os direitos reservados	© {0} Todos los derechos reservados	© {0} All rights reserved
+DATOS DE ACCESO SSH	DADOS DE ACESSO SSH	DATOS DE ACCESO SSH	SSH ACCESS DETAILS
+Puerto	Porta	Puerto	Port
+Clave	Senha	Clave	Password
+Límite	Limite	Límite	Limit
+(la contraseña que configuraste)	(a senha que você configurou)	(la contraseña que configuraste)	(the password you configured)
+{0} conexión(es)	{0} conexão(ões)	{0} conexión(es)	{0} connection(s)
+Conexiones	Conexões	Conexiones	Connections
+{0} Cerrar sesión	{0} Encerrar sessão	{0} Cerrar sesión	{0} Log out
+Límite	Limite	Límite	Limit
+Cuenta bloqueada: ya no puede conectar.	Conta bloqueada: não pode mais conectar.	Cuenta bloqueada: ya no puede conectar.	Account blocked: it can no longer connect.
+Cuenta desbloqueada pero VENCIDA: renuévala para activarla.	Conta desbloqueada, mas VENCIDA: renove para ativar.	Cuenta desbloqueada pero VENCIDA: renuévala para activarla.	Account unblocked but EXPIRED. Renew it to activate it.
+Cuenta desbloqueada y activa en Xray.	Conta desbloqueada e ativa no Xray.	Cuenta desbloqueada y activa en Xray.	Account unblocked and active in Xray.
+CPU · load {0}	CPU · carga {0}	CPU · carga {0}	CPU · load {0}
+Disco ·	Disco ·	Disco ·	Disk ·
+Monitor VPS	Monitor da VPS	Monitor de VPS	VPS monitor
+sem registro	sem registro	sin registro	not registered
+"""
+# The panel is installed as one pinned file. Keep the catalog bundled here.
+WEB_LANGUAGES = {"pt-BR": "Português (Brasil)", "es": "Español", "en": "English"}
+WEB_LANGUAGE_COOKIE = "vps_web_language"
+_WEB_TEXT = {}
+_WEB_TEMPLATES = []
+for row in _WEB_CATALOG.strip().splitlines():
+    source, pt, es, en = row.split("\t")
+    translations = {"pt-BR": pt, "es": es, "en": en}
+    if "{" not in source:
+        _WEB_TEXT[source] = translations
     else:
-        f = lambda m: d[m.group(0)]
-    return _PT_STATE['rx'].sub(f, s)
-def pt_tg(s):
-    """Telegram (HTML): traduz só o texto fora de <code>/<pre>/<a>; negrito sem aninhar <b>."""
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    out, skip, bold = [], 0, 0
-    for p in _pt_re.split(r'(<[^>]+>)', s):
-        if p.startswith('<'):
-            m = _pt_re.match(r'<(/?)(code|pre|a)\b', p, _pt_re.I)
-            if m:
-                skip += -1 if m.group(1) else 1
-            m = _pt_re.match(r'<(/?)(b|strong)\b', p, _pt_re.I)
-            if m:
-                bold += -1 if m.group(1) else 1
-            out.append(p)
-        elif skip > 0 or not p:
-            out.append(p)
-        else:
-            out.append(pt_text(p, 'plain' if bold > 0 else 'bold'))
-    return ''.join(out)
-def pt_html(s):
-    """Painel web: texto, atributos (placeholder/title/alt/aria-label/onclick) e literais de string do JS; negrito via CSS."""
-    if not isinstance(s, str) or not _pt_ready():
-        return s
-    js = lambda t: _pt_re.sub(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`[^`]*`", lambda m: pt_text(m.group(0)), t)
-    attrs = lambda t: _pt_re.sub(r'\b(placeholder|title|alt|aria-label|onclick)=("[^"]*"|\'[^\']*\')', lambda m: m.group(1) + '=' + pt_text(m.group(2)), t)
-    out = []
-    for p in _pt_re.split(r'(<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>|<[^>]+>)', s, flags=_pt_re.S | _pt_re.I):
-        if not p:
-            continue
-        if p[0] == '<':
-            m = _pt_re.match(r'(<script\b[^>]*>)(.*?)(</script>)$', p, _pt_re.S | _pt_re.I)
-            if m:
-                out.append(m.group(1) + js(m.group(2)) + m.group(3))
-            elif p[:6].lower() == '<style':
-                out.append(p)
-            else:
-                out.append(attrs(p))
-        else:
-            out.append(pt_text(p))
-    r = ''.join(out)
-    return r.replace('</head>', '<style>body,input,button,select,textarea{font-weight:700}</style></head>', 1)
+        source_pattern = re.escape(source)
+        indexes = [int(i) for i in re.findall(r"\{([0-9]+)\}", source)]
+        for index in indexes:
+            source_pattern = source_pattern.replace(re.escape("{" + str(index) + "}"), f"(?P<p{index}>.*?)")
+        _WEB_TEMPLATES.append((re.compile(source_pattern, re.DOTALL), indexes, translations))
+_WEB_TEMPLATES.sort(key=lambda item: len(item[0].pattern), reverse=True)
+
+
+def panel_locale():
+    lang = request.cookies.get(WEB_LANGUAGE_COOKIE, "pt-BR")
+    return lang if lang in WEB_LANGUAGES else "pt-BR"
+
+
+def panel_text(source, language=None):
+    language = language or panel_locale()
+    if source in _WEB_TEXT:
+        return _WEB_TEXT[source].get(language, source)
+    for pattern, indexes, labels in _WEB_TEMPLATES:
+        match = pattern.fullmatch(source)
+        if match:
+            values = [""] * (max(indexes) + 1)
+            for index in indexes:
+                values[index] = match[f"p{index}"]
+            return labels[language].format(*values)
+    return source
+
+
+class PanelMarkup(HTMLParser):
+    # Never translate usernames, copy payloads, scripts, CSS or SVG markup.
+    _raw = {"script", "style"}
+    _skip = {"script", "style", "svg", "textarea", "code"}
+    _void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+             "meta", "param", "source", "track", "wbr"}
+    _attrs = re.compile(r"""(?P<k>[^\s=<>/]+)(?P<eq>\s*=\s*)(?P<v>"[^"]*"|'[^']*'|[^\s>]+)""")
+    _labels = {"aria-label", "placeholder", "title", "alt", "data-confirm", "data-session-form"}
+
+    def __init__(self, lang):
+        super().__init__(convert_charrefs=True)
+        self.lang, self.parts, self.stack = lang, [], []
+
+    def handle_decl(self, decl):
+        self.parts.append("<!" + decl + ">")
+
+    def handle_comment(self, data):
+        self.parts.append("<!--" + data + "-->")
+
+    def _start(self, tag, attrs, closed):
+        parent_skip = bool(self.stack and self.stack[-1][1])
+        skip = parent_skip or tag in self._skip or dict(attrs).get("translate") == "no"
+        raw = self.get_starttag_text()
+        if not skip:
+            head = re.match(r"<[^\s/>]+", raw).end()
+            def attribute(match):
+                if match["k"].lower() not in self._labels:
+                    return match[0]
+                v = match["v"]
+                original = unescape(v[1:-1] if v[:1] in ("'", '"') else v)
+                label = panel_text(original, self.lang)
+                return match[0] if label == original else match["k"] + match["eq"] + '"' + escape(label, quote=True) + '"'
+            raw = raw[:head] + self._attrs.sub(attribute, raw[head:])
+        self.parts.append(raw)
+        if not closed and tag not in self._void:
+            self.stack.append((tag, skip))
+
+    def handle_starttag(self, tag, attrs):
+        self._start(tag, attrs, False)
+
+    def handle_startendtag(self, tag, attrs):
+        self._start(tag, attrs, True)
+
+    def handle_endtag(self, tag):
+        for idx in range(len(self.stack) - 1, -1, -1):
+            if self.stack[idx][0] == tag:
+                del self.stack[idx:]
+                break
+        self.parts.append("</" + tag + ">")
+
+    def handle_data(self, data):
+        if self.stack and self.stack[-1][0] in self._raw:
+            self.parts.append(data)
+            return
+        trimmed = data.strip()
+        if trimmed and not (self.stack and self.stack[-1][1]):
+            translated = panel_text(trimmed, self.lang)
+            if translated != trimmed:
+                start = len(data) - len(data.lstrip())
+                data = data[:start] + translated + data[start + len(trimmed):]
+        self.parts.append(escape(data, quote=False))
+
+
+def panel_html(source, language=None):
+    parser = PanelMarkup(language or panel_locale())
+    parser.feed(source)
+    parser.close()
+    return "".join(parser.parts)
+
+
 app = Flask(__name__)
 
+
 @app.after_request
-def _pt_after(resp):
-    try:
-        if resp.mimetype == 'text/html' and not resp.direct_passthrough and _pt_ready():
-            resp.set_data(pt_html(resp.get_data(as_text=True)))
-    except Exception:
-        pass
+def _language_headers(resp):
+    resp.headers["Content-Language"] = panel_locale()
+    if resp.mimetype == "text/html" and not resp.direct_passthrough:
+        resp.set_data(panel_html(resp.get_data(as_text=True)))
     return resp
+
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024  # los formularios son pequeños
 
 # ──────────────────────────────────────────────────────────────
@@ -374,7 +650,7 @@ def live_panel_data(f):
     @wraps(f)
     def wrapped(*args, **kwargs):
         if not session.get("auth") or not session.get("csrf") or time.time() - session.get("t", 0) > IDLE_SECS:
-            return jsonify(error="Sessão encerrada. Entre novamente."), 401
+            return jsonify(error=panel_text("Sessão encerrada. Entre novamente.")), 401
         return f(*args, **kwargs)
     return wrapped
 
@@ -390,7 +666,7 @@ def csrf_protect(f):
         if not hmac.compare_digest(token.encode(), csrf_token().encode()):
             audit("CSRF_INVALIDO")
             if wants_panel_json():
-                return jsonify(kind="err", message="Sessão inválida. Reabra o painel e tente novamente."), 403
+                return jsonify(kind="err", message=panel_text("Sessão inválida. Reabra o painel e tente novamente.")), 403
             toast("err", "Sesión inválida. Recarga el panel e inténtalo de nuevo.")
             return redirect(url_for("index"))
         return f(*args, **kwargs)
@@ -779,6 +1055,11 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
 :root[data-theme="console"]{color-scheme:dark;--bg:#080d16;--surface:#101929;--surface-2:#0b1422;
   --border:#273a52;--text:#e1edf9;--muted:#a2b6ca;--accent:#60dbea;--ok:#65e6a2;--warn:#ffd079;
   --danger:#ff818e;--on-accent:#071620;--radius:8px;--shadow:none;--head-font:var(--mono)}
+.language-form{display:flex;gap:3px;align-items:center;margin:0}
+.language-form select,.language-form .btn{min-height:38px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font:inherit}
+.language-form select{max-width:110px;padding:0 4px;font-size:12px}
+.language-form .btn{padding:0 7px}
+@media(max-width:510px){.topbar-in{flex-wrap:wrap;gap:6px}.top-right{flex-wrap:wrap}.language-form select{max-width:96px}}
 .sw-console{background:linear-gradient(135deg,#101929 50%,#60dbea 50%)}
 .console-hero[hidden]{display:none}
 .console-hero{display:grid;gap:12px;padding:16px;margin-bottom:14px;border:1px solid var(--border);
@@ -820,16 +1101,19 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 """
 
+_JS_LABELS = ('Claro', 'Oscuro', 'Papel', 'Tema', 'Mostrar', 'Ocultar', 'Copiado!', 'Não copiou', 'Buscando IP…', 'IP indisponível', 'Sessão encerrada.', 'Não foi possível carregar os serviços. Toque em Atualizar.', 'Status indisponível', 'Excluindo…', 'Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.', 'Excluir conta', 'Ativo há {0}')
+
 JS = """
 (function(){
+  function tr(key){return WEB_TEXT[key]||key;}
   var root=document.documentElement,
       btn=document.getElementById('themeBtn'),
       menu=document.getElementById('themeMenu'),
       label=document.getElementById('themeLabel'),
-      names={console:'Console',light:'Claro',dark:'Oscuro',paper:'Papel',gaming:'Gaming'};
+      names={console:'Console',light:tr('Claro'),dark:tr('Oscuro'),paper:tr('Papel'),gaming:'Gaming'};
   function mark(t){
     menu.querySelectorAll('[data-t]').forEach(function(b){b.setAttribute('aria-checked', b.dataset.t===t);});
-    if(label) label.textContent=names[t]||'Tema';
+    if(label) label.textContent=names[t]||tr('Tema');
   }
   function closeMenu(){menu.classList.remove('open');btn.setAttribute('aria-expanded','false');}
   function setTheme(t){
@@ -929,27 +1213,27 @@ JS = """
       var t=document.createElement('textarea');t.value=value;document.body.appendChild(t);t.select();
       var copied=false;
       try{copied=document.execCommand('copy');}catch(err){}
-      t.remove();feedback(copied?'Copiado!':'Não copiou');
+      t.remove();feedback(copied?tr('Copiado!'):tr('Não copiou'));
     }
     function copy(value){
       if(navigator.clipboard&&window.isSecureContext){
-        navigator.clipboard.writeText(value).then(function(){feedback('Copiado!');})
+        navigator.clipboard.writeText(value).then(function(){feedback(tr('Copiado!'));})
           .catch(function(){fallback(value);});
       }else{fallback(value);}
     }
     if(!b.hasAttribute('data-ssh-lookup')){copy(txt);return;}
     if(sshClientHost){copy(txt.replace('IP_OU_DOMINIO_DA_VPS',sshClientHost));return;}
-    b.disabled=true;b.textContent='Buscando IP…';
+    b.disabled=true;b.textContent=tr('Buscando IP…');
     fetchPanel('/api/ssh-host',{cache:'no-store'}).then(function(data){
       sshClientHost=data.host||'';
       copy(sshClientHost?txt.replace('IP_OU_DOMINIO_DA_VPS',sshClientHost):txt);
-    }).catch(function(){feedback('IP indisponível');}).finally(function(){b.disabled=false;});
+    }).catch(function(){feedback(tr('IP indisponível'));}).finally(function(){b.disabled=false;});
   });
   document.querySelectorAll('[data-reload]').forEach(function(b){b.addEventListener('click',function(){location.reload();});});
   document.querySelectorAll('[data-toggle-pw]').forEach(function(b){
     b.addEventListener('click',function(){
       var i=b.parentNode.querySelector('input'), show=i.type==='password';
-      i.type=show?'text':'password'; b.textContent=show?'Ocultar':'Mostrar';
+      i.type=show?'text':'password'; b.textContent=show?tr('Ocultar'):tr('Mostrar');
     });
   });
   document.querySelectorAll('form[data-confirm]').forEach(function(f){
@@ -964,7 +1248,7 @@ JS = """
     return fetch(url,options).then(function(r){
       if(r.status===401 || r.redirected){
         window.location.replace('/login?expired=1');
-        throw new Error('Sessão encerrada.');
+        throw new Error(tr('Sessão encerrada.'));
       }
       return r.json();
     });
@@ -1002,7 +1286,7 @@ JS = """
     fetchPanel('/api/services',{cache:'no-store'}).then(function(data){
       if(!sessionBusy) grid.innerHTML=data.html;
     }).catch(function(){
-      grid.textContent='Não foi possível carregar os serviços. Toque em Atualizar.';
+      grid.textContent=tr('Não foi possível carregar os serviços. Toque em Atualizar.');
     }).finally(function(){grid.dataset.loading='0';});
   }
   function refreshBot(){
@@ -1013,7 +1297,7 @@ JS = """
       if(sessionBusy) return;
       el.textContent=data.status;
       el.className='dot '+(data.active?'c-ok':'c-muted');
-    }).catch(function(){el.textContent='Status indisponível';})
+    }).catch(function(){el.textContent=tr('Status indisponível');})
       .finally(function(){el.dataset.loading='0';});
   }
   var botBtn=document.getElementById('refreshOfficialBot');
@@ -1078,7 +1362,7 @@ JS = """
       e.preventDefault();
       var card=deleteTrigger.closest('.ssh-card'), formData=new FormData(deleteForm);
       sshVersion+=1;deleteBusy=true;
-      deleteSubmit.disabled=true;deleteSubmit.textContent='Excluindo…';
+      deleteSubmit.disabled=true;deleteSubmit.textContent=tr('Excluindo…');
       deleteCancel.disabled=true;deleteError.hidden=true;
       fetchPanel(deleteForm.action,{method:'POST',body:formData,headers:{'Accept':'application/json'}})
         .then(function(data){
@@ -1089,11 +1373,11 @@ JS = """
           if(q && q.offsetParent) q.focus({preventScroll:true});
           showSSHNotice(data.message,data.kind);
         }).catch(function(){
-          deleteError.textContent='Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.';
+          deleteError.textContent=tr('Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.');
           deleteError.hidden=false;
         }).finally(function(){
           deleteBusy=false;deleteSubmit.disabled=!deleteDialog.open;deleteCancel.disabled=false;
-          deleteSubmit.textContent='Excluir conta';
+          deleteSubmit.textContent=tr('Excluir conta');
           if(!deleteDialog.open) refreshSSH(true);
         });
     });
@@ -1161,7 +1445,7 @@ JS = """
       var bar=document.getElementById('overviewBar'+entry[0]);
       if(bar) bar.value=entry[1];
     });
-    set('overviewUptime','Ativo há '+s.uptime_human);
+    set('overviewUptime',tr('Ativo há {0}').replace('{0}',s.uptime_human));
     set('mCpu', s.cpu+'%'); set('mCpu2', s.cpu+'%');
     set('mRam', s.ram_pct+'%'); set('mRam2', s.ram_pct+'%');
     set('mRamTxt', hb(s.ram_used)+' / '+hb(s.ram_total));
@@ -1209,7 +1493,7 @@ TOPBAR = f"""
     <span class="brand-ic">{I_SHIELD}</span>
     <span><div class="brand-t" translate="no">PAINELWEB SSH</div><div class="brand-s">Administración VPS</div></span>
   </a></div>
-  <div class="top-right">%%LOGOUT%%
+  <div class="top-right">%%LOGOUT%%%%LANGUAGE%%
   <div class="dd">
     <button class="dd-btn" id="themeBtn" aria-haspopup="true" aria-expanded="false" aria-label="Cambiar tema" title="Cambiar tema">
       {I_PALETTE}<span class="dd-label" id="themeLabel">Tema</span>{I_CHEVRON}
@@ -1235,6 +1519,16 @@ FOOTER = f"""
 </div></footer>
 """
 
+def language_picker():
+    current = panel_locale()
+    options = "".join(f'<option value="{lang}" lang="{lang}" translate="no"'
+                      f'{" selected" if lang == current else ""}>{label}</option>'
+                      for lang, label in WEB_LANGUAGES.items())
+    return (f'<form class="language-form" action="/language" method="POST">{csrf_input()}'
+            f'<select name="lang" aria-label="Idioma" title="Idioma">{options}</select>'
+            '<button type="submit" class="btn btn-ghost" title="Aplicar idioma" aria-label="Aplicar idioma">✓</button></form>')
+
+
 def page(title, body, nav="", minimal=False):
     n = getattr(g, "nonce", "")
     logout_btn = (f'<form method="POST" action="/logout" class="logout-form" data-session-form="Encerrando sessão…">{csrf_input()}'
@@ -1252,6 +1546,7 @@ def page(title, body, nav="", minimal=False):
     <span><div class="brand-t" translate="no">PAINELWEB SSH</div><div class="brand-s">Administración VPS</div></span>
   </a>
   <div class="top-right">
+    %%LANGUAGE%%
     <div class="dd">
       <button class="dd-btn" id="themeBtn" aria-haspopup="true" aria-expanded="false" aria-label="Cambiar tema" title="Cambiar tema">
         {I_PALETTE}<span class="dd-label" id="themeLabel">Tema</span>{I_CHEVRON}
@@ -1271,17 +1566,21 @@ def page(title, body, nav="", minimal=False):
     else:
         topbar = TOPBAR.replace("%%MENU%%", menu_btn).replace("%%LOGOUT%%", logout_btn)
 
+    topbar = topbar.replace("%%LANGUAGE%%", language_picker())
+    translations = {k: panel_text(k) for k in _JS_LABELS}
+    js_text = json.dumps(translations, ensure_ascii=True).replace("<", r"\u003c")
     return (
-        "<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'>"
+        f"<!DOCTYPE html><html lang='{panel_locale()}'><head><meta charset='utf-8'>"
+        "<meta name='google' content='notranslate'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='noindex,nofollow'>"
-        f"<title>{escape(title)} · PAINELWEB SSH</title>"
+        f"<title>{escape(panel_text(title))} · PAINELWEB SSH</title>"
         + init +
         f"<style>{CSS}</style></head><body>"
         + topbar + nav + render_toasts() +
         f"<main class='container'>{body}</main>"
         + FOOTER.replace("%%YEAR%%", str(datetime.now().year)) +
-        f'<script nonce="{n}">{JS}</script></body></html>'
+        f'<script nonce="{n}">const WEB_TEXT={js_text};{JS}</script></body></html>'
     )
 
 # ──────────────────────────────────────────────────────────────
@@ -2094,17 +2393,17 @@ def user_exp_info(u, shadow, today):
 def build_client_text(u, password, days_str, limit, exp_date, host=None):
     """Texto listo para enviar al cliente (SSH)."""
     dom = (get_domain() if host is None else host) or "IP_OU_DOMINIO_DA_VPS"
-    pass_line = password if password else "(la contraseña que configuraste)"
+    pass_line = password if password else panel_text("(la contraseña que configuraste)")
     return (
         f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"  DATOS DE ACCESO SSH\n"
+        f"  {panel_text('DATOS DE ACCESO SSH')}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"Host / IP : {dom}\n"
-        f"Puerto    : 22\n"
-        f"Usuario   : {u}\n"
-        f"Clave     : {pass_line}\n"
-        f"Límite    : {limit} conexión(es)\n"
-        f"Vence     : {exp_date} ({days_str})\n"
+        f"{panel_text('Puerto')} : 22\n"
+        f"{panel_text('Usuario')} : {u}\n"
+        f"{panel_text('Clave')} : {pass_line}\n"
+        f"{panel_text('Límite')} : {panel_text(f'{limit} conexión(es)')}\n"
+        f"{panel_text('Vence')} : {exp_date} ({panel_text(days_str)})\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"Apps: HTTP Injector · Stickies · NapsternetV · v2rayNG\n"
     )
@@ -2157,7 +2456,7 @@ def ssh_cards_snapshot():
             action_btn = post_btn(f"/action/lock/{uq}", "Bloquear", "btn-orange")
 
         renew_btn = post_btn(f"/action/renew/{uq}", "+30 días", "btn-primary")
-        delete_btn = (f'<button type="button" class="btn btn-red" lang="pt-BR" translate="no" '
+        delete_btn = (f'<button type="button" class="btn btn-red" '
                       f'data-delete-ssh="{escape(u, quote=True)}">Excluir</button>')
         name = escape(u)
         days_val = max(1, dias_int) if dias_int is not None and dias_int > 0 else 30
@@ -2254,7 +2553,7 @@ def index():
         <div class="card" data-name="{nm.lower()}">
             <div class="u-head">
                 <div class="avatar">V</div>
-                <div><h4 class="u-name">{nm}</h4><div class="u-sub">{proto_lbl} · WS 443 TLS / 80</div></div>
+                <div><h4 class="u-name" translate="no">{nm}</h4><div class="u-sub">{proto_lbl} · WS 443 TLS / 80</div></div>
                 <span class="tag {tag_cls}">{tag_txt}</span>
             </div>
             <div class="row"><span>UUID</span><span class="mono">{uid[:8]}…{uid[-4:]}</span></div>
@@ -2311,7 +2610,7 @@ def index():
             <button type="button" class="nav-item" data-nav="services">{I_SERVER}<span>Conexões e portas</span></button>
             <button type="button" class="nav-item" data-nav="bot">{I_BOLT}<span>Bot oficial</span></button>
             <div class="drawer-foot">
-                <div style="margin-bottom:10px">Sesión: <strong>{escape(get_panel_user())}</strong></div>
+                <div style="margin-bottom:10px">Sesión: <strong translate="no">{escape(get_panel_user())}</strong></div>
                 <button type="button" class="btn btn-ghost btn-block" data-open="modalPass" style="margin-bottom:8px">Cambiar contraseña</button>
                 <form method="POST" action="/logout" data-session-form="Encerrando sessão…">{csrf_input()}<button type="submit" class="btn btn-danger btn-block">{I_LOGOUT} Cerrar sesión</button></form>
             </div>
@@ -2351,7 +2650,7 @@ def index():
     body = f"""
         {share_html}
         <div class="toast-container" id="liveSshNotice"></div>
-        <section class="view console-hero" data-view="overview" aria-labelledby="overviewTitle" lang="pt-BR">
+        <section class="view console-hero" data-view="overview" aria-labelledby="overviewTitle">
             <div class="console-bar">
                 <div><p class="console-kicker">VPS-MANAGER / CONSOLE</p><h1 id="overviewTitle">Visão geral</h1></div>
                 <span class="console-time" id="overviewUptime">Ativo há {escape(st['uptime_human'])}</span>
@@ -2421,8 +2720,7 @@ def index():
             </form>
         </div>
 
-        <dialog class="modal-box delete-dialog" id="modalDeleteSsh" lang="pt-BR" translate="no"
-                aria-labelledby="tDeleteSsh" aria-describedby="dDeleteSsh">
+        <dialog class="modal-box delete-dialog" id="modalDeleteSsh" aria-labelledby="tDeleteSsh" aria-describedby="dDeleteSsh">
             <form id="formDeleteSsh" method="POST">
                 {csrf_input()}
                 <div class="modal-head"><span class="delete-icon" aria-hidden="true">!</span><h3 id="tDeleteSsh">Excluir conta SSH?</h3></div>
@@ -2547,7 +2845,7 @@ def index():
             <p class="console-note">Estado observado dentro da VPS. Uma porta em escuta não garante acesso pela internet.</p>
             <section class="grid svc-grid" id="serviceGrid" aria-live="polite"><div class="empty">Carregando serviços…</div></section>
         </div>
-        <div class="view" data-view="bot" lang="pt-BR">
+        <div class="view" data-view="bot">
             <div class="section-head">
                 <h2 class="section-title">Bot oficial do VPS-MANAGER</h2>
                 <button type="button" class="btn btn-ghost" id="refreshOfficialBot">Atualizar status</button>
@@ -2881,7 +3179,7 @@ def action(cmd, user):
         message = ("Esta conta não existe ou não é gerenciada pelo painel." if cmd == "delete"
                    else "Acción no permitida o usuario inexistente.")
         if cmd == "delete" and wants_panel_json():
-            return jsonify(kind="err", message=message), 404
+            return jsonify(kind="err", message=panel_text(message)), 404
         toast("err", message)
         return redirect(url_for('index'))
 
@@ -2894,7 +3192,7 @@ def action(cmd, user):
     elif cmd == "delete":
         kind, message = delete_ssh_account(user)
         if wants_panel_json():
-            return jsonify(kind=kind, message=message), (409 if kind == "err" else 200)
+            return jsonify(kind=kind, message=panel_text(message)), (409 if kind == "err" else 200)
         toast(kind, message)
         return redirect(url_for('index'), code=303)
     elif cmd == "renew":
@@ -3008,7 +3306,7 @@ def edit_ssh(user):
 @live_panel_data
 def api_ssh():
     html, counts = ssh_cards_snapshot()
-    return jsonify(html=pt_html(html), counts=counts)
+    return jsonify(html=panel_html(html), counts=counts)
 
 
 @app.route('/api/services')
@@ -3025,7 +3323,7 @@ def api_services():
                       f'<div class="u-sub">{svc_sub}</div></div>'
                       f'<span class="dot {svc_cls}">{svc_txt}</span></div>')
 
-    return jsonify(html=pt_html(svc_cards))
+    return jsonify(html=panel_html(svc_cards))
 
 
 def official_bot_status():
@@ -3055,7 +3353,9 @@ def api_ssh_host():
 @app.route('/api/official-bot')
 @live_panel_data
 def api_official_bot():
-    return jsonify(official_bot_status())
+    data = official_bot_status()
+    data["status"] = panel_text(data["status"])
+    return jsonify(data)
 
 
 @app.route('/api/stats')
@@ -3063,6 +3363,19 @@ def api_official_bot():
 def api_stats():
     return Response(json.dumps(system_stats()), mimetype="application/json",
                     headers={"Cache-Control": "no-store"})
+
+
+@app.route('/language', methods=['POST'])
+@csrf_protect
+def set_panel_language():
+    lang = request.form.get("lang")
+    if lang not in WEB_LANGUAGES:
+        return Response("Invalid language", status=400)
+    target = "index" if session.get("auth") else "login"
+    resp = redirect(url_for(target), code=303)
+    resp.set_cookie(WEB_LANGUAGE_COOKIE, lang, max_age=365 * 86400, httponly=True,
+                    secure=bool(app.config["SESSION_COOKIE_SECURE"]), samesite="Lax", path="/")
+    return resp
 
 
 @app.route('/login', methods=['GET', 'POST'])
