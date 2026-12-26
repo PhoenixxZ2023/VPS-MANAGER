@@ -95,7 +95,32 @@ sdns_border() {
     printf '%s%s%s%s%s\n' "$ciano" "$1" "$rule" "$2" "$reset"
   fi
 }
+sdns_manager_screen() {
+  local state
+  VMT_SCREEN=fast_dns VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+  if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then clear || :; fi
+  vmt_init
+  vmt_submenu_open
+  vmt_submenu_title 'FAST DNS'
+  if systemctl is-active --quiet slowdns; then state='ATIVO'; else state='PARADO'; fi
+  vmt_submenu_info "STATUS: $state"
+  if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+  vmt_submenu_choice 01 'VER CHAVE PÚBLICA'
+  vmt_submenu_choice 02 'VER CONFIGURAÇÃO'
+  vmt_submenu_choice 03 'LOGS AO VIVO (Ctrl+C para sair)'
+  vmt_submenu_choice 04 'REINICIAR'
+  vmt_submenu_choice 05 'PARAR'
+  vmt_submenu_choice 06 'ATUALIZAR/REINSTALAR'
+  vmt_submenu_choice 07 'DESINSTALAR SERVIÇO'
+  vmt_submenu_choice 08 'ALTERAR DOMÍNIO NS'
+  vmt_submenu_choice 09 'VER FINGERPRINT SSH'
+  vmt_submenu_choice 10 'SHA-256 DO BINÁRIO'
+  vmt_submenu_choice 00 'VOLTAR'
+  vmt_prompt
+}
 sdns_screen() {
+  if declare -F vmt_init >/dev/null; then sdns_manager_screen; return; fi
+  # Compatibilidade com a instalação standalone, sem menu_theme.sh.
   local LC_ALL=C.UTF-8 cols=${COLUMNS:-} width rule framed=0
   local ciano='' white='' green='' muted='' red='' reset='' state color
   if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
@@ -242,7 +267,8 @@ sdns_change_domain() (
 )
 while true; do
   sdns_screen
-  read -r o || exit 0
+  IFS= read -r o || exit 0
+  if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
   case "$o" in
     1|01) cat "$D/server.pub"; read -r -p "Enter..." _ ;;
     2|02) grep -E '^SLOWDNS_(DOMAIN|UDP_ADDR|UPSTREAM_ADDR)' "$D/slowdns.env"; read -r -p "Enter..." _ ;;

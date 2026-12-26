@@ -4,6 +4,28 @@ if ! declare -F vmt_init >/dev/null; then
     source "${BASH_SOURCE[0]%/*}/menu_theme.sh" || return 1
 fi
 
+# Limpa a tela visível, sem apagar o histórico do terminal.
+vmt_protocol_clear() {
+    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '\e[H\e[2J'; fi
+}
+
+# Atalhos que executam instaladores (e não menus) ganham uma entrada própria.
+vmt_protocol_install() {
+    local title=$1 VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 selection
+    vmt_init
+    vmt_submenu_open
+    vmt_submenu_title "$title"
+    vmt_main_options 1 "$(vmt_lang 'EXECUTAR INSTALADOR' 'EJECUTAR INSTALADOR' 'RUN INSTALLER')" \
+        0 "$(vmt_lang 'VOLTAR' 'VOLVER' 'BACK')"
+    vmt_prompt
+    IFS= read -r selection || return 1
+    vmt_after_box_input
+    case "$selection" in
+        1|01) vmt_protocol_clear; return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 vmt_masterdns_lumex() (
     set -eu
     umask 077
@@ -15,7 +37,7 @@ vmt_masterdns_lumex() (
         aarch64|arm64) arch=arm64; sha=ec9d31f90abe310e2065093acb122e6fbee0bf7be4cf0fe673b5b58a0ae3b586 ;;
         *) echo "MasterDNS requer amd64 ou arm64."; return 1 ;;
     esac
-    local pyhash=ccc438956eea8298b2c51549cad747b2db29ad5690f89f921ee0a617e20929ac
+    local pyhash=ddb95d6c95d654a07ddeaae072e381c006c907abbb5e752b60c88850fc93c5d0
     python3 -I -c 'import sys;sys.exit(sys.version_info < (3,8))' || { echo "Requer Python 3.8+."; return 1; }
     version=$(systemctl --version | awk 'NR==1{print $2}')
     ((version>=247)) || { echo "Requer systemd 247+."; return 1; }
@@ -24,14 +46,14 @@ vmt_masterdns_lumex() (
         trap 'rm -rf -- "$tmp"' EXIT
         wget -q --timeout=30 --tries=2 -O "$tmp/masterdns.py" "$base/masterdns.py" &&
         wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch" &&
-        printf '%s  %s\n' "$pyhash" "$tmp/masterdns.py" "$sha" "$tmp/server" | sha256sum -c - &&
+        printf '%s  %s\n' "$pyhash" "$tmp/masterdns.py" "$sha" "$tmp/server" | sha256sum --status -c - &&
         mkdir -p "$lib" /usr/local/sbin &&
         install -m 755 "$tmp/server" "$lib/.server.$$" &&
         mv -fT "$lib/.server.$$" "$lib/server" &&
         install -m 700 "$tmp/masterdns.py" "$cmd.$$" &&
         mv -fT "$cmd.$$" "$cmd" || { echo "Falha ao obter ou validar o MasterDNS."; return 1; }
     fi
-    "$cmd"
+    VMT_MASTERDNS_THEME=$VMT_THEME "$cmd"
 )
 
 vmt_router_lumex() (
@@ -57,7 +79,7 @@ ROUTER620
         done <"$tmp/router.sha256"
         (cd "$tmp" && sha256sum -c router.sha256 && bash instalar-roteador.sh --avulso) || return 1
     fi
-    "$cmd"
+    vmt_run_program router/gerenciar.sh
 )
 
 vmt_protocol_line() {
@@ -69,7 +91,10 @@ vmt_protocol_line() {
 }
 
 vmt_protocol_choice() {
-    printf '%s[%02d]%s . %s%s%s' "$VMT_A" "$1" "$VMT_RESET" "$VMT_B$VMT_TEXT" "$2" "$VMT_RESET"
+    local marker yellow=
+    [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
+    vmt_main_marker marker "$1" "$yellow"
+    printf '%s . %s%s%s' "$marker" "$VMT_B$VMT_TEXT" "$2" "$VMT_RESET"
 }
 
 vmt_protocol_choices() {
@@ -136,8 +161,9 @@ vmt_protocol_box_status() {
 
 menu_instaladores() {
 local VMT_SCREEN=protocolos VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 hopt title
+local -x VMT_PROTOCOL_SCREEN=1
 while true; do
-clear
+vmt_protocol_clear
 vmt_init
 VMT_FRAME_WIDTH=0
 title=$(vmt_lang 'CONEXÕES E PROTOCOLOS' 'CONEXIONES Y PROTOCOLOS' 'CONNECTIONS & PROTOCOLS')
@@ -157,24 +183,25 @@ if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_prompt; else vmt_prompt; fi
 IFS= read -r hopt || return 0
 vmt_after_box_input
 case $hopt in 0[0-9]) hopt=${hopt#0};; esac
+# Any numbered child, including future additions, begins on a fresh screen.
+[[ ! $hopt =~ ^[1-9][0-9]?$ ]] || vmt_protocol_clear
 case $hopt in
 1) vmt_run_program xray/core_manager.sh ;;
 
 
-2) clear; wget -qO /tmp/setup_openvpn.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/setup_openvpn.sh && chmod +x /tmp/setup_openvpn.sh && bash /tmp/setup_openvpn.sh; read -p "Enter..." ;;
+2) vmt_protocol_install "OPENVPN" || continue; wget -qO /tmp/setup_openvpn.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/setup_openvpn.sh && chmod +x /tmp/setup_openvpn.sh && bash /tmp/setup_openvpn.sh; read -p "Enter..." ;;
 3) menu_hcr ;;
-4) clear; wget -qO /tmp/udp_custom.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/udp_custom.sh && chmod +x /tmp/udp_custom.sh && bash /tmp/udp_custom.sh ;;
+4) vmt_protocol_install "UDP CUSTOM" || continue; wget -qO /tmp/udp_custom.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/udp_custom.sh && chmod +x /tmp/udp_custom.sh && bash /tmp/udp_custom.sh ;;
 5) vmt_run_program Slowdns.sh --menu ;;
 6) menu_bhttp ;;
-#7) clear; wget -qO /tmp/sshws.sh https://raw.githubusercontent.com/rogellevi/VPS-MANAGER/main/core/sshws.sh && chmod +x /tmp/sshws.sh && bash /tmp/sshws.sh ;;
-7) clear; wget -qO /tmp/sshws.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/sshws.sh && chmod +x /tmp/sshws.sh && bash /tmp/sshws.sh; read -p "Enter..." ;;
+7) vmt_protocol_install "SSHWS / WEBSOCKET" || continue; wget -qO /tmp/sshws.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/sshws.sh && chmod +x /tmp/sshws.sh && bash /tmp/sshws.sh; read -p "Enter..." ;;
 8) instalar_badvpn ;;
-9) clear; curl -sSL "https://raw.githubusercontent.com/gol/php-8.5.12-vps/main/install.sh?t=$(date +%s)" | sed '59s/[()]//g' | bash; read -p "Enter..." ;;
-10) clear; wget -qO /tmp/Bbr.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/Bbr.sh && chmod +x /tmp/Bbr.sh && bash /tmp/Bbr.sh; read -p "Enter..." ;;
-11) clear; wget -qO /tmp/zivpn.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/zivpn.sh && chmod +x /tmp/zivpn.sh && bash /tmp/zivpn.sh ;;
-12) clear; wget -qO /tmp/hysteria.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hysteria.sh && chmod +x /tmp/hysteria.sh && bash /tmp/hysteria.sh ;;
+9) vmt_protocol_install "PHP" || continue; curl -sSL "https://raw.githubusercontent.com/gol/php-8.5.12-vps/main/install.sh?t=$(date +%s)" | sed '59s/[()]//g' | bash; read -p "Enter..." ;;
+10) vmt_protocol_install "ACELERADOR BBR" || continue; wget -qO /tmp/Bbr.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/Bbr.sh && chmod +x /tmp/Bbr.sh && bash /tmp/Bbr.sh; read -p "Enter..." ;;
+11) vmt_protocol_install "ZIVPN UDP" || continue; wget -qO /tmp/zivpn.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/zivpn.sh && chmod +x /tmp/zivpn.sh && bash /tmp/zivpn.sh ;;
+12) vmt_protocol_install "HYSTERIA V1" || continue; wget -qO /tmp/hysteria.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hysteria.sh && chmod +x /tmp/hysteria.sh && bash /tmp/hysteria.sh ;;
 13) if declare -F menu_ssl >/dev/null; then menu_ssl; else
-    clear; wget -qO /tmp/ssl.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/ssl.sh && chmod +x /tmp/ssl.sh && bash /tmp/ssl.sh
+    vmt_protocol_install "SSL / TLS" || continue; wget -qO /tmp/ssl.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/ssl.sh && chmod +x /tmp/ssl.sh && bash /tmp/ssl.sh
     fi ;;
 14) menu_dropbear ;;
 #14) clear; echo -e "${C_YELLOW}[+] Descargando e instalando Dropbear...${C_RST}"; wget -qO /tmp/dropbear.sh https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/dropbear.sh && chmod +x /tmp/dropbear.sh && bash /tmp/dropbear.sh ;;

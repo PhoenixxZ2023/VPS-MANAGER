@@ -477,9 +477,18 @@ vmt_plain() {
 }
 
 vmt_submenu_choice() {
-    local num=$1 label=$2 style=${3:-$VMT_B$VMT_TEXT} num_mark
-    printf -v num_mark '[%02d]' "$((10#$num))"
-    vmt_submenu_row "$label" "$VMT_A$num_mark$VMT_RESET . " "$style"
+    local num=$1 label=$2 style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
+    if [[ ${VMT_PROTOCOL_SCREEN:-0} == 1 ]]; then
+        [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
+        vmt_main_marker num_mark "$((10#$num))" "$yellow"
+    else
+        printf -v num_mark '%s[%02d]%s' "$VMT_A" "$((10#$num))" "$VMT_RESET"
+    fi
+    if (( VMT_FRAME_WIDTH > 0 )); then
+        vmt_submenu_row "$label" "$num_mark . " "$style"
+    else
+        printf ' %s . %s%s%s\n' "$num_mark" "$style" "$label" "$VMT_RESET"
+    fi
 }
 
 # Adaptador apenas para a saída de apresentação dos módulos antigos.
@@ -487,7 +496,8 @@ vmt_submenu_choice() {
 vmt_legacy_screen() {
     local VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 row plain opts='^(\[([0-9]{1,2})\]|([0-9]{1,2})(\.| +➔))[[:blank:]]*(.*)$'
     local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0
-    if [[ $VMT_THEME != ciano && ${1:-} != --frame ]] || (( VMT_COLS < 32 )); then
+    if [[ ${VMT_PROTOCOL_SCREEN:-0} != 1 ]] &&
+       { [[ $VMT_THEME != ciano && ${1:-} != --frame ]] || (( VMT_COLS < 32 )); }; then
         cat
         return
     fi
@@ -506,7 +516,10 @@ vmt_legacy_screen() {
             plain=${plain#"${plain%%[! ]*}"}
             plain=${plain%"${plain##*[! ]}"}
         done
-        if (( pending )); then vmt_box_border ┣ ┫; pending=0; fi
+        if (( pending )); then
+            if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; else vmt_rule; fi
+            pending=0
+        fi
         style=$VMT_B$VMT_TEXT
         if [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
         elif (( ! rendered )); then style=$VMT_A; fi
@@ -517,11 +530,12 @@ vmt_legacy_screen() {
             esac
             vmt_submenu_choice "$num" "$label" "$style"
         else
-            vmt_submenu_row "$plain" '' "$style"
+            if (( VMT_FRAME_WIDTH > 0 )); then vmt_submenu_row "$plain" '' "$style"
+            else printf ' %s%s%s\n' "$style" "$plain" "$VMT_RESET"; fi
         fi
         rendered=1
     done
-    vmt_box_border ┗ ┛
+    if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┗ ┛; fi
 }
 
 # Não capture stdin do usuário. As funções de desenho escrevem num descritor

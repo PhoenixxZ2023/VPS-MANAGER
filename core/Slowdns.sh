@@ -243,12 +243,41 @@ sd_data() {
     printf 'Escuta: %s UDP 53 → OpenSSH local TCP 22\n' "$(< "$sd_dir/listen")"
 }
 
+sd_official_render() {
+    local legacy='' status
+    if systemctl is-active --quiet vps-slowdns.service; then
+        legacy='Serviço legado em uso. Pare-o pelo systemctl antes de trocar; não será parado automaticamente.'
+    fi
+    status='PARADO OU NÃO INSTALADO'
+    if systemctl is-active --quiet "$sd_service"; then status='ATIVO'; fi
+    if declare -F vmt_init >/dev/null; then
+        if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then clear || :; fi
+        vmt_init
+        vmt_submenu_open
+        vmt_submenu_title "$sd_title"
+        if [[ -n $legacy ]]; then vmt_submenu_info "$legacy"; fi
+        vmt_submenu_info "STATUS: $status"
+        if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+        vmt_submenu_choice 01 'PREPARAR'
+        vmt_submenu_choice 02 'INICIAR'
+        vmt_submenu_choice 03 'PARAR'
+        vmt_submenu_choice 04 'VER DADOS DO PERFIL'
+        vmt_submenu_choice 05 'VER LOGS'
+        vmt_submenu_choice 00 'VOLTAR'
+        vmt_prompt
+    else
+        printf '\n%s\n' "$sd_title"
+        if [[ -n $legacy ]]; then printf '%s\n' "$legacy"; fi
+        printf 'STATUS: %s\n\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n[00] VOLTAR\nOPÇÃO: ' "$status"
+    fi
+}
+
 sd_menu() {
     if [[ $sd_variant == newslow ]]; then
         sd_newslow_view
         return
     fi
-    local option
+    local option VMT_SCREEN=slowdns VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
     (( EUID == 0 )) || { sd_error "Abra como administrador."; return 1; }
     command -v flock >/dev/null && command -v ss >/dev/null && command -v ip >/dev/null ||
         { sd_error "Dependências ausentes: flock (util-linux) ou ss/ip (iproute2)."; return 1; }
@@ -257,14 +286,9 @@ sd_menu() {
             { sd_error "Já há outro menu SlowDNS em execução."; return 1; }
     fi
     while :; do
-        printf '\n%s\n' "$sd_title"
-        if systemctl is-active --quiet vps-slowdns.service; then
-            printf '%s\n' 'Serviço legado em uso. Pare-o pelo systemctl antes de trocar; não será parado automaticamente.'
-        fi
-        systemctl is-active --quiet "$sd_service" && printf 'STATUS: ATIVO\n' || printf 'STATUS: PARADO OU NÃO INSTALADO\n'
-        printf '\n[01] PREPARAR\n[02] INICIAR\n[03] PARAR\n[04] VER DADOS DO PERFIL\n[05] VER LOGS\n'
-        printf '[00] VOLTAR\n'
-        read -r -p "OPÇÃO: " option || return 0
+        sd_official_render
+        IFS= read -r option || return 0
+        if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
         case $option in
             1|01) sd_prepare ;;
             2|02) sd_start ;;
@@ -298,11 +322,7 @@ sd_newslow_render() {
         printf ' STATUS: %s%s%s\n' "$style" "$status" "$VMT_RESET"
     fi
     for i in 1 2 3 4 5 6 7 8 0; do
-        if (( VMT_FRAME_WIDTH > 0 )); then
-            vmt_submenu_choice "$i" "${labels[i]}"
-        else
-            printf ' [%02d] . %s\n' "$i" "${labels[i]}"
-        fi
+        vmt_submenu_choice "0$i" "${labels[i]}"
     done
     if [[ -n $notice ]]; then vmt_submenu_info "$notice"; fi
     vmt_prompt

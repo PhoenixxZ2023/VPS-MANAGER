@@ -20,18 +20,13 @@ fast_dns_menu() {
         vmt_init
         vmt_submenu_open
         vmt_submenu_title 'FAST DNS'
-        if (( VMT_FRAME_WIDTH > 0 )); then
-            vmt_box_border ┣ ┫
-            vmt_submenu_choice 01 'INSTALAR / ATUALIZAR FAST DNS'
-            vmt_submenu_choice 02 'GERENCIAR FAST DNS'
-            vmt_submenu_choice 00 'VOLTAR'
-            if [[ -n $notice ]]; then
-                vmt_box_border ┣ ┫
-                vmt_submenu_row "$notice" '' "$VMT_WARN"
-            fi
-        else
-            printf ' [01] . INSTALAR / ATUALIZAR FAST DNS\n [02] . GERENCIAR FAST DNS\n [00] . VOLTAR\n'
-            if [[ -n $notice ]]; then printf ' %s%s%s\n' "$VMT_WARN" "$notice" "$VMT_RESET"; fi
+        if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+        vmt_submenu_choice 01 'INSTALAR / ATUALIZAR FAST DNS'
+        vmt_submenu_choice 02 'GERENCIAR FAST DNS'
+        vmt_submenu_choice 00 'VOLTAR'
+        if [[ -n $notice ]]; then
+            if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+            vmt_submenu_info "$notice"
         fi
         vmt_prompt
         IFS= read -r op || return 0
@@ -50,7 +45,9 @@ fast_dns_menu() {
                     continue
                 fi
                 if bash "$setup" && menu_original; then
-                    bash "$menu"
+                    # O subshell mantém o tema versionado já carregado e
+                    # isola o exit e as funções internas do comando sdns.
+                    ( source "$menu" )
                 elif [[ -t 0 && -t 1 ]]; then
                     IFS= read -r -p 'Pressione Enter para voltar ao FAST DNS...' || return 0
                 fi
@@ -59,7 +56,9 @@ fast_dns_menu() {
                 if ! menu_original; then
                     notice='Instale o FAST DNS primeiro.'
                 elif bash "$setup" --atualizar-menu; then
-                    bash "$menu"
+                    # O subshell mantém o tema versionado já carregado e
+                    # isola o exit e as funções internas do comando sdns.
+                    ( source "$menu" )
                 else
                     notice='Não foi possível atualizar o menu sdns.'
                 fi

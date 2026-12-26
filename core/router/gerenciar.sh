@@ -43,8 +43,21 @@ print('/etc/lumex-router/vps.json • Confira a chave ED25519 no painel antes de
 PY
 }
 while true; do
+ if declare -F vmt_submenu_open >/dev/null; then
+  if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '\e[H\e[2J'; fi
+  vmt_init
+  vmt_submenu_open
+  vmt_submenu_title 'LUMEX • PORTAS E DNS'
+  vmt_main_options 1 'EDITAR ROTAS' 2 'SIMULAR' 3 'APLICAR' 4 'DIAGNÓSTICO' \
+   5 'REINICIAR' 6 'PARAR E DESABILITAR' 7 'RESTAURAR BACKUP' 8 'EXPORTAR VPS SSH' \
+   9 'REGISTROS' 0 'VOLTAR'
+  vmt_prompt
+  IFS= read -r n || break
+  vmt_after_box_input
+ else
  printf '\033[1;36m\nLUMEX • PORTAS E DNS\n[01] EDITAR ROTAS      [02] SIMULAR\n[03] APLICAR           [04] DIAGNÓSTICO\n[05] REINICIAR         [06] PARAR E DESABILITAR\n[07] RESTAURAR BACKUP  [08] EXPORTAR VPS SSH\n[09] REGISTROS         [00] VOLTAR\033[0m\n'
  read -rp 'Opção: ' n || break
+ fi
  case "$n" in
   1|01) if command -v nano >/dev/null;then nano draft.json;else vi draft.json;fi ;;
   2|02) router check draft.json;router report draft.json ;;
@@ -57,4 +70,7 @@ while true; do
   9|09) journalctl -u "$unit" -n 40 --no-pager ;;
   0|00) break ;;
  esac
+ if declare -F vmt_submenu_open >/dev/null && [[ -t 0 ]]; then
+  IFS= read -r -p "Enter para voltar..." || break
+ fi
 done
