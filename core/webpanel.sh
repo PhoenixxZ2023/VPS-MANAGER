@@ -3,8 +3,8 @@
 vps_wp_fetch() {
     local dest=$1
     curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 45 \
-        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/31a9145a4eab9e48a326b32a04ac34c508f6bfc1/update/panel.py &&
-    printf '%s  %s\n' '4a35ca74aff6ce9874818a24b09579a02489264bcf60265efa734199f18a0528' "$dest" |
+        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/67433070f1e65d82b87e92eb47a2f6c3cf159355/update/panel.py &&
+    printf '%s  %s\n' 'cba434a5cc4ca0f6cb1bf12b3668058c613c880d50085a5dc06a5b8158241b95' "$dest" |
         sha256sum --status -c - &&
     python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' "$dest"
 }
@@ -53,17 +53,28 @@ except (AssertionError, ValueError, TypeError, KeyError, OSError, AttributeError
 }
 
 vps_wp_new_auth() {
-    local dest=$1 user pass confirm
+    local dest=$1 user=${2:-} pass confirm
+    if [[ -z $user ]]; then
+        while true; do
+            IFS= read -r -p 'Usuário administrador: ' user || return 1
+            [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ ]] && break
+            echo 'Usuário inválido: use 1 a 64 letras, números, ponto, hífen ou sublinhado, sem espaços.'
+        done
+    fi
+    [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ ]] || return 1
     while true; do
-        IFS= read -r -p 'Usuário administrador: ' user || return 1
-        [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ ]] && break
-        echo 'Usuário inválido: use 1 a 64 letras, números, ponto, hífen ou sublinhado, sem espaços.'
-    done
-    while true; do
-        IFS= read -rs -p 'Nova senha (12 a 256 caracteres; digitação oculta): ' pass || return 1
+        IFS= read -rs -p 'Nova senha (6 a 256 caracteres, sem espaços; digitação oculta): ' pass || return 1
         echo
-        if (( ${#pass} < 12 || ${#pass} > 256 )); then
-            echo 'A senha precisa ter entre 12 e 256 caracteres. Tente novamente.'
+        if (( ${#pass} < 6 || ${#pass} > 256 )); then
+            echo 'A senha precisa ter entre 6 e 256 caracteres. Tente novamente.'
+            continue
+        fi
+        if ! printf '%s' "$pass" | python3 -c '
+import sys
+text = sys.stdin.read()
+sys.exit(any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in text))
+'; then
+            echo 'A senha não pode conter espaços nem caracteres de controle. Tente novamente.'
             continue
         fi
         while true; do
@@ -85,6 +96,39 @@ with open(sys.argv[1],"x",encoding="utf-8") as f:
     json.dump({"user":u,"hash":f"pbkdf2_sha256${iters}${enc(salt)}${enc(key)}"},f)
 ' "$dest"
 }
+
+vps_wp_change_password() (
+    local base=/etc/vps-manager dir auth stage user answer fd
+    (( EUID == 0 )) || { echo 'Execute como root.'; return 1; }
+    umask 077
+    dir="$base/webpanel"
+    auth="$base/panel_auth.json"
+    if ! vps_wp_local || [[ ! -d $dir || -L $base || -L $dir || -L $auth || -L $dir/.migration.lock ]]; then
+        echo 'Nenhum painel web local gerenciado encontrado. Nada foi alterado.'
+        return 1
+    fi
+    exec {fd}>"$dir/.migration.lock" || return 1
+    flock -n "$fd" || { echo 'Já há outra atualização do painel em curso.'; return 1; }
+    [[ -f $auth ]] && vps_wp_hash_valid "$auth" || {
+        echo 'O painel não tem credenciais válidas para redefinir. Nada foi alterado.'
+        return 1
+    }
+    user=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["user"])' "$auth") || return 1
+    [[ $user =~ ^[A-Za-z0-9_.-]{1,64}$ ]] || { echo 'Usuário do painel inválido. Nada foi alterado.'; return 1; }
+    printf 'Redefinir a senha de %s apenas no Painel Web SSH?\n' "$user"
+    IFS= read -r -p 'Confirmar [s/N]? ' answer || return 1
+    [[ $answer == [sS] ]] || { echo 'Cancelado. Nada foi alterado.'; return 0; }
+    stage=$(mktemp -d "$dir/.password.XXXXXXXX") || return 1
+    trap 'rm -rf -- "$stage"' EXIT
+    trap 'exit 1' HUP INT TERM
+    vps_wp_new_auth "$stage/auth.json" "$user" &&
+        vps_wp_hash_valid "$stage/auth.json" &&
+        vps_wp_replace "$stage/auth.json" "$auth" 0600 || {
+            echo 'Não foi possível alterar a senha. Confira a mensagem acima.'
+            return 1
+        }
+    echo 'Senha do Painel Web SSH alterada. Use a nova senha no próximo login.'
+)
 
 vps_wp_http_probe() {
     curl --disable --noproxy '*' --max-time 2 -fsS "http://127.0.0.1:$1/login" >/dev/null 2>&1
@@ -461,7 +505,7 @@ vps_wp_menu_view() {
         1 'INSTALAR PAINEL' 2 'ALTERAR PORTA LOCAL' 3 'PARAR PAINEL'
         4 'REINICIAR PAINEL LOCAL' 5 'ATUALIZAR / MIGRAR PARA ACESSO LOCAL'
         6 'CONFIGURAR DOMÍNIO HTTPS (LOCAL)' 7 'VER DOMÍNIO E CERTIFICADO'
-        8 'HTTPS COM NGINX (IP OU DOMÍNIO)'
+        8 'HTTPS COM NGINX (IP OU DOMÍNIO)' 9 'ALTERAR SENHA DO PAINEL'
         0 'VOLTAR'
     )
     if declare -F vmt_submenu_open >/dev/null; then
@@ -506,6 +550,7 @@ menu_webpanel_gestion() {
             6) vps_wp_tls_install || : ;;
             7) vps_wp_tls_show || : ;;
             8) vps_wp_nginx_menu || : ;;
+            9) vps_wp_change_password || : ;;
             0) return 0 ;;
             *) echo 'Opção inválida.' ;;
         esac
