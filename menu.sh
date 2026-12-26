@@ -34,7 +34,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-b09cbc7ccee13d957866c5d684e50d9dee8858c82b93f722639c9db77182dec8 menu_theme.sh
+36513ce576e1b7e5721deacb675f355b1ddc261ca73b50393b9605d8ddddf30c menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 e73b8f093afc84df77f541f7eb37fb1410dcfc31d623bdceb2ef79e4dca711a1 menu_lxproto_checkuser.sh
 89f615291726284371b2c8f04a7bb0555d4ee05b5342cfb2fa39578af0dc5ea6 menu_protocolos.sh
@@ -70,7 +70,7 @@ ab3d95581f8d7f9b6f103063cec713bdc9bff70d7385d50c839ee5707d2cb58d xray_manager.sh
 9086383173606c5e11b086761e18446bb2e9b2f0ee69fb857bcdfba4b3c5e60f turbo-multiproxy/menu.sh
 3eee0ccaf4023508721de73ba0edca7a789e523ff7b2b4dec77c99c1b3969c2f dtunnel/menu.sh
 c403be39885ef1cef1fe85ea27b771f0afc5a84d4ab876156d3e4f2410f5b03b bhttp_menu_ui.sh
-7b4b9ec4d494134174378dca8498f701cb36a462b408cb3779c5021543f901df xray/botvpsmanager.sh
+50e97767d92202dc03e2ab33dc2b1d42bf5e7bff1a5167e576c69cb6136a2260 xray/botvpsmanager.sh
 bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmanager.py
 2efb86f3d53207dc9a159c799bf14278e40e84969d153b9dce7934b8a9fb631f xray/provision
 34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433 xray/xray_accounts.py
@@ -587,7 +587,7 @@ read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
 }
 
 menu_bot() { bash "${VMT_PROGRAMS[xray/botvpsmanager.sh]}" "${VMT_PROGRAMS[xray/botvpsmanager.py]}" \
-    "${VMT_PROGRAMS[xray/provision]}" "${VMT_PROGRAMS[xray/xray_accounts.py]}"; }
+    "${VMT_PROGRAMS[xray/provision]}" "${VMT_PROGRAMS[xray/xray_accounts.py]}" "${VMT_PROGRAMS[menu_theme.sh]}"; }
 menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; vmt_run_program domain.sh; }
 menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
 menu_firewall() { vps_firewall_menu; }
