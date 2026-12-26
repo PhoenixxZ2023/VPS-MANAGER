@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Módulo local do VPS-MANAGER. Nunca executa downloads ou altera o resolvedor do sistema."""
 import os, sys, re, socket, subprocess, secrets, json, tempfile, time, fcntl
+from shutil import get_terminal_size
 from pathlib import Path
 os.umask(0o077)
 unit='lumex-masterdns.service'
@@ -78,15 +79,82 @@ def apply(c,rotate=False):
     print('MasterDNS ativo. Confira a delegação DNS e a porta UDP no provedor.')
 def number(label,default):
     return int(input(f'{label} [{default}] ').strip() or default)
+
+MENU_OPTIONS = (
+    (1, 'INSTALAR SSH'), (2, 'INSTALAR SOCKS5'), (3, 'DADOS DO APP'),
+    (4, 'DOMÍNIO E PORTA'), (5, 'CRIPTOGRAFIA'), (6, 'NOVA CHAVE'),
+    (7, 'STATUS'), (8, 'REINICIAR'), (9, 'LOGS'), (10, 'DESINSTALAR'),
+    (11, 'PARAR'), (12, 'INICIAR'), (0, 'VOLTAR'),
+)
+
+
+def menu_screen(columns, use_color, theme="ciano"):
+    # Repete a apresentação do tema Ciano sem depender dos scripts Bash.
+    ciano, text, muted, bold, yellow, red, reset = (
+        ('\033[1;38;5;80m', '\033[38;5;255m', '\033[38;5;109m',
+         '\033[1m', '\033[1;93m', '\033[1;31m', '\033[0m')
+        if use_color else ('',) * 7
+    )
+    choices = [
+        (f'{yellow}[{red}{n:02d}{yellow}]{reset} . {bold}{text}{label}{reset}', len(label) + 7)
+        for n, label in MENU_OPTIONS
+    ]
+    title = 'MASTERDNS LUMEX'
+    names = {'ciano': 'CIANO', 'grade': 'GRADE', 'classico': 'CONSOLE CLÁSSICO'}
+    header = 'VPS-MANAGER  /  ' + names.get(theme, names['ciano'])
+    if use_color and theme in ('grade', 'classico'):
+        ciano = '\033[1;35m' if theme == 'grade' else '\033[1;33m'
+    prompt = 'Digite a opção:'
+    if columns < 32 or theme != 'ciano':
+        return '\n'.join([f'{ciano}{header}{reset}', f'{bold}{text}{title}{reset}',
+                          *(f' {line}' for line, _ in choices)]), False, f'{ciano}VPS ›{reset}  {muted}{prompt}{reset} '
+
+    width = min(columns - 1, 68)
+    if width >= 55:
+        prompt = 'Digite a opção e pressione Enter'
+    footer = f'VPS ›  {prompt}'
+
+    def border(left, right):
+        return f'{ciano}{left}{"━" * (width - 2)}{right}{reset}'
+
+    def row(content, visible):
+        return f'{ciano}┃{reset} {content}{" " * (width - 4 - visible)} {ciano}┃{reset}'
+
+    lines = [border('┏', '┓'), row(f'{ciano}{header}{reset}', len(header)),
+             row(f'{bold}{text}{title}{reset}', len(title)), border('┣', '┫')]
+    lines.extend(row(content, visible) for content, visible in choices)
+    lines.extend([border('┣', '┫'),
+                  row(f'{ciano}VPS ›{reset}  {muted}{prompt}{reset}', len(footer)),
+                  border('┗', '┛')])
+    return '\n'.join(lines), True, footer
+
+
+def read_menu_option():
+    terminal = sys.stdout.isatty() and os.environ.get('TERM', 'dumb') != 'dumb'
+    screen, framed, prompt = menu_screen(get_terminal_size((48, 24)).columns,
+                                         terminal and 'NO_COLOR' not in os.environ,
+                                         os.environ.get('VMT_MASTERDNS_THEME', 'ciano'))
+    print(screen)
+    if not framed:
+        return input(prompt)
+    if terminal and sys.stdin.isatty():
+        # Reposiciona o cursor no rodapé depois de desenhar a borda inferior.
+        print(f'\033[2A\033[{len(prompt) + 4}G', end='', flush=True)
+        try:
+            return input()
+        finally:
+            print()
+    return input()
+
+
 def menu():
     if os.geteuid():sys.exit('Execute como root.')
     root.mkdir(mode=0o700,exist_ok=True)
     with open(root/'lock','w') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         while True:
-            print('\033[1;36m╔══════════ MASTERDNS LUMEX ══════════╗\n [01] INSTALAR SSH   [02] INSTALAR SOCKS5\n [03] DADOS DO APP   [04] DOMÍNIO E PORTA\n [05] CRIPTOGRAFIA   [06] NOVA CHAVE\n [07] STATUS         [08] REINICIAR\n [09] LOGS           [10] DESINSTALAR\n [11] PARAR          [12] INICIAR\n [00] VOLTAR\n╚═════════════════════════════════════╝\033[0m')
             try:
-                op=int(input('Opção: '))
+                op=int(read_menu_option())
                 if op==0:return
                 if op in (1,2):
                     if conf.exists() and not confirm('Substituir esta instância e trocar a chave?'):continue

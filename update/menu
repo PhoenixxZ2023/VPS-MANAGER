@@ -26,7 +26,7 @@ carregar_modulos() {
         case "$arquivo" in
             checkuser_https.py) VMT_PROGRAMS["$arquivo"]=$destino ;;
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|router/gerenciar.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -34,13 +34,14 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-41cc62ed6d24ef1542fe9797c5b6b1df4826fb8743117782ff48aa7aea3806b0 menu_theme.sh
+b09cbc7ccee13d957866c5d684e50d9dee8858c82b93f722639c9db77182dec8 menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 e73b8f093afc84df77f541f7eb37fb1410dcfc31d623bdceb2ef79e4dca711a1 menu_lxproto_checkuser.sh
-69a3286947d3dae16950df318403bb31acea15751a5cc53b78aea971034a7b63 menu_protocolos.sh
-bb73e1953a2e4988f6988de642491f62c2b1fcc469cbc1a17a35d03e575c1be3 Slowdns.sh
-623e322433b8cac31bcb10abe09c1d2b747dd277912a5456382a25be7ef57dec fast-dns/menu.sh
-a9dc41e128bd229f23a6387eb2c5865d2650de05160daae805571b43b9529501 fast-dns/setup.sh
+89f615291726284371b2c8f04a7bb0555d4ee05b5342cfb2fa39578af0dc5ea6 menu_protocolos.sh
+03b6428cbd071a78524e9d9e30a8f83db2e9a23e604db31a336698349171f850 router/gerenciar.sh
+7e35546c450032695afd883be20b136b10d5c6d70a4b05ae5583d383896f0b05 Slowdns.sh
+c1749aa7289662a3e9d8107253caa62f9a58d2f21b4430fdcf8162313d06abb1 fast-dns/menu.sh
+875c4450ff7dff0454a2e6e4ec475af85d92296716af0b6267a574a0411a11b7 fast-dns/setup.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
 b87aad32baad4cb6d6edacb6ccdcd6de6b3b470cbcafc58620ecb98b2dce5ad9 btun-stack/install.sh
 26d5a2b1cbf80c552299ebae43365c6e095d91fbce3525e8384d9a7e0a070e3c btun-stack/menu.sh

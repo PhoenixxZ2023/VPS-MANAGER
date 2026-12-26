@@ -325,19 +325,48 @@ vmt_connections
         self.assertRegex(active, r"HCR FORJADO +● ON +[?]")
         self.assertIn("? porta não confirmada", active)
 
-    def test_protocol_shortcuts_open_existing_handlers(self):
+    def test_protocol_shortcuts_open_handlers_after_fresh_screen(self):
         out = self.run_shell(r'''
-clear(){ :; }
 source core/menu_protocolos.sh
+vmt_protocol_clear(){ echo NEW-SCREEN; }
 vmt_snapshot(){ declare -gA VMT_STATE=() VMT_PID=() VMT_BIND=(); }
-menu_hcr(){ echo TEST-HCR; }
-menu_bhttp(){ echo TEST-BHTTP; }
-hcr_turbo_lab_menu(){ echo TEST-FORJADO; }
-btun_stack_menu(){ echo TEST-BTUN; }
+declare -A VMT_PROGRAMS=([fast-dns/setup.sh]=fixture)
+vmt_run_program(){ printf 'CHILD-%s\n' "$1"; }
+for fn in menu_hcr menu_bhttp hcr_turbo_lab_menu hcr_gamer_menu btun_stack_menu instalar_badvpn menu_dropbear menu_wsproxy btun_bhttp2_menu vmt_masterdns_lumex vmt_router_lumex; do
+    eval "$fn() { echo CHILD-$fn; }"
+done
 menu_instaladores
-''', "03\n06\n19\n21\n00\n")
-        for token in ("TEST-HCR", "TEST-BHTTP", "TEST-FORJADO", "TEST-BTUN"):
-            self.assertEqual(out.count(token), 1)
+''', "01\n03\n05\n06\n08\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n00\n")
+        children = [line for line in out.splitlines() if line.startswith("CHILD-")]
+        self.assertEqual(len(children), 17)
+        for child in children:
+            self.assertIn("NEW-SCREEN\n" + child, out)
+        self.assertEqual(out.count("OPÇÕES DE PROTOCOLOS"), 18)
+
+    def test_direct_installers_show_confirmation_and_can_return_without_download(self):
+        out = self.run_shell(r'''
+source core/menu_protocolos.sh
+vmt_protocol_clear(){ echo NEW-SCREEN; }
+vmt_snapshot(){ declare -gA VMT_STATE=() VMT_PID=() VMT_BIND=(); }
+wget(){ echo UNEXPECTED-DOWNLOAD; return 1; }
+curl(){ echo UNEXPECTED-DOWNLOAD; return 1; }
+menu_instaladores
+''', "02\n00\n04\n00\n07\n00\n09\n00\n10\n00\n11\n00\n12\n00\n13\n00\n00\n")
+        self.assertNotIn("UNEXPECTED-DOWNLOAD", out)
+        self.assertEqual(out.count("[01] . EXECUTAR INSTALADOR"), 8)
+
+    def test_protocol_legacy_screen_keeps_label_and_main_number_colours(self):
+        out = self.run_shell(r'''
+source core/menu_theme.sh
+VMT_PROTOCOL_SCREEN=1
+vmt_init(){ VMT_COLS=28 VMT_THEME=classico VMT_A=c VMT_B=b VMT_WARN=r VMT_RESET=x VMT_TEXT=t VMT_D= VMT_LINE=; }
+vmt_draw_legacy <<'SCREEN'
+1. ABRIR
+0. VOLTAR
+SCREEN
+''')
+        self.assertIn("\x1b[1;93m[r01\x1b[1;93m]x . ", out)
+        self.assertIn("VOLTAR", out)
 
 
     def test_legacy_frame_wraps_wide_lines_and_has_narrow_fallback(self):
