@@ -1,4 +1,4 @@
-from flask import Flask, request, Response, redirect, url_for, g, session
+from flask import Flask, request, Response, redirect, url_for, g, session, jsonify
 from datetime import datetime, timedelta
 from functools import wraps
 from html import escape
@@ -221,6 +221,7 @@ app.secret_key = os.environ.get("PANEL_SECRET") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_NAME="gp_session",
     SESSION_COOKIE_HTTPONLY=True,
+    SESSION_REFRESH_EACH_REQUEST=False,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("PANEL_HTTPS") == "1",  # pon PANEL_HTTPS=1 si usas HTTPS
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
@@ -368,12 +369,28 @@ def requires_auth(f):
         return f(*args, **kwargs)
     return decorated
 
+def live_panel_data(f):
+    """Respostas de atualização não gravam cookies nem renovam a sessão ociosa."""
+    @wraps(f)
+    def wrapped(*args, **kwargs):
+        if not session.get("auth") or not session.get("csrf") or time.time() - session.get("t", 0) > IDLE_SECS:
+            return jsonify(error="Sessão encerrada. Entre novamente."), 401
+        return f(*args, **kwargs)
+    return wrapped
+
+
+def wants_panel_json():
+    return request.accept_mimetypes.best == "application/json"
+
+
 def csrf_protect(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
         token = request.form.get("csrf", "")
         if not hmac.compare_digest(token.encode(), csrf_token().encode()):
             audit("CSRF_INVALIDO")
+            if wants_panel_json():
+                return jsonify(kind="err", message="Sessão inválida. Reabra o painel e tente novamente."), 403
             toast("err", "Sesión inválida. Recarga el panel e inténtalo de nuevo.")
             return redirect(url_for("index"))
         return f(*args, **kwargs)
@@ -388,7 +405,7 @@ def _security_headers(resp):
     n = getattr(g, "nonce", "")
     resp.headers["Content-Security-Policy"] = (
         f"default-src 'none'; script-src 'nonce-{n}'; style-src 'unsafe-inline'; "
-        "img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -807,12 +824,14 @@ JS = """
   });
 
   var q=document.getElementById('search');
-  if(q){q.addEventListener('input',function(){
+  function applySearch(){
+    if(!q) return;
     var v=q.value.trim().toLowerCase();
     document.querySelectorAll('[data-name]').forEach(function(c){
       c.style.display=c.dataset.name.indexOf(v)>-1?'':'none';
     });
-  });}
+  }
+  if(q) q.addEventListener('input',applySearch);
 
   var menuBtn=document.getElementById('menuBtn'),
       drawer=document.getElementById('drawer'),
@@ -849,21 +868,20 @@ JS = """
     try{localStorage.setItem('gp-view',v);}catch(e){}
     if(window.history&&history.replaceState) history.replaceState(null,'','#'+v);
     if(v==='monitor') startStats(); else stopStats();
+    if(v==='services') refreshServices();
   }
   if(navBtns.length){
     navBtns.forEach(function(b){b.addEventListener('click',function(){showView(b.dataset.nav);setDrawer(false);window.scrollTo(0,0);});});
     var start=(location.hash||'').replace('#','');
     if(!start){try{start=localStorage.getItem('gp-view')||'all';}catch(e){start='all';}}
-    showView(start);
   }
-  document.querySelectorAll('[data-copy]').forEach(function(b){
-    b.addEventListener('click',function(){
+  document.addEventListener('click',function(e){
+      var b=e.target.closest('[data-copy]'); if(!b) return;
       var txt=b.dataset.copy, old=b.textContent;
       function done(){b.textContent='¡Copiado!';setTimeout(function(){b.textContent=old;},1800);}
       if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done);}
       else{var t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();
         try{document.execCommand('copy');}catch(e){} document.body.removeChild(t);done();}
-    });
   });
   document.querySelectorAll('[data-reload]').forEach(function(b){b.addEventListener('click',function(){location.reload();});});
   document.querySelectorAll('[data-toggle-pw]').forEach(function(b){
@@ -876,45 +894,151 @@ JS = """
     f.addEventListener('submit',function(e){if(!confirm(f.dataset.confirm))e.preventDefault();});
   });
 
-  // A exclusão só envia o POST pelo botão de confirmação do diálogo.
-  var deleteDialog=document.getElementById('modalDeleteSsh');
+  // As consultas periódicas não reabrem a sessão nem interrompem uma edição.
+  var sshGrid=document.getElementById('userGrid'),
+      deleteDialog=document.getElementById('modalDeleteSsh'),
+      sshVersion=0, sshLoading=false, deleteBusy=false, sessionBusy=false, previousSshHtml=null;
+  function fetchPanel(url, options){
+    return fetch(url,options).then(function(r){
+      if(r.status===401 || r.redirected){
+        window.location.replace('/login?expired=1');
+        throw new Error('Sessão encerrada.');
+      }
+      return r.json();
+    });
+  }
+  function sshCanRefresh(force){
+    return sshGrid && !sessionBusy && !deleteBusy && !document.hidden &&
+      !sshGrid.closest('.view').hidden &&
+      (force || (!document.querySelector('.modal.open,dialog[open]') &&
+                 !sshGrid.contains(document.activeElement) &&
+                 !sshGrid.querySelector('details[open]')));
+  }
+  function refreshSSH(force){
+    if(sshLoading || !sshCanRefresh(force)) return;
+    sshLoading=true;
+    var version=sshVersion;
+    return fetchPanel('/api/ssh',{cache:'no-store'}).then(function(data){
+      if(version!==sshVersion || !sshCanRefresh(force)) return;
+      if(data.html!==previousSshHtml){
+        sshGrid.innerHTML=data.html;
+        previousSshHtml=data.html;
+        applySearch();
+      }
+      document.querySelectorAll('[data-ssh-count]').forEach(function(el){
+        el.textContent=data.counts[el.dataset.sshCount];
+      });
+    }).catch(function(){}).finally(function(){
+      sshLoading=false;
+      if(version!==sshVersion) refreshSSH(true);
+    });
+  }
+  function refreshServices(){
+    var grid=document.getElementById('serviceGrid');
+    if(!grid || sessionBusy || grid.dataset.loading==='1') return;
+    grid.dataset.loading='1';
+    fetchPanel('/api/services',{cache:'no-store'}).then(function(data){
+      if(!sessionBusy) grid.innerHTML=data.html;
+    }).catch(function(){
+      grid.textContent='Não foi possível carregar os serviços. Toque em Atualizar.';
+    }).finally(function(){grid.dataset.loading='0';});
+  }
+  var serviceButton=document.getElementById('refreshServices');
+  if(serviceButton) serviceButton.addEventListener('click',refreshServices);
+  if(sshGrid){
+    setInterval(function(){refreshSSH(false);},12000);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden) refreshSSH(false);});
+  }
+
+  document.querySelectorAll('[data-session-form]').forEach(function(form){
+    form.addEventListener('submit',function(e){
+      if(sessionBusy){e.preventDefault();return;}
+      sessionBusy=true;
+      stopStats();
+      var label=form.dataset.sessionForm;
+      document.querySelectorAll('[data-session-form] button[type=submit]').forEach(function(b){
+        b.disabled=true;
+        if(b.form===form){
+          b.setAttribute('aria-label',label);
+          if(!b.classList.contains('icon-btn')) b.textContent=label;
+        }
+      });
+      var status=document.createElement('div');
+      status.className='toast-container';
+      var msg=document.createElement('div');
+      msg.className='toast toast-info';msg.setAttribute('role','status');msg.textContent=label;
+      status.appendChild(msg);document.body.appendChild(status);
+    });
+  });
+  window.addEventListener('pageshow',function(e){if(e.persisted) location.reload();});
+
+  function showSSHNotice(message,kind){
+    var spot=document.getElementById('liveSshNotice');
+    var msg=document.createElement('div');
+    msg.className='toast toast-'+(kind==='warn'?'warn':'ok');
+    msg.setAttribute('role','status');msg.textContent=message;
+    spot.replaceChildren(msg);setTimeout(function(){msg.remove();},5000);
+  }
+
   if(deleteDialog){
     var deleteForm=document.getElementById('formDeleteSsh'),
-        deleteSubmit=document.getElementById('confirmDeleteSsh'), deleteTrigger;
-    document.querySelectorAll('[data-delete-ssh]').forEach(function(b){
-      b.addEventListener('click',function(){
-        var u=b.dataset.deleteSsh;
-        deleteTrigger=b;
-        deleteForm.setAttribute('action','/action/delete/'+encodeURIComponent(u));
-        document.getElementById('deleteSshUser').textContent=u;
-        deleteSubmit.disabled=false;
-        deleteDialog.showModal();
-      });
+        deleteSubmit=document.getElementById('confirmDeleteSsh'),
+        deleteCancel=document.getElementById('cancelDeleteSsh'),
+        deleteError=document.getElementById('deleteSshError'), deleteTrigger;
+    sshGrid.addEventListener('click',function(e){
+      var b=e.target.closest('[data-delete-ssh]');if(!b || sessionBusy) return;
+      var u=b.dataset.deleteSsh;
+      deleteTrigger=b;
+      deleteForm.setAttribute('action','/action/delete/'+encodeURIComponent(u));
+      document.getElementById('deleteSshUser').textContent=u;
+      deleteError.hidden=true;
+      deleteSubmit.disabled=false;
+      deleteDialog.showModal();
     });
-    document.getElementById('cancelDeleteSsh').addEventListener('click',function(){deleteDialog.close();});
+    deleteCancel.addEventListener('click',function(){if(!deleteBusy) deleteDialog.close();});
+    deleteDialog.addEventListener('cancel',function(e){if(deleteBusy) e.preventDefault();});
     deleteForm.addEventListener('submit',function(e){
-      if(!deleteDialog.open || deleteSubmit.disabled){e.preventDefault();return;}
-      deleteSubmit.disabled=true;
+      if(!deleteDialog.open || deleteBusy || deleteSubmit.disabled){e.preventDefault();return;}
+      if(!window.fetch) return;
+      e.preventDefault();
+      var card=deleteTrigger.closest('.ssh-card'), formData=new FormData(deleteForm);
+      sshVersion+=1;deleteBusy=true;
+      deleteSubmit.disabled=true;deleteSubmit.textContent='Excluindo…';
+      deleteCancel.disabled=true;deleteError.hidden=true;
+      fetchPanel(deleteForm.action,{method:'POST',body:formData,headers:{'Accept':'application/json'}})
+        .then(function(data){
+          if(data.kind==='err'){deleteError.textContent=data.message;deleteError.hidden=false;return;}
+          if(data.kind!=='ok' && data.kind!=='warn') throw new Error();
+          card.remove();
+          deleteDialog.close();
+          if(q && q.offsetParent) q.focus({preventScroll:true});
+          showSSHNotice(data.message,data.kind);
+        }).catch(function(){
+          deleteError.textContent='Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.';
+          deleteError.hidden=false;
+        }).finally(function(){
+          deleteBusy=false;deleteSubmit.disabled=!deleteDialog.open;deleteCancel.disabled=false;
+          deleteSubmit.textContent='Excluir conta';
+          if(!deleteDialog.open) refreshSSH(true);
+        });
     });
     deleteDialog.addEventListener('close',function(){
       deleteSubmit.disabled=true;
       deleteForm.removeAttribute('action');
-      if(deleteTrigger) deleteTrigger.focus();
+      if(deleteTrigger && deleteTrigger.isConnected) deleteTrigger.focus();
     });
   }
 
-  // ── Editar SSH ──
-  document.querySelectorAll('[data-open-edit]').forEach(function(b){
-    b.addEventListener('click',function(){
-      var u=b.dataset.user, form=document.getElementById('formEdit');
-      if(!form) return;
-      form.action='/edit_ssh/'+encodeURIComponent(u);
-      document.getElementById('editUserLabel').value=u;
-      document.getElementById('eDays').value=b.dataset.days||'30';
-      document.getElementById('eLimit').value=b.dataset.limit||'1';
-      document.getElementById('ePass').value='';
-      openModal('modalEdit');
-    });
+  if(sshGrid) sshGrid.addEventListener('click',function(e){
+    var b=e.target.closest('[data-open-edit]');if(!b || sessionBusy) return;
+    var u=b.dataset.user, form=document.getElementById('formEdit');
+    if(!form) return;
+    form.action='/edit_ssh/'+encodeURIComponent(u);
+    document.getElementById('editUserLabel').value=u;
+    document.getElementById('eDays').value=b.dataset.days||'30';
+    document.getElementById('eLimit').value=b.dataset.limit||'1';
+    document.getElementById('ePass').value='';
+    openModal('modalEdit');
   });
 
   // ── TOASTS: auto-cierre ──
@@ -982,7 +1106,7 @@ JS = """
     paintNetChart();
   }
   function fetchStats(){
-    fetch('/api/stats',{credentials:'same-origin'}).then(function(r){return r.json();}).then(applyStats).catch(function(){});
+    if(!sessionBusy) fetchPanel('/api/stats',{cache:'no-store'}).then(applyStats).catch(function(){});
   }
   function startStats(){
     if(statsTimer) return;
@@ -992,6 +1116,7 @@ JS = """
   function stopStats(){ if(statsTimer){ clearInterval(statsTimer); statsTimer=null; } }
   var btnR=document.getElementById('statsRefresh');
   if(btnR) btnR.addEventListener('click', fetchStats);
+  if(navBtns.length) showView(start);
 
 })();
 
@@ -1001,7 +1126,7 @@ TOPBAR = f"""
 <header class="topbar"><div class="topbar-in">
   <div class="top-left">%%MENU%%<a class="brand" href="/">
     <span class="brand-ic">{I_SHIELD}</span>
-    <span><div class="brand-t">PANEL MANAGER</div><div class="brand-s">Administración VPS</div></span>
+    <span><div class="brand-t" translate="no">PAINELWEB SSH</div><div class="brand-s">Administración VPS</div></span>
   </a></div>
   <div class="top-right">%%LOGOUT%%
   <div class="dd">
@@ -1030,7 +1155,7 @@ FOOTER = f"""
 
 def page(title, body, nav="", minimal=False):
     n = getattr(g, "nonce", "")
-    logout_btn = (f'<form method="POST" action="/logout" class="logout-form">{csrf_input()}'
+    logout_btn = (f'<form method="POST" action="/logout" class="logout-form" data-session-form="Encerrando sessão…">{csrf_input()}'
                   f'<button type="submit" class="icon-btn danger" aria-label="Cerrar sesión" title="Cerrar sesión">{I_LOGOUT}</button></form>'
                   ) if session.get("auth") else ""
     menu_btn = (f'<button type="button" class="icon-btn" id="menuBtn" aria-label="Abrir menú" '
@@ -1042,7 +1167,7 @@ def page(title, body, nav="", minimal=False):
 <header class="topbar topbar-minimal"><div class="topbar-in">
   <a class="brand" href="/">
     <span class="brand-ic">{I_SHIELD}</span>
-    <span><div class="brand-t">MANAGER PANEL</div><div class="brand-s">Administración VPS</div></span>
+    <span><div class="brand-t" translate="no">PAINELWEB SSH</div><div class="brand-s">Administración VPS</div></span>
   </a>
   <div class="top-right">
     <div class="dd">
@@ -1067,7 +1192,7 @@ def page(title, body, nav="", minimal=False):
         "<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='noindex,nofollow'>"
-        f"<title>{escape(title)} · MANAGER PANEL</title>"
+        f"<title>{escape(title)} · PAINELWEB SSH</title>"
         + init +
         f"<style>{CSS}</style></head><body>"
         + topbar + nav + render_toasts() +
@@ -1727,7 +1852,7 @@ def services_status():
     """Estado de puertos y servicios, igual que el Monitor de Puertos del menu.sh."""
     listening = set()
     udp = set()
-    _, out = run(["ss", "-lntuH"])
+    _, out = run(["ss", "-lntuH"], timeout=2)
     for line in out.splitlines():
         cols = line.split()
         if len(cols) >= 5:
@@ -1738,9 +1863,9 @@ def services_status():
                     udp.add(int(port))
     items = [{"port": str(p), "name": n, "active": p in listening} for p, n in services_list()]
 
-    zivpn = run(["systemctl", "is-active", "--quiet", "zivpn.service"])[0] == 0 or 5667 in udp
-    _, udp_procs = run(["ss", "-lnup"])
-    hysteria = run(["systemctl", "is-active", "--quiet", "hysteria.service"])[0] == 0 or "hysteria" in udp_procs
+    zivpn = run(["systemctl", "is-active", "--quiet", "zivpn.service"], timeout=2)[0] == 0 or 5667 in udp
+    _, udp_procs = run(["ss", "-lnup"], timeout=2)
+    hysteria = run(["systemctl", "is-active", "--quiet", "hysteria.service"], timeout=2)[0] == 0 or "hysteria" in udp_procs
     items.append({"port": "6000-19999", "name": "Zivpn UDP", "active": zivpn})
     items.append({"port": "Hysteria v1", "name": "Hysteria QUIC", "active": hysteria})
     return items
@@ -1766,7 +1891,7 @@ def _read_cpu_times():
         return 0, 0
 
 
-def system_stats():
+def system_stats(sample_cpu=True):
     """Métricas actuales del VPS para el dashboard."""
     stats = {
         "cpu": 0.0,
@@ -1778,13 +1903,14 @@ def system_stats():
         "ts": int(time.time()),
     }
     try:
-        idle1, total1 = _read_cpu_times()
-        time.sleep(0.12)
-        idle2, total2 = _read_cpu_times()
-        dt = total2 - total1
-        di = idle2 - idle1
-        if dt > 0:
-            stats["cpu"] = round(max(0.0, min(100.0, 100.0 * (1.0 - di / dt))), 1)
+        if sample_cpu:
+            idle1, total1 = _read_cpu_times()
+            time.sleep(0.12)
+            idle2, total2 = _read_cpu_times()
+            dt = total2 - total1
+            di = idle2 - idle1
+            if dt > 0:
+                stats["cpu"] = round(max(0.0, min(100.0, 100.0 * (1.0 - di / dt))), 1)
     except Exception:
         pass
     try:
@@ -1900,9 +2026,7 @@ def build_client_text(u, password, days_str, limit, exp_date):
 # ──────────────────────────────────────────────────────────────
 #  RUTAS
 # ──────────────────────────────────────────────────────────────
-@app.route('/')
-@requires_auth
-def index():
+def ssh_cards_snapshot():
     users = managed_users()
     shadow = shadow_info()
     conn_map = connections_by_user()
@@ -1974,6 +2098,20 @@ def index():
         </div>
         """
 
+    return (user_cards or '<div class="empty">Nenhuma conta SSH cadastrada.</div>',
+            {"total": total_users, "online": online_count,
+             "blocked": blocked_count, "expired": expirados_count})
+
+
+@app.route('/')
+@requires_auth
+def index():
+    usr_html, ssh_counts = ssh_cards_snapshot()
+    total_users = ssh_counts["total"]
+    online_count = ssh_counts["online"]
+    blocked_count = ssh_counts["blocked"]
+    expirados_count = ssh_counts["expired"]
+
     # Revendedores
     reseller_cards = ""
     reseller_count = 0
@@ -1997,10 +2135,7 @@ def index():
 
     # Cuentas V2Ray / VMess
     v2_cards = ""
-    try:
-        purge_expired_v2()
-    except Exception:
-        pass
+    # A expiração do Xray já é tratada pelo worker em segundo plano.
     v2_items = [it for it in load_v2() if isinstance(it, dict) and UUID_RE.match(str(it.get("uuid", "")))]
     for it in reversed(v2_items):
         nm = escape(str(it.get("name", "")))
@@ -2065,23 +2200,9 @@ def index():
         if now_dt - ts <= timedelta(days=7):
             v2_week += 1
 
-    # Servicios activos (monitor de puertos)
-    svc_items = services_status()
-    svc_active = sum(1 for x in svc_items if x["active"])
-    svc_cards = ""
-    for sv in svc_items:
-        svc_cls = "c-ok" if sv["active"] else "c-danger"
-        svc_txt = "ACTIVO" if sv["active"] else "INACTIVO"
-        svc_sub = escape(("Puerto " if str(sv["port"])[:1].isdigit() else "") + str(sv["port"]))
-        svc_cards += (f'<div class="card svc"><div><div class="svc-name">{escape(sv["name"])}</div>'
-                      f'<div class="u-sub">{svc_sub}</div></div>'
-                      f'<span class="dot {svc_cls}">{svc_txt}</span></div>')
-
     empty_res = '<div class="empty">No hay revendedores registrados.</div>'
-    empty_usr = '<div class="empty">No hay usuarios creados.</div>'
     empty_v2 = '<div class="empty">Aún no hay cuentas V2Ray creadas desde el panel.</div>'
     res_html = reseller_cards if reseller_cards else empty_res
-    usr_html = user_cards if user_cards else empty_usr
     v2_html = v2_cards if v2_cards else empty_v2
 
     drawer = f"""
@@ -2093,7 +2214,7 @@ def index():
             </div>
             <div class="side-title">Cuentas</div>
             <button type="button" class="nav-item" data-nav="all">{I_GRID}<span>Todas las cuentas</span></button>
-            <button type="button" class="nav-item" data-nav="ssh">{I_TERM}<span>Cuentas SSH</span><span class="n">{total_users}</span></button>
+            <button type="button" class="nav-item" data-nav="ssh">{I_TERM}<span>Cuentas SSH</span><span class="n" data-ssh-count="total">{total_users}</span></button>
             <button type="button" class="nav-item" data-nav="v2ray">{I_BOLT}<span>Cuentas V2Ray</span><span class="n">{len(v2_items)}</span></button>
             <button type="button" class="nav-item" data-nav="resellers">{I_RESELL}<span>Revendedores</span></button>
             <div class="side-title" style="margin-top:10px">Sistema</div>
@@ -2102,7 +2223,7 @@ def index():
             <div class="drawer-foot">
                 <div style="margin-bottom:10px">Sesión: <strong>{escape(get_panel_user())}</strong></div>
                 <button type="button" class="btn btn-ghost btn-block" data-open="modalPass" style="margin-bottom:8px">Cambiar contraseña</button>
-                <form method="POST" action="/logout">{csrf_input()}<button type="submit" class="btn btn-danger btn-block">{I_LOGOUT} Cerrar sesión</button></form>
+                <form method="POST" action="/logout" data-session-form="Encerrando sessão…">{csrf_input()}<button type="submit" class="btn btn-danger btn-block">{I_LOGOUT} Cerrar sesión</button></form>
             </div>
         </aside>
     """
@@ -2129,7 +2250,7 @@ def index():
         """
 
     # Stats iniciales del monitor
-    st = system_stats()
+    st = system_stats(sample_cpu=False)
     def bar_cls(pct):
         if pct >= 90:
             return "c-danger"
@@ -2139,11 +2260,12 @@ def index():
 
     body = f"""
         {share_html}
+        <div class="toast-container" id="liveSshNotice"></div>
         <section class="stats" data-stats="ssh">
-            <div class="stat ok"><div class="stat-ic">{I_ONLINE}</div><div><div class="stat-num">{online_count}</div><div class="stat-lbl">En línea</div></div></div>
-            <div class="stat warn"><div class="stat-ic">{I_CLOCK}</div><div><div class="stat-num">{expirados_count}</div><div class="stat-lbl">Expirados</div></div></div>
-            <div class="stat danger"><div class="stat-ic">{I_BAN}</div><div><div class="stat-num">{blocked_count}</div><div class="stat-lbl">Bloqueados</div></div></div>
-            <div class="stat accent"><div class="stat-ic">{I_USERS}</div><div><div class="stat-num">{total_users}</div><div class="stat-lbl">Usuarios SSH</div></div></div>
+            <div class="stat ok"><div class="stat-ic">{I_ONLINE}</div><div><div class="stat-num" data-ssh-count="online">{online_count}</div><div class="stat-lbl">En línea</div></div></div>
+            <div class="stat warn"><div class="stat-ic">{I_CLOCK}</div><div><div class="stat-num" data-ssh-count="expired">{expirados_count}</div><div class="stat-lbl">Expirados</div></div></div>
+            <div class="stat danger"><div class="stat-ic">{I_BAN}</div><div><div class="stat-num" data-ssh-count="blocked">{blocked_count}</div><div class="stat-lbl">Bloqueados</div></div></div>
+            <div class="stat accent"><div class="stat-ic">{I_USERS}</div><div><div class="stat-num" data-ssh-count="total">{total_users}</div><div class="stat-lbl">Usuarios SSH</div></div></div>
         </section>
         <section class="stats three" data-stats="v2ray">
             <div class="stat accent"><div class="stat-ic">{I_BOLT22}</div><div><div class="stat-num">{len(v2_items)}</div><div class="stat-lbl">Cuentas V2Ray</div></div></div>
@@ -2196,6 +2318,7 @@ def index():
                 {csrf_input()}
                 <div class="modal-head"><span class="delete-icon" aria-hidden="true">!</span><h3 id="tDeleteSsh">Excluir conta SSH?</h3></div>
                 <p class="delete-copy" id="dDeleteSsh">A conta <strong id="deleteSshUser"></strong> perderá o acesso SSH. Esta ação não pode ser desfeita.</p>
+                <p id="deleteSshError" class="alert alert-err" role="alert" hidden></p>
                 <div class="modal-foot">
                     <button type="button" class="btn btn-ghost" id="cancelDeleteSsh" autofocus>Cancelar</button>
                     <button type="submit" class="btn btn-red" id="confirmDeleteSsh" disabled>Excluir conta</button>
@@ -2242,7 +2365,7 @@ def index():
 
         <div class="view" data-view="ssh">
             <div class="section-head">
-                <h2 class="section-title">Cuentas SSH <span class="count">{total_users}</span></h2>
+                <h2 class="section-title">Cuentas SSH <span class="count" data-ssh-count="total">{total_users}</span></h2>
                 <button type="button" class="btn btn-success" data-open="modalSsh">＋ Crear SSH</button>
             </div>
             <section class="grid" id="userGrid">{usr_html}</section>
@@ -2310,9 +2433,9 @@ def index():
         <div class="view" data-view="services">
             <div class="section-head">
                 <h2 class="section-title">Servicios activos</h2>
-                <button type="button" class="btn btn-ghost" data-reload>Actualizar</button>
+                <button type="button" class="btn btn-ghost" id="refreshServices">Atualizar</button>
             </div>
-            <section class="grid svc-grid">{svc_cards}</section>
+            <section class="grid svc-grid" id="serviceGrid" aria-live="polite"><div class="empty">Carregando serviços…</div></section>
         </div>
     """
     return page("Panel", body, nav=drawer)
@@ -2591,22 +2714,18 @@ def delete_ssh_account(user):
     if code != 0:
         audit(f"DELETE_SSH_FAIL {user} exit={code} {str(detail)[:400]!r}")
         if code == 8:
-            toast("err", f"A conta '{user}' tem sessões ou processos ativos. Encerre-os e tente novamente.")
-        else:
-            toast("err", f"O sistema não confirmou a exclusão de '{user}' (código {code}). Consulte o log do painel.")
-        return
+            return "err", f"A conta '{user}' tem sessões ou processos ativos. Encerre-os e tente novamente."
+        return "err", f"O sistema não confirmou a exclusão de '{user}' (código {code}). Consulte o log do painel."
     try:
         pwd.getpwnam(user)
     except KeyError:
         pass
     except OSError as e:
         audit(f"DELETE_SSH_VERIFY_FAIL {user} {str(e)[:400]!r}")
-        toast("err", f"Não foi possível confirmar se a conta '{user}' foi excluída. Consulte o log do painel.")
-        return
+        return "err", f"Não foi possível confirmar se a conta '{user}' foi excluída. Consulte o log do painel."
     else:
         audit(f"DELETE_SSH_VERIFY_FAIL {user} account_still_exists")
-        toast("err", f"A conta '{user}' ainda existe. Nenhum cadastro do painel foi removido.")
-        return
+        return "err", f"A conta '{user}' ainda existe. Nenhum cadastro do painel foi removido."
 
     banner = os.path.join(BASE_DIR, f"banner_{user}.net")
     limit = os.path.join(BASE_DIR, f"limite_{user}")
@@ -2627,10 +2746,9 @@ def delete_ssh_account(user):
             pending.append(str(e))
     if pending:
         audit(f"DELETE_SSH_CLEANUP {user} {str(pending)[:400]!r}")
-        toast("warn", f"Conta '{user}' excluída, mas há pendências na limpeza. Consulte o log do painel.")
-    else:
-        audit(f"DELETE {user}")
-        toast("ok", f"Conta '{user}' excluída.")
+        return "warn", f"Conta '{user}' excluída, mas há pendências na limpeza. Consulte o log do painel."
+    audit(f"DELETE {user}")
+    return "ok", f"Conta '{user}' excluída."
 
 
 @app.route('/action/<cmd>/<user>', methods=['POST'])
@@ -2641,6 +2759,8 @@ def action(cmd, user):
     if cmd not in ("lock", "unlock", "delete", "renew") or user not in managed_users():
         message = ("Esta conta não existe ou não é gerenciada pelo painel." if cmd == "delete"
                    else "Acción no permitida o usuario inexistente.")
+        if cmd == "delete" and wants_panel_json():
+            return jsonify(kind="err", message=message), 404
         toast("err", message)
         return redirect(url_for('index'))
 
@@ -2651,8 +2771,11 @@ def action(cmd, user):
         run(["usermod", "-U", user])
         toast("ok", f"Usuario '{user}' desbloqueado.")
     elif cmd == "delete":
-        delete_ssh_account(user)
-        return redirect(url_for('index'))
+        kind, message = delete_ssh_account(user)
+        if wants_panel_json():
+            return jsonify(kind=kind, message=message), (409 if kind == "err" else 200)
+        toast(kind, message)
+        return redirect(url_for('index'), code=303)
     elif cmd == "renew":
         # Suma 30 días al tiempo restante (no reinicia desde hoy)
         today = int(time.time() // 86400)
@@ -2760,8 +2883,32 @@ def edit_ssh(user):
 
     return redirect(url_for('index'))
 
+@app.route('/api/ssh')
+@live_panel_data
+def api_ssh():
+    html, counts = ssh_cards_snapshot()
+    return jsonify(html=pt_html(html), counts=counts)
+
+
+@app.route('/api/services')
+@live_panel_data
+def api_services():
+    # Servicios activos (monitor de puertos)
+    svc_items = services_status()
+    svc_cards = ""
+    for sv in svc_items:
+        svc_cls = "c-ok" if sv["active"] else "c-danger"
+        svc_txt = "ACTIVO" if sv["active"] else "INACTIVO"
+        svc_sub = escape(("Puerto " if str(sv["port"])[:1].isdigit() else "") + str(sv["port"]))
+        svc_cards += (f'<div class="card svc"><div><div class="svc-name">{escape(sv["name"])}</div>'
+                      f'<div class="u-sub">{svc_sub}</div></div>'
+                      f'<span class="dot {svc_cls}">{svc_txt}</span></div>')
+
+    return jsonify(html=pt_html(svc_cards))
+
+
 @app.route('/api/stats')
-@requires_auth
+@live_panel_data
 def api_stats():
     return Response(json.dumps(system_stats()), mimetype="application/json",
                     headers={"Cache-Control": "no-store"})
@@ -2795,12 +2942,12 @@ def login():
     elif request.args.get("expired"):
         msg = "Tu sesión expiró. Inicia sesión de nuevo."
     elif request.args.get("bye"):
-        msg, kind = "Sesión cerrada correctamente.", "ok"
+        msg, kind = "Sessão encerrada.", "ok"
 
     alert = f'<div class="alert alert-{kind}" role="alert">{escape(msg)}</div>' if msg else ""
     body = f"""
         <div class="login-wrap">
-            <form class="card login-card" method="POST" action="/login">
+            <form class="card login-card" method="POST" action="/login" data-session-form="Entrando…">
                 <div class="brand-ic login-ic">{I_SHIELD}</div>
                 <h2>Iniciar sesión</h2>
                 <p class="muted">Panel de administración VPS</p>
@@ -2824,8 +2971,7 @@ def login():
 def logout():
     audit("LOGOUT")
     session.clear()
-    toast("ok", "Sesión cerrada correctamente.")
-    return redirect(url_for('login'))
+    return redirect(url_for('login', bye=1), code=303)
 
 
 @app.route('/change_password', methods=['POST'])
