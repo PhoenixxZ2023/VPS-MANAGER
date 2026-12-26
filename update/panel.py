@@ -6,6 +6,8 @@ from urllib.parse import quote
 import subprocess
 import shutil
 import pwd
+import grp
+import stat
 import os
 import re
 import json
@@ -685,6 +687,43 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
 @media(max-width:520px){.brand-s{display:none}.fields{grid-template-columns:1fr}.grid{grid-template-columns:1fr}
   .dd-label{display:none}.search{width:100%}.footer-in{justify-content:center;text-align:center}}
 
+/* ───── LISTA SSH COMPACTA ───── */
+.ssh-card{padding:12px;min-width:0;box-shadow:none}
+.ssh-card .u-head{gap:9px;margin-bottom:9px}
+.ssh-card .avatar{width:32px;height:32px;font-size:14px}
+.ssh-title{min-width:0}
+.ssh-card .u-name{font-size:15px;overflow-wrap:anywhere;word-break:normal}
+.ssh-card .dot{font-size:10px;gap:5px}
+.ssh-card .dot::before{width:6px;height:6px}
+.ssh-card .tag{flex-shrink:0;letter-spacing:.1px;font-size:10px;padding:2px 6px}
+.ssh-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:7px 0;border-top:1px solid var(--border)}
+.ssh-facts dt{color:var(--muted);font-size:11px}
+.ssh-facts dd{margin:2px 0 0;font-size:13px;font-weight:700}
+.ssh-options{border-top:1px solid var(--border)}
+.ssh-options summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;
+  list-style:none;cursor:pointer;color:var(--accent);font-weight:700;font-size:13px}
+.ssh-options summary::-webkit-details-marker{display:none}
+.ssh-options[open] summary span{transform:rotate(180deg)}
+.ssh-options .actions{margin-top:0;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ssh-options .actions .btn{min-height:44px;white-space:normal}
+:root[data-theme="gaming"] .ssh-card:hover{box-shadow:none;border-color:var(--accent)}
+@media(max-width:520px){
+  .container{padding:12px 12px 10px}.grid{gap:8px}
+  .stats[data-stats]{gap:6px}.stats[data-stats] .stat{min-width:0;padding:7px;gap:6px;box-shadow:none}
+  .stats[data-stats] .stat-ic{width:25px;height:25px;border-radius:7px}
+  .stats[data-stats] .stat-ic svg{width:15px;height:15px}
+  .stats[data-stats] .stat-num{font-size:17px}.stats[data-stats] .stat-lbl{font-size:11px;margin-top:2px}
+  .stats.three[data-stats]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stats.three[data-stats] .stat:last-child{grid-column:auto}
+  .stats.three[data-stats] .stat-ic{display:none}
+  .stats:not([hidden]) ~ .stats:not([hidden]){margin-top:6px}
+  .drawer{width:256px;padding:10px}.nav-item{min-height:44px;padding:7px 8px;gap:8px;font-size:13px}
+  .drawer-foot{padding-top:8px}.searchbar,.view .section-head:first-child{margin-top:12px}
+  .section-title{font-size:15px;gap:6px}.section-head{gap:6px;margin-bottom:8px}
+  .create-bar .btn{min-height:44px;padding:6px 9px;font-size:11px}
+  :root[data-theme="gaming"] .brand-t{letter-spacing:.6px;text-shadow:none}
+}
+
 /* ───── LOGIN MINIMALISTA ───── */
 .topbar-minimal .brand-s{opacity:.85}
 .topbar-minimal .top-left{min-width:0}
@@ -1003,18 +1042,47 @@ def page(title, body, nav="", minimal=False):
 # ──────────────────────────────────────────────────────────────
 #  HELPERS DEL SISTEMA
 # ──────────────────────────────────────────────────────────────
+def trusted_ssh_marker(path):
+    """Aceita somente arquivos de cadastro reais, controlados pelo root."""
+    try:
+        info = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not (info.st_mode & 0o022)
+
+
 def managed_users():
-    """Solo cuentas de usuario normales (uid >= 1000). Nunca root ni de sistema."""
+    """A lista e as rotas de edição usam o mesmo cadastro do VPS-MANAGER."""
+    protected_names = {"root", "nobody", "opc", "ubuntu", "debian", "ec2-user",
+                       "admin", "fedora", "centos", "rocky", "almalinux", "snap_daemon"}
+    admin_groups = {"root", "sudo", "wheel", "adm", "admin", "docker", "lxd",
+                    "incus-admin", "disk", "shadow", "libvirt"}
+    groups = [g for g in grp.getgrall() if g.gr_name in admin_groups]
+    protected_gids = {0} | {g.gr_gid for g in groups}
+    protected_members = {u for group in groups for u in group.gr_mem}
     users = []
     try:
-        with open("/etc/passwd") as f:
+        # Somente contas locais; não inclui logins de LDAP ou outros provedores NSS.
+        with open("/etc/passwd", encoding="utf-8", errors="replace") as f:
             for line in f:
-                p = line.strip().split(":")
-                if len(p) >= 3 and p[2].isdigit() and int(p[2]) >= 1000 and p[0] != "nobody":
-                    users.append(p[0])
-    except Exception:
-        pass
+                p = line.rstrip("\n").split(":")
+                if len(p) != 7 or not p[2].isdecimal() or not p[3].isdecimal():
+                    continue
+                name, uid, gid, shell = p[0], int(p[2]), int(p[3]), p[6]
+                if (not USER_RE.fullmatch(name) or not 1000 <= uid < 65534
+                        or name in protected_names or name.startswith("snapd-")
+                        or gid in protected_gids or name in protected_members):
+                    continue
+                limit_path = os.path.join(BASE_DIR, f"limite_{name}")
+                banner_path = os.path.join(BASE_DIR, f"banner_{name}.net")
+                if trusted_ssh_marker(limit_path) or (
+                    shell in {"/bin/false", "/usr/bin/false"} and trusted_ssh_marker(banner_path)
+                ):
+                    users.append(name)
+    except OSError:
+        return []
     return users
+
 
 def shadow_info():
     """usuario -> (hash, días_de_expiración_desde_1970)."""
@@ -1810,11 +1878,9 @@ def index():
 
         if limit > 0:
             conn_txt = f"{conns} / {limit}"
-            pct = min(100, int(conns * 100 / limit))
             conn_cls = "c-danger" if conns > limit else ("c-warn" if conns == limit else "c-ok")
         else:
             conn_txt = f"{conns} / ∞"
-            pct = 0
             conn_cls = "c-ok" if conns > 0 else "c-muted"
 
         uq = quote(u, safe="")
@@ -1835,22 +1901,26 @@ def index():
         limit_val = limit if limit > 0 else 1
         client_txt = escape(build_client_text(u, "", dias_restantes, limit if limit > 0 else "∞", exp_date), quote=True)
         user_cards += f"""
-        <div class="card" data-name="{name.lower()}">
+        <div class="card ssh-card" data-name="{name.lower()}">
             <div class="u-head">
-                <div class="avatar">{name[:1].upper()}</div>
-                <div><h4 class="u-name">{name}</h4><div class="u-sub">Cuenta SSH</div></div>
+                <div class="avatar" translate="no" aria-hidden="true">{name[:1].upper()}</div>
+                <div class="ssh-title"><h4 class="u-name" translate="no">{name}</h4>
+                    <span class="dot {status_cls}">{status_text}</span></div>
                 <span class="tag {badge_cls}">{badge}</span>
             </div>
-            <div class="row"><span>Estado</span><span class="dot {status_cls}">{status_text}</span></div>
-            <div class="row"><span>Conexiones</span><span class="conn {conn_cls}">{conn_txt}</span></div>
-            <div class="meter {conn_cls}"><i style="--w:{pct}%"></i></div>
-            <div class="row"><span>Tiempo restante</span><strong>{dias_restantes}</strong></div>
-            <div class="actions four">
-                <button type="button" class="btn btn-ghost" data-open-edit
-                    data-user="{name}" data-days="{days_val}" data-limit="{limit_val}">Editar</button>
-                <button type="button" class="btn btn-primary" data-copy="{client_txt}">Datos</button>
-                {renew_btn}{action_btn}{delete_btn}
-            </div>
+            <dl class="ssh-facts">
+                <div><dt>Conexiones</dt><dd class="conn {conn_cls}">{conn_txt}</dd></div>
+                <div><dt>Tiempo restante</dt><dd>{dias_restantes}</dd></div>
+            </dl>
+            <details class="ssh-options">
+                <summary aria-label="Acciones: {name}">Acciones <span aria-hidden="true">⌄</span></summary>
+                <div class="actions four">
+                    <button type="button" class="btn btn-ghost" data-open-edit
+                        data-user="{name}" data-days="{days_val}" data-limit="{limit_val}">Editar</button>
+                    <button type="button" class="btn btn-primary" data-copy="{client_txt}">Datos</button>
+                    {renew_btn}{action_btn}{delete_btn}
+                </div>
+            </details>
         </div>
         """
 
