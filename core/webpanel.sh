@@ -3,8 +3,8 @@
 vps_wp_fetch() {
     local dest=$1
     curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 45 \
-        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/31a9145a4eab9e48a326b32a04ac34c508f6bfc1/update/panel.py &&
-    printf '%s  %s\n' '4a35ca74aff6ce9874818a24b09579a02489264bcf60265efa734199f18a0528' "$dest" |
+        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/67433070f1e65d82b87e92eb47a2f6c3cf159355/update/panel.py &&
+    printf '%s  %s\n' 'cba434a5cc4ca0f6cb1bf12b3668058c613c880d50085a5dc06a5b8158241b95' "$dest" |
         sha256sum --status -c - &&
     python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' "$dest"
 }
@@ -60,10 +60,18 @@ vps_wp_new_auth() {
         echo 'Usuário inválido: use 1 a 64 letras, números, ponto, hífen ou sublinhado, sem espaços.'
     done
     while true; do
-        IFS= read -rs -p 'Nova senha (12 a 256 caracteres; digitação oculta): ' pass || return 1
+        IFS= read -rs -p 'Nova senha (6 a 256 caracteres, sem espaços; digitação oculta): ' pass || return 1
         echo
-        if (( ${#pass} < 12 || ${#pass} > 256 )); then
-            echo 'A senha precisa ter entre 12 e 256 caracteres. Tente novamente.'
+        if (( ${#pass} < 6 || ${#pass} > 256 )); then
+            echo 'A senha precisa ter entre 6 e 256 caracteres. Tente novamente.'
+            continue
+        fi
+        if ! printf '%s' "$pass" | python3 -c '
+import sys
+text = sys.stdin.read()
+sys.exit(any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in text))
+'; then
+            echo 'A senha não pode conter espaços nem caracteres de controle. Tente novamente.'
             continue
         fi
         while true; do
