@@ -26,7 +26,7 @@ carregar_modulos() {
         case "$arquivo" in
             checkuser_https.py) VMT_PROGRAMS["$arquivo"]=$destino ;;
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|dragon-dnsst/status.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -37,7 +37,8 @@ d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 41cc62ed6d24ef1542fe9797c5b6b1df4826fb8743117782ff48aa7aea3806b0 menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 e73b8f093afc84df77f541f7eb37fb1410dcfc31d623bdceb2ef79e4dca711a1 menu_lxproto_checkuser.sh
-69a3286947d3dae16950df318403bb31acea15751a5cc53b78aea971034a7b63 menu_protocolos.sh
+05ded20b3178d3107970fdbca4cc7c3424a0e74e4a959e3edb04afecc63e284f menu_protocolos.sh
+add99bf423bc9d474b4a604e84872cb2dc442dd41d20bf053e1d46d2a48d133b dragon-dnsst/status.sh
 bb73e1953a2e4988f6988de642491f62c2b1fcc469cbc1a17a35d03e575c1be3 Slowdns.sh
 623e322433b8cac31bcb10abe09c1d2b747dd277912a5456382a25be7ef57dec fast-dns/menu.sh
 a9dc41e128bd229f23a6387eb2c5865d2650de05160daae805571b43b9529501 fast-dns/setup.sh

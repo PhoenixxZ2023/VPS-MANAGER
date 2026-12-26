@@ -241,9 +241,9 @@ vmt_protocol_choices
                             for line in out.splitlines()]
                     rows = [list(map(int, row)) for row in rows if row]
                     if width >= 70:
-                        expected = [[i, i + 13] for i in range(1, 13)] + [[13, 0]]
+                        expected = [[i, i + 13] for i in range(1, 14)] + [[0]]
                     else:
-                        expected = [[i] for i in range(1, 26)] + [[0]]
+                        expected = [[i] for i in range(1, 27)] + [[0]]
                     self.assertEqual(rows, expected, out)
                     self.assertTrue(all(len(line) < width for line in out.splitlines()), out)
 
@@ -282,7 +282,7 @@ menu_instaladores
                     self.assertTrue(all("│" not in line for line in pairs), out)
                     self.assertEqual(len({line.rfind("[") for line in pairs}), 1, out)
                     self.assertRegex(pairs[-2], r"\[12\].* {3,}\[25\]")
-                    self.assertRegex(pairs[-1], r"\[13\].* {3,}\[00\]")
+                    self.assertRegex(pairs[-1], r"\[13\].* {3,}\[26\]")
 
     def test_protocol_menu_only_shows_running_services(self):
         out = self.run_shell(r"""

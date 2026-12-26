@@ -79,13 +79,13 @@ vmt_protocol_choices() {
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS' 'DRAGON DNSST (LAB)'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
-    # 01–13 à esquerda; 14–25 e, por último, 00 à direita.
+    # 01–13 à esquerda; 14–26 à direita; 00 na linha final.
     for (( i=1; i<=split; i++ )); do
-        left=$i j=$(((i+split)%26))
+        left=$i j=$((i+split))
         n=${#labels[left]}
         (( left_width >= n )) || left_width=$n
         n=${#labels[j]}
@@ -104,13 +104,14 @@ vmt_protocol_choices() {
     fi
     if (( cell+right_width+prefix+3 <= available )); then
         for (( i=1; i<=split; i++ )); do
-            left=$i j=$(((i+split)%26))
+            left=$i j=$((i+split))
             printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
+        vmt_protocol_line "$(vmt_protocol_choice 0 "${labels[0]}")"
     else
-        for (( i=1; i<=26; i++ )); do
-            left=$((i%26))
+        for (( i=1; i<=27; i++ )); do
+            left=$((i%27))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -187,6 +188,7 @@ case $hopt in
 21) btun_stack_menu || : ;;
 22) vmt_run_program fast-dns/menu.sh "${VMT_PROGRAMS[fast-dns/setup.sh]}" || : ;;
 23) vmt_run_program Slowdns.sh --newslow || : ;;
+26) vmt_run_program dragon-dnsst/status.sh || : ;;
 25) vmt_router_lumex || read -rp "Falha ao abrir o roteador. Enter para voltar" ;;
 24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
 

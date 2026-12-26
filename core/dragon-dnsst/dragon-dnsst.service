@@ -1,0 +1,24 @@
+[Unit]
+Description=DRAGON DNSST (laboratório local)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/dragon-dnsst/server.env
+LoadCredential=server.key:/etc/dragon-dnsst/server.key
+ExecStart=/usr/local/libexec/dragon-dnsst/run.sh
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
