@@ -124,3 +124,37 @@ vps_wp_nginx_setup domain
         self.assertIn("listen 80;", r.stdout)
         self.assertIn("listen 2083 ssl;", r.stdout)
         self.assertNotIn("listen 443 ssl;", r.stdout)
+
+    def test_manual_81_is_redirect_only_and_tls_stays_443(self):
+        r = self.run_shell("vps_wp_nginx_config domain painelssh.example.test 443 '' 8181 /unused /tmp/cert /tmp/key /tmp/identity.conf manual81")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("listen 80;", r.stdout)
+        self.assertNotIn("acme-challenge", r.stdout)
+        self.assertIn("listen 443 ssl;", r.stdout)
+        redirect, tls = r.stdout.split('map "$request_method:$uri"', 1)
+        self.assertIn("listen 81;", redirect)
+        self.assertIn("return 308 https://painelssh.example.test$request_uri;", redirect)
+        self.assertIn("return 405;", redirect)
+        self.assertNotIn("proxy_pass", redirect)
+        self.assertIn("proxy_pass http://127.0.0.1:8181;", tls)
+        denied = self.run_shell("vps_wp_nginx_config domain painelssh.example.test 2083 '' 8181 /unused /tmp/cert /tmp/key /tmp/id manual81")
+        self.assertNotEqual(denied.returncode, 0)
+
+    def test_manual_certbot_requires_dns_and_no_token(self):
+        r = self.run_shell('''certbot(){ printf "%s\\n" "$@"; }
+            vps_wp_nginx_issue_manual painelssh.example.test vps-ssh-painelssh.example.test-dns''')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), ["certonly", "--manual", "--preferred-challenges",
+            "dns", "--cert-name", "vps-ssh-painelssh.example.test-dns",
+            "-d", "painelssh.example.test", "--agree-tos", "--keep-until-expiring"])
+
+    def test_81_probe_rejects_an_unrelated_listener(self):
+        fixture = r'''curl(){ printf "HTTP/1.1 %s\r\nLocation: %s\r\n" "$STATUS" "$DEST"; }
+            vps_wp_nginx_probe_http81 painelssh.example.test'''
+        for status, dest, valid in (
+            ("308 Permanent Redirect", "https://painelssh.example.test/login", True),
+            ("308 Permanent Redirect", "https://other.example.test/login", False),
+            ("200 OK", "https://painelssh.example.test/login", False),
+        ):
+            r = self.run_shell('STATUS="$1"; DEST="$2"; ' + fixture, status, dest)
+            self.assertEqual(r.returncode == 0, valid, r.stderr)
