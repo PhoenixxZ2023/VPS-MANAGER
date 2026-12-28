@@ -502,7 +502,98 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.environ.get("PANEL_HTTPS") == "1",  # pon PANEL_HTTPS=1 si usas HTTPS
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
 )
-IDLE_SECS = 7200  # cierra la sesión tras 2 h sin actividad
+IDLE_SECS = 15 * 60
+ABSOLUTE_SECS = 8 * 3600
+SHARE_SECS = 60
+# Uma instância por serviço. Reiniciar encerra as sessões administrativas.
+_sessions = {}
+_session_lock = threading.Lock()
+
+
+def _auth_revision():
+    try:
+        st = os.stat(AUTH_FILE)
+        return (st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size)
+    except FileNotFoundError:
+        return ("env",) if _DEFAULT_USER and _DEFAULT_PASS else None
+    except OSError:
+        return None
+
+
+def _drop_session(sid):
+    state = _sessions.pop(sid, None)
+    if state and "timer" in state:
+        state["timer"].cancel()
+
+
+def _prune(now, revision):
+    for sid, state in list(_sessions.items()):
+        if (revision is None or revision != state["revision"]
+                or now - state["last"] >= IDLE_SECS
+                or now - state["start"] >= ABSOLUTE_SECS):
+            _drop_session(sid)
+        elif now >= state.get("until", 0):
+            state.pop("share", None)
+
+
+def _start_session(revision):
+    session.clear()
+    session.permanent = True
+    sid = secrets.token_urlsafe(32)
+    with _session_lock:
+        now = time.monotonic()
+        _prune(now, revision)
+        if len(_sessions) >= 128:
+            _drop_session(next(iter(_sessions)))
+        _sessions[sid] = dict(revision=revision, start=now, last=now)
+    session.update(auth=True, sid=sid, csrf=secrets.token_hex(32))
+
+
+def _active(touch=False):
+    if not session.get("auth") or not session.get("csrf"):
+        return False
+    with _session_lock:
+        now = time.monotonic()
+        _prune(now, _auth_revision())
+        state = _sessions.get(session.get("sid"))
+        if state is None:
+            return False
+        if touch:
+            state["last"] = now
+        return True
+
+
+def _expire_share(sid, until):
+    with _session_lock:
+        state = _sessions.get(sid)
+        if state and state.get("until") == until:
+            state.pop("share", None)
+
+
+def _queue_share(user, text):
+    # Somente na memória do serviço. Nunca incluir a senha no cookie.
+    sid = session["sid"]
+    with _session_lock:
+        state = _sessions.get(sid)
+        if not state:
+            return
+        until = time.monotonic() + SHARE_SECS
+        if "timer" in state:
+            state["timer"].cancel()
+        timer = threading.Timer(SHARE_SECS, _expire_share, args=(sid, until))
+        timer.daemon = True
+        state.update(share=(user, text), until=until, timer=timer)
+        timer.start()
+
+
+def _take_share():
+    with _session_lock:
+        _prune(time.monotonic(), _auth_revision())
+        state = _sessions.get(session.get("sid"), {})
+        if "timer" in state:
+            state.pop("timer").cancel()
+        return state.pop("share", (None, None))
+
 
 def csrf_token():
     if "csrf" not in session:
@@ -637,11 +728,9 @@ def requires_auth(f):
     def decorated(*args, **kwargs):
         if not session.get("auth"):
             return redirect(url_for("login"))
-        now = time.time()
-        if now - session.get("t", 0) > IDLE_SECS:
+        if not _active(touch=True):
             session.clear()
             return redirect(url_for("login", expired=1))
-        session["t"] = now
         return f(*args, **kwargs)
     return decorated
 
@@ -649,7 +738,7 @@ def live_panel_data(f):
     """Respostas de atualização não gravam cookies nem renovam a sessão ociosa."""
     @wraps(f)
     def wrapped(*args, **kwargs):
-        if not session.get("auth") or not session.get("csrf") or time.time() - session.get("t", 0) > IDLE_SECS:
+        if not _active():
             return jsonify(error=panel_text("Sessão encerrada. Entre novamente.")), 401
         return f(*args, **kwargs)
     return wrapped
@@ -687,6 +776,7 @@ def _security_headers(resp):
         f"default-src 'none'; script-src 'nonce-{n}'; style-src 'unsafe-inline'; "
         "img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
@@ -2623,8 +2713,7 @@ def index():
 
     # Datos listos para el cliente (tras crear/editar)
     share_html = ""
-    share_txt = session.pop("share_text", None)
-    share_user = session.pop("share_user", None)
+    share_user, share_txt = _take_share()
     if share_txt:
         share_esc = escape(share_txt)
         share_attr = escape(share_txt, quote=True)
@@ -2917,8 +3006,7 @@ def create_ssh():
         banner_warn = " (aviso en banner)"
 
     audit(f"CREATE_SSH {u} dias={d} limite={l}")
-    session["share_user"] = u
-    session["share_text"] = build_client_text(u, p, f"{d} Días", l, exp_date)
+    _queue_share(u, build_client_text(u, p, f"{d} Días", l, exp_date))
     toast("ok", f"Usuario SSH '{u}' creado con éxito{banner_warn}. Copia los datos abajo.")
     return redirect(url_for('index'))
 
@@ -3249,7 +3337,7 @@ def edit_ssh(user):
             toast("err", f"No se pudo cambiar la contraseña: {out}")
             return redirect(url_for('index'))
         changed.append("contraseña")
-        session["share_pass"] = p  # solo para el texto de datos de esta sesión
+
 
     # Días exactos restantes (desde hoy)
     if d:
@@ -3297,12 +3385,7 @@ def edit_ssh(user):
     else:
         audit(f"EDIT_SSH {user} {', '.join(changed)}")
         toast("ok", f"Usuario '{user}' actualizado: {', '.join(changed)}.")
-        # Guardar texto de cliente en sesión para mostrar/copiar
-        session["share_user"] = user
-        session["share_text"] = build_client_text(
-            user, session.get("share_pass", ""), f"{d} Días", l, exp_date
-        )
-        session.pop("share_pass", None)
+        _queue_share(user, build_client_text(user, p, f"{d} Días", l, exp_date))
 
     return redirect(url_for('index'))
 
@@ -3384,22 +3467,30 @@ def set_panel_language():
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if session.get("auth"):
+    if _active():
         return redirect(url_for('index'))
+    if session.get("auth"):
+        session.clear()
     ip = request.remote_addr or "?"
     msg, kind = "", "err"
     if request.method == "POST":
         if is_locked_out(ip):
             return too_many()
+        token = session.get("csrf")
+        if not token or not hmac.compare_digest(token.encode(), request.form.get("csrf", "").encode()):
+            return redirect(url_for("login", expired=1), code=303)
+        revision = _auth_revision()
         u = (request.form.get("username") or "").strip()
         p = request.form.get("password") or ""
-        if check_auth(u, p):
+        if revision and check_auth(u, p):
+            current = _auth_revision()
+            # A primeira entrada por variável de ambiente pode migrar para arquivo.
+            if current != revision and not (revision == ("env",) and current
+                                            and check_auth(u, p) and current == _auth_revision()):
+                session.clear()
+                return redirect(url_for("login", expired=1), code=303)
             FAILS.pop(ip, None)
-            session.clear()
-            session.permanent = True
-            session["auth"] = True
-            session["t"] = time.time()
-            session["csrf"] = secrets.token_hex(16)
+            _start_session(current)
             audit("LOGIN_OK")
             toast("ok", "Bem-vindo ao painel.")
             return redirect(url_for('index'))
@@ -3416,6 +3507,7 @@ def login():
     body = f"""
         <div class="login-wrap">
             <form class="card login-card" method="POST" action="/login" data-session-form="Entrando…">
+                {csrf_input()}
                 <div class="brand-ic login-ic">{I_SHIELD}</div>
                 <h2>Iniciar sesión</h2>
                 <p class="muted">Panel de administración VPS</p>
@@ -3437,6 +3529,8 @@ def login():
 @requires_auth
 @csrf_protect
 def logout():
+    with _session_lock:
+        _drop_session(session.get("sid"))
     audit("LOGOUT")
     session.clear()
     return redirect(url_for('login', bye=1), code=303)
@@ -3476,9 +3570,12 @@ def change_password():
         toast("err", f"No se pudo guardar la nueva contraseña: {e}")
         return redirect(url_for("index"))
 
+    with _session_lock:
+        for sid in list(_sessions):
+            _drop_session(sid)
+    session.clear()
     audit("CHANGE_PASS_OK")
-    toast("ok", "Contraseña del panel actualizada (guardada con hash).")
-    return redirect(url_for("index"))
+    return redirect(url_for("login", bye=1), code=303)
 
 
 if __name__ == '__main__':
