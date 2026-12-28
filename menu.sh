@@ -106,6 +106,38 @@ vmt_diagnostico_local() {
     fi
     echo 'A escuta local não confirma acesso externo nem validade do certificado.'
 }
+vmt_lx1_port_state() {
+    local proto=$1 port=$2 data line state recv send local_addr peer addr found=''
+    command -v ss >/dev/null 2>&1 || { printf U; return; }
+    data=$(ss -H -l"${proto}" 2>/dev/null) || { printf U; return; }
+    while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        read -r state recv send local_addr peer _ <<<"$line"
+        [[ ${local_addr##*:} == "$port" ]] || continue
+        addr=${local_addr%:*}
+        if [[ $addr == 127.* || $addr == '[::1]' || $addr == ::1 ]]; then
+            found=L
+        else
+            found=S
+            break
+        fi
+    done <<<"$data"
+    printf '%s' "${found:-N}"
+}
+vmt_resumo_lumex() {
+    printf 'LX1 tcp22=%s tcp80=%s tcp81=%s tcp443=%s tcp2053=%s tcp7300=%s udp53=%s\n' \
+        "$(vmt_lx1_port_state t 22)" \
+        "$(vmt_lx1_port_state t 80)" \
+        "$(vmt_lx1_port_state t 81)" \
+        "$(vmt_lx1_port_state t 443)" \
+        "$(vmt_lx1_port_state t 2053)" \
+        "$(vmt_lx1_port_state t 7300)" \
+        "$(vmt_lx1_port_state u 53)"
+}
+if [[ ${1:-} == --resumo-lumex ]]; then
+    vmt_resumo_lumex
+    exit 0
+fi
 if [[ ${1:-} == --diagnostico ]]; then
     vmt_diagnostico_local
     exit 0
