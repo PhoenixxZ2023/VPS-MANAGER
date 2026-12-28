@@ -5,7 +5,7 @@ cd -- "$(dirname -- "$0")"
 dest=/usr/local/bin/menussh
 backup="$dest.bak.lumex723"
 base=d35fe0dd939e3984c922a9a2c15f2e9bf5e95f4e4c575b35b5f3e59611b0437f
-novo=9036b8eaa008fbde9431657f3d2aa52fb2bb93209b217272e2028b02d2d886bc
+novo=e04024355daa8f4254797c4894921b238991a17846276bb71db94437ddb396d0
 falhar(){ echo "$*" >&2; exit 1; }
 conferir(){ [[ -f $1 && ! -L $1 ]] && printf '%s  %s\n' "$2" "$1" | sha256sum --strict --status -c -; }
 [[ $# -le 1 ]] || falhar 'Use aplicar.sh [--verificar|--restaurar]'
