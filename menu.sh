@@ -76,6 +76,40 @@ bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmana
 34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433 xray/xray_accounts.py
 MODULOS
 }
+vmt_diagnostico_local() {
+    local unit estado dados
+    printf '\n%s\n' 'VPS-MANAGER  ·  DIAGNÓSTICO LOCAL' 'SISTEMA'
+    uptime
+    free -h
+    df -h /
+    printf '\n%s\n' 'SERVIÇOS'
+    if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
+        for unit in nginx ssh lumex-server vps-webpanel lumex-checkuser-v2 lumex-lxproto-checkuser; do
+            estado=$(systemctl show "$unit.service" -p LoadState -p ActiveState -p NRestarts --no-pager 2>/dev/null | paste -sd ' ' -)
+            printf '%-26s %s\n' "$unit" "${estado:-indisponível}"
+        done
+    else
+        echo 'systemd indisponível'
+    fi
+    printf '\n%s\n' 'PORTAS TCP LOCAIS'
+    if command -v ss >/dev/null && dados=$(ss -H -ltn 2>&1) && [[ "$dados" != *"netlink"* ]]; then
+        for unit in 22 80 81 443 2053 7300 8080 8443 18443 18444; do
+            if awk -v p="$unit" '$4 ~ (":"p"$"){ok=1} END{exit !ok}' <<< "$dados"; then
+                estado='em escuta'
+            else
+                estado='sem escuta'
+            fi
+            printf '%-6s %s\n' "$unit" "$estado"
+        done
+    else
+        echo 'Consulta de portas indisponível'
+    fi
+    echo 'A escuta local não confirma acesso externo nem validade do certificado.'
+}
+if [[ ${1:-} == --diagnostico ]]; then
+    vmt_diagnostico_local
+    exit 0
+fi
 if [[ ${1:-} == --preparar-modulos ]]; then
     carregar_modulos "${2:-}"
     exit $?
@@ -198,6 +232,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  ${C_NEON_YELLOW}10.${C_RST}${H_OPT10}"
     echo -e "  ${C_NEON_YELLOW}11.${C_RST}${H_OPT11}"
     echo -e "  ${C_NEON_YELLOW}12.${C_RST}${H_OPT12}"
+    echo -e "  ${C_NEON_YELLOW}13.${C_RST} DIAGNÓSTICO LOCAL"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -217,6 +252,7 @@ case $hopt in
 10) menu_swap ;;
 11) menu_fail2ban ;;
 12) menu_torrents ;;
+13) vmt_diagnostico_local; read -r -p 'Enter para voltar ' ;;
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
 esac
