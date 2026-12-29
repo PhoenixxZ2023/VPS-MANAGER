@@ -172,7 +172,7 @@ PY
   printf '%s\n' "$ssh_ip" >"$dir/ssh-ip"
   cat >/etc/systemd/system/vps-manager-soar.service <<EOF
 [Unit]
-Description=VPS-MANAGER Soar DNS multipath para SSH (experimental)
+Description=VPS-MANAGER Soar DNS multipath para SSH
 After=network-online.target ssh.service sshd.service
 Wants=network-online.target
 [Service]
@@ -196,7 +196,7 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  printf '\nSoar experimental instalado. Chave pública:\n'
+  printf '\nSoar instalado. Chave pública:\n'
   cat "$dir/server.pub"
   printf '\nDelegue %s para o nameserver do IP público. Destino SSH permitido: %s:22.\n' "$d" "$ssh_ip"
   printf 'O binário foi compilado com allowlist de um único IP e TCP/22; destinos privados são bloqueados.\n'
