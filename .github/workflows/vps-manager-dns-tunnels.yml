@@ -86,6 +86,7 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/soar" rev-parse HEAD)" = "$(sed -n 's/^SOAR_COMMIT=//p' core/dns-tunnels/menu.sh)"
       - name: Verify and apply Soar SSH-only security patch
         run: |
+          git -C "$RUNNER_TEMP/soar" diff --check
           git -C "$RUNNER_TEMP/soar" apply --check "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
           git -C "$RUNNER_TEMP/soar" apply --verbose "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
           grep -q 'sshTarget' "$RUNNER_TEMP/soar/cmd/soar-server/main.go"
