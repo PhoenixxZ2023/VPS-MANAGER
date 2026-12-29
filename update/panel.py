@@ -855,7 +855,7 @@ I_RESELL  = _svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3-5.5 6
 I_SEARCH  = _svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)
 
 # Aplica el tema antes de pintar (evita parpadeo)
-THEME_INIT = """<script>(function(){var t='console';try{t=localStorage.getItem('gp-theme')||'console';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
+THEME_INIT = """<script>(function(){var t='lumex';try{t=localStorage.getItem('gp-theme')||'lumex';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
 
 CSS = """
 :root{--radius:14px;--font:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;--head-font:var(--font);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--on-accent:#fff;}
@@ -1226,6 +1226,32 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
   .console-metric{padding:7px 6px}.console-hero{padding:10px}.console-time{max-width:105px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* LumeX Web SSH: tema principal exclusivo do painel Web SSH. */
+:root[data-theme="lumex"]{color-scheme:dark;--bg:#07111d;--surface:#0d1b2b;--surface-2:#0a1624;
+  --border:#183b50;--text:#eaf7ff;--muted:#8da8bb;--accent:#08c9f4;--accent-2:#facc15;
+  --ok:#21d18b;--warn:#f5b942;--danger:#ff536b;--on-accent:#03131c;--radius:16px;
+  --shadow:0 12px 34px rgba(0,0,0,.24),0 0 0 1px rgba(8,201,244,.035)}
+:root[data-theme="lumex"] body{background-image:radial-gradient(900px 460px at 85% -12%,rgba(8,201,244,.13),transparent 62%),radial-gradient(700px 380px at -12% 18%,rgba(250,204,21,.055),transparent 64%)}
+:root[data-theme="lumex"] .topbar{background:rgba(7,17,29,.94);backdrop-filter:blur(18px);border-bottom-color:#15506a}
+:root[data-theme="lumex"] .brand-ic{background:linear-gradient(135deg,#08c9f4,#0876b9);box-shadow:0 0 22px rgba(8,201,244,.25)}
+:root[data-theme="lumex"] .brand-t{color:#f4fbff;letter-spacing:.8px}
+:root[data-theme="lumex"] .brand-t::after{content:" LUMEX";color:#facc15}
+:root[data-theme="lumex"] .section-title{color:#eaf7ff;letter-spacing:.2px}
+:root[data-theme="lumex"] .stat,:root[data-theme="lumex"] .card{border-color:#19445b;background:linear-gradient(145deg,rgba(14,31,48,.98),rgba(9,22,36,.98))}
+:root[data-theme="lumex"] .stat:hover,:root[data-theme="lumex"] .card:hover{border-color:#08c9f4;box-shadow:0 12px 34px rgba(0,0,0,.28),0 0 20px rgba(8,201,244,.09)}
+:root[data-theme="lumex"] .stat-ic{border-radius:14px}
+:root[data-theme="lumex"] .stat-num{color:var(--c);text-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}
+:root[data-theme="lumex"] .btn-primary{background:linear-gradient(135deg,#08c9f4,#0876b9);box-shadow:0 6px 18px rgba(8,201,244,.18)}
+:root[data-theme="lumex"] .nav-item[aria-current="page"]{background:linear-gradient(90deg,rgba(8,201,244,.18),rgba(8,201,244,.045));box-shadow:inset 3px 0 #08c9f4}
+:root[data-theme="lumex"] .drawer{background:linear-gradient(180deg,#0d1b2b,#081421);border-right-color:#15506a}
+:root[data-theme="lumex"] .tag{backdrop-filter:blur(8px)}
+:root[data-theme="lumex"] .meter{height:8px;border:0;background:#142b3c}
+:root[data-theme="lumex"] .footer{background:#081522;border-top-color:#15506a}
+:root[data-theme="lumex"] .sw-lumex{background:linear-gradient(135deg,#08c9f4 0 48%,#facc15 49% 72%,#e52d43 73%)}
+:root[data-theme="lumex"] input:focus,:root[data-theme="lumex"] textarea:focus{box-shadow:0 0 0 3px rgba(8,201,244,.15)}
+:root[data-theme="lumex"] .dd-menu{backdrop-filter:blur(18px)}
+@media(max-width:520px){:root[data-theme="lumex"] .brand-t{letter-spacing:.2px}}
 """
 
 _JS_LABELS = ('Claro', 'Oscuro', 'Papel', 'Tema', 'Mostrar', 'Ocultar', 'Copiado!', 'Não copiou', 'Buscando IP…', 'IP indisponível', 'Sessão encerrada.', 'Não foi possível carregar os serviços. Toque em Atualizar.', 'Status indisponível', 'Excluindo…', 'Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.', 'Excluir conta', 'Ativo há {0}')
@@ -1237,7 +1263,7 @@ JS = """
       btn=document.getElementById('themeBtn'),
       menu=document.getElementById('themeMenu'),
       label=document.getElementById('themeLabel'),
-      names={console:'Console',light:tr('Claro'),dark:tr('Oscuro'),paper:tr('Papel'),gaming:'Gaming'};
+      names={console:'Console',light:tr('Claro'),dark:tr('Oscuro'),paper:tr('Papel'),gaming:'Gaming',lumex:'LumeX Web SSH'};
   function mark(t){
     menu.querySelectorAll('[data-t]').forEach(function(b){b.setAttribute('aria-checked', b.dataset.t===t);});
     if(label) label.textContent=names[t]||tr('Tema');
@@ -1632,6 +1658,7 @@ TOPBAR = f"""
       <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
       <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
       <button class="dd-item" role="menuitemradio" data-t="gaming"><span class="sw sw-gaming"></span>Gaming</button>
+      <button class="dd-item" role="menuitemradio" data-t="lumex"><span class="sw sw-lumex"></span>LumeX Web SSH</button>
     </div>
   </div>
   </div>
@@ -1685,6 +1712,7 @@ def page(title, body, nav="", minimal=False):
         <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
         <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
         <button class="dd-item" role="menuitemradio" data-t="gaming"><span class="sw sw-gaming"></span>Gaming</button>
+      <button class="dd-item" role="menuitemradio" data-t="lumex"><span class="sw sw-lumex"></span>LumeX Web SSH</button>
       </div>
     </div>
   </div>
