@@ -43,3 +43,57 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_dns_tunnels_menu.py' -v
           python -m unittest discover -s tests -p 'test_fast_dns.py' -v
+
+  upstream-builds:
+    name: Compile pinned DNS tunnel servers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout VPS-MANAGER
+        uses: actions/checkout@v4
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          check-latest: true
+      - name: Verify Go toolchain
+        run: |
+          go version
+          test "$(go env GOVERSION)" = "go1.27.5"
+      - name: Compile pinned VayDNS server
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          mkdir -p "$RUNNER_TEMP/dns-bin"
+          GOBIN="$RUNNER_TEMP/dns-bin" go install "github.com/net2share/vaydns/vaydns-server@$(sed -n 's/^VAY_COMMIT=//p' core/dns-tunnels/menu.sh)"
+          test -x "$RUNNER_TEMP/dns-bin/vaydns-server"
+      - name: Compile pinned Slipstream server
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          git init "$RUNNER_TEMP/slipstream"
+          git -C "$RUNNER_TEMP/slipstream" remote add origin https://github.com/getlantern/slipstream.git
+          git -C "$RUNNER_TEMP/slipstream" fetch --depth 1 origin "$(sed -n 's/^SLIP_COMMIT=//p' core/dns-tunnels/menu.sh)"
+          git -C "$RUNNER_TEMP/slipstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/slipstream" rev-parse HEAD)" = "$(sed -n 's/^SLIP_COMMIT=//p' core/dns-tunnels/menu.sh)"
+          (cd "$RUNNER_TEMP/slipstream" && go build -trimpath -o "$RUNNER_TEMP/dns-bin/slipstream-server" ./cmd/slipstream-server)
+          test -x "$RUNNER_TEMP/dns-bin/slipstream-server"
+      - name: Fetch pinned Soar source
+        run: |
+          git init "$RUNNER_TEMP/soar"
+          git -C "$RUNNER_TEMP/soar" remote add origin https://github.com/getlantern/soar.git
+          git -C "$RUNNER_TEMP/soar" fetch --depth 1 origin "$(sed -n 's/^SOAR_COMMIT=//p' core/dns-tunnels/menu.sh)"
+          git -C "$RUNNER_TEMP/soar" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/soar" rev-parse HEAD)" = "$(sed -n 's/^SOAR_COMMIT=//p' core/dns-tunnels/menu.sh)"
+      - name: Verify and apply Soar SSH-only security patch
+        run: |
+          git -C "$RUNNER_TEMP/soar" diff --check
+          git -C "$RUNNER_TEMP/soar" apply --check "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
+          git -C "$RUNNER_TEMP/soar" apply --verbose "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
+          grep -q 'sshTarget' "$RUNNER_TEMP/soar/cmd/soar-server/main.go"
+          grep -q 'destination is restricted to configured SSH endpoint' "$RUNNER_TEMP/soar/cmd/soar-server/main.go"
+      - name: Compile patched Soar server
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          (cd "$RUNNER_TEMP/soar" && go build -trimpath -o "$RUNNER_TEMP/dns-bin/soar-server" ./cmd/soar-server)
+          test -x "$RUNNER_TEMP/dns-bin/soar-server"
