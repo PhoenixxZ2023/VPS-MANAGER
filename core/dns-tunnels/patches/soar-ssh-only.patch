@@ -1,8 +1,7 @@
 diff --git a/cmd/soar-server/main.go b/cmd/soar-server/main.go
-index 0000000..0000000 100644
 --- a/cmd/soar-server/main.go
 +++ b/cmd/soar-server/main.go
-@@ -45,8 +45,9 @@ func main() {
+@@ -48,10 +48,11 @@
  	zone := flag.String("zone", "", "tunnel zone delegated to this server")
  	keyFile := flag.String("key-file", "", "file holding the base64 private key (from keygen)")
  	listen := flag.String("listen", ":53", "UDP address to serve DNS on")
@@ -16,12 +15,11 @@ index 0000000..0000000 100644
  		flag.Usage()
  		os.Exit(2)
  	}
-@@ -73,10 +74,11 @@ func main() {
--	dialer := &net.Dialer{Control: soar.PublicOnly}
+@@ -73,13 +74,13 @@
+ 	dialer := &net.Dialer{Control: soar.PublicOnly}
 -	if *private {
 -		dialer.Control = nil
 -	}
-+	dialer := &net.Dialer{Control: soar.PublicOnly}
  	allowed := strings.Split(*ports, ",")
  	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 -		_, port, err := net.SplitHostPort(addr)
