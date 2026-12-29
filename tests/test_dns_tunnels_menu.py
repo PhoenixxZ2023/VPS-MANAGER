@@ -31,7 +31,7 @@ class DnsTunnelsMenuTest(unittest.TestCase):
 
     def test_systemd_credentials_are_runtime_expansions(self):
         script = (ROOT / "core/dns-tunnels/menu.sh").read_text()
-        self.assertIn(r"\u005c${CREDENTIALS_DIRECTORY}", script) if False else self.assertIn(r"\${CREDENTIALS_DIRECTORY}", script)
+        self.assertIn(r"\${CREDENTIALS_DIRECTORY}", script)
 
 if __name__ == "__main__":
     unittest.main()
