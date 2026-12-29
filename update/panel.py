@@ -493,7 +493,7 @@ def _save_auth_file(username: str, password: str):
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             fd = -1
             json.dump(payload, f, ensure_ascii=False, indent=2)
-            f.write("\\n")
+            f.write("\n")
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, AUTH_FILE)
