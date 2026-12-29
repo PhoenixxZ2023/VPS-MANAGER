@@ -35,7 +35,7 @@ Use um subdomínio dedicado por protocolo; não crie uma segunda delegação con
 - VayDNS e Slipstream encaminham apenas para SSH local.
 - Soar upstream permite destinos dinâmicos; por isso o VPS-MANAGER aplica um patch local que restringe o servidor a um único IPv4 público informado na instalação e TCP/22. O binário não aceita destinos privados, outros IPs ou outras portas.
 - A chave pública Soar é necessária no cliente. Ela não substitui a autenticação SSH.
-- Soar permanece **experimental/pré-release** conforme o projeto upstream. Não considerar produção antes de testes de interoperabilidade, estabilidade e consumo.
+- No VPS-MANAGER, Soar passa a ser disponibilizado como módulo definitivo da integração, com revisão upstream fixada e restrição local obrigatória a um único IPv4 público e TCP/22. A maturidade de lançamento do repositório upstream é independente desta integração; valide interoperabilidade, estabilidade e consumo no ambiente de homologação antes da ativação em produção.
 - O instalador não abre firewall, não altera DNS do sistema e não interrompe serviços existentes.
 - A remoção de um módulo apaga a chave privada daquele módulo. Faça backup seguro se desejar preservar a identidade do servidor.
 
