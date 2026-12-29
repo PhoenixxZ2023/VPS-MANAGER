@@ -20,6 +20,7 @@ import secrets
 import uuid
 import base64
 import fcntl
+import tempfile
 import threading
 from contextlib import contextmanager
 from datetime import date
@@ -430,52 +431,84 @@ def _hash_password(password: str) -> str:
 
 
 def _verify_password(password: str, stored: str) -> bool:
-    """Compara contraseña con hash PBKDF2 o, en legado, con texto plano."""
+    """Verifica PBKDF2 con parâmetros limitados para rejeitar hashes malformados."""
     if not stored:
         return False
     if stored.startswith("pbkdf2_sha256$"):
         try:
-            _, iters_s, salt_b64, hash_b64 = stored.split("$", 3)
+            algorithm, iters_s, salt_b64, hash_b64 = stored.split("$", 3)
+            if algorithm != "pbkdf2_sha256" or not iters_s.isascii() or not iters_s.isdigit():
+                return False
             iters = int(iters_s)
-            salt = base64.b64decode(salt_b64.encode("ascii"))
-            expected = base64.b64decode(hash_b64.encode("ascii"))
-            dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters)
+            # Impede que um arquivo adulterado force custo de CPU arbitrariamente alto.
+            if not 100_000 <= iters <= 1_000_000:
+                return False
+            salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
+            expected = base64.b64decode(hash_b64.encode("ascii"), validate=True)
+            if len(salt) != 16 or len(expected) != 32:
+                return False
+            dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters, dklen=32)
             return hmac.compare_digest(dk, expected)
-        except Exception:
+        except (ValueError, TypeError, UnicodeError):
             return False
     # Legado: texto plano (solo hasta migrar)
     return hmac.compare_digest(password.encode("utf-8"), stored.encode("utf-8"))
 
 
 def _load_auth_file():
-    """Lee {user, hash} desde AUTH_FILE. None si no existe o es inválido."""
+    """Lê credenciais de um arquivo regular pequeno, sem seguir links simbólicos."""
+    fd = None
     try:
-        with open(AUTH_FILE) as f:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(AUTH_FILE, flags)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            return None
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            fd = None
             data = json.load(f)
         if isinstance(data, dict) and data.get("user") and data.get("hash"):
-            return str(data["user"]), str(data["hash"])
-    except Exception:
+            user, stored = str(data["user"]), str(data["hash"])
+            if len(user) <= 64 and len(stored) <= 512:
+                return user, stored
+    except (OSError, ValueError, TypeError, UnicodeError):
         pass
+    finally:
+        if fd is not None:
+            os.close(fd)
     return None
 
 
 def _save_auth_file(username: str, password: str):
-    """Guarda usuario + hash PBKDF2 (modo 0600)."""
-    os.makedirs(BASE_DIR, exist_ok=True)
+    """Grava hash PBKDF2 em arquivo temporário exclusivo e faz substituição atômica."""
+    os.makedirs(BASE_DIR, mode=0o700, exist_ok=True)
     payload = {
         "user": username,
         "hash": _hash_password(password),
         "updated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
-    tmp = AUTH_FILE + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, AUTH_FILE)
+    fd, tmp = tempfile.mkstemp(prefix=".panel_auth.", suffix=".tmp", dir=BASE_DIR)
     try:
-        os.chmod(AUTH_FILE, 0o600)
-    except Exception:
-        pass
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = -1
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+            f.write("\\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, AUTH_FILE)
+        dir_fd = os.open(BASE_DIR, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
 
 
 def get_panel_user() -> str:

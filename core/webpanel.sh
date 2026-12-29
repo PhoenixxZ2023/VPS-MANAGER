@@ -45,8 +45,8 @@ try:
     d=json.load(open(sys.argv[1],encoding="utf-8"))
     assert isinstance(d["user"],str) and d["user"].strip()
     k,n,s,h=d["hash"].split("$")
-    assert k=="pbkdf2_sha256" and 200_000 <= int(n) <= 2_000_000
-    assert len(base64.b64decode(s,validate=True))>=16 and len(base64.b64decode(h,validate=True))==32
+    assert k=="pbkdf2_sha256" and 100_000 <= int(n) <= 1_000_000
+    assert len(base64.b64decode(s,validate=True))==16 and len(base64.b64decode(h,validate=True))==32
 except (AssertionError, ValueError, TypeError, KeyError, OSError, AttributeError):
     raise SystemExit(1)
 ' "$1"
