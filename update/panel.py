@@ -456,14 +456,26 @@ def _verify_password(password: str, stored: str) -> bool:
 
 
 def _load_auth_file():
-    """Lee {user, hash} desde AUTH_FILE. None si no existe o es inválido."""
+    """Lê credenciais de um arquivo regular pequeno, sem seguir links simbólicos."""
+    fd = None
     try:
-        with open(AUTH_FILE) as f:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(AUTH_FILE, flags)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            return None
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            fd = None
             data = json.load(f)
         if isinstance(data, dict) and data.get("user") and data.get("hash"):
-            return str(data["user"]), str(data["hash"])
-    except Exception:
+            user, stored = str(data["user"]), str(data["hash"])
+            if len(user) <= 64 and len(stored) <= 512:
+                return user, stored
+    except (OSError, ValueError, TypeError, UnicodeError):
         pass
+    finally:
+        if fd is not None:
+            os.close(fd)
     return None
 
 
