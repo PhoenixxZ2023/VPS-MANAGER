@@ -26,7 +26,7 @@ deps(){
 }
 port_free(){
   local proto=$1 port=$2
-  ! ss -H -lntu | awk -v p=":$port" -v proto="$proto" '$1 ~ proto && $5 ~ (p"$") {found=1} END{exit !found}'
+  ! { if [[ $proto == udp ]]; then ss -H -lun; else ss -H -ltn; fi; } | awk -v p=":$port" '$5 ~ (p"$") {found=1} END{exit !found}'
 }
 prompt_domain(){
   local d
@@ -45,7 +45,7 @@ install_vaydns(){
   deps
   install -d -m 0700 "$dir"
   printf 'Compilando VayDNS no commit fixo %s...\n' "$VAY_COMMIT"
-  GOTOOLCHAIN="$GO_ENV" go install "github.com/net2share/vaydns/vaydns-server@$VAY_COMMIT" || { rm -rf "$dir"; return 1; }
+  GOBIN="$BIN" GOTOOLCHAIN="$GO_ENV" go install "github.com/net2share/vaydns/vaydns-server@$VAY_COMMIT" || { rm -rf "$dir"; return 1; }
   "$BIN/vaydns-server" -gen-key -privkey-file "$dir/server.key" -pubkey-file "$dir/server.pub"
   chmod 0600 "$dir/server.key"; chmod 0644 "$dir/server.pub"
   cat >"$dir/domain" <<EOF
@@ -138,7 +138,7 @@ install_soar(){
   if ! port_free udp 53; then die "UDP 53 ocupada. Nenhum serviço existente será interrompido."; return 1; fi
   deps
   install -d -m 0700 "$dir"
-  GOTOOLCHAIN="$GO_ENV" go install "github.com/getlantern/soar/cmd/soar-server@$SOAR_COMMIT" || return 1
+  GOBIN="$BIN" GOTOOLCHAIN="$GO_ENV" go install "github.com/getlantern/soar/cmd/soar-server@$SOAR_COMMIT" || return 1
   (umask 077; "$BIN/soar-server" keygen | awk '$1=="private"{print $2}' >"$dir/server.key")
   [[ -s "$dir/server.key" ]] || { die "Não foi possível gerar a chave Soar."; return 1; }
   chmod 0600 "$dir/server.key"
@@ -154,7 +154,7 @@ Wants=network-online.target
 Type=simple
 DynamicUser=yes
 LoadCredential=server.key:$dir/server.key
-ExecStart=$BIN/soar-server -zone $d -key-file ${CREDENTIALS_DIRECTORY}/server.key -listen :53 -allow-ports 22 -allow-private
+ExecStart=$BIN/soar-server -zone $d -key-file ${CREDENTIALS_DIRECTORY}/server.key -listen :53 -allow-ports 22
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
@@ -174,7 +174,7 @@ EOF
   printf '\nSoar experimental instalado. Chave pública:\n'
   cat "$dir/server.pub"
   printf '\nDelegue %s para o nameserver do seu IP público.\n' "$d"
-  printf 'A opção -allow-private foi limitada à porta TCP 22 para alcançar o SSH local.\n'
+  printf 'Por segurança, Soar não habilita destinos privados; use o IP público do servidor como destino SSH na configuração do cliente.\n'
   systemctl enable --now vps-manager-soar.service
 }
 show_status(){
