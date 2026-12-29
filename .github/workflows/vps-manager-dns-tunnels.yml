@@ -1,0 +1,45 @@
+name: VPS-MANAGER DNS tunnel tests
+
+on:
+  pull_request:
+    paths:
+      - "core/menu_protocolos.sh"
+      - "core/dns-tunnels/**"
+      - "menu.sh"
+      - "update/menu"
+      - "tests/test_dns_tunnels_menu.py"
+      - "tests/test_fast_dns.py"
+      - ".github/workflows/vps-manager-dns-tunnels.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "core/menu_protocolos.sh"
+      - "core/dns-tunnels/**"
+      - "menu.sh"
+      - "update/menu"
+      - "tests/test_dns_tunnels_menu.py"
+      - "tests/test_fast_dns.py"
+      - ".github/workflows/vps-manager-dns-tunnels.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dns-tunnels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Bash syntax
+        run: |
+          bash -n core/menu_protocolos.sh
+          bash -n core/dns-tunnels/menu.sh
+      - name: Run DNS tunnel and FAST DNS regression tests
+        run: |
+          python -m unittest discover -s tests -p 'test_dns_tunnels_menu.py' -v
+          python -m unittest discover -s tests -p 'test_fast_dns.py' -v

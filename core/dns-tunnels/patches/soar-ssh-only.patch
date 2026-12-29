@@ -1,0 +1,35 @@
+diff --git a/cmd/soar-server/main.go b/cmd/soar-server/main.go
+--- a/cmd/soar-server/main.go
++++ b/cmd/soar-server/main.go
+@@ -48,10 +48,10 @@
+ 	zone := flag.String("zone", "", "tunnel zone delegated to this server")
+ 	keyFile := flag.String("key-file", "", "file holding the base64 private key (from keygen)")
+ 	listen := flag.String("listen", ":53", "UDP address to serve DNS on")
++	sshTarget := flag.String("ssh-target", "", "only public SSH destination IP allowed")
+ 	ports := flag.String("allow-ports", "80,443", `destination ports streams may reach, or "any"`)
+-	private := flag.Bool("allow-private", false, "allow non-public destinations (lab use only)")
+ 	verbose := flag.Bool("v", false, "debug logging")
+ 	flag.Parse()
+-	if *zone == "" || *keyFile == "" {
++	if *zone == "" || *keyFile == "" || net.ParseIP(*sshTarget) == nil || net.ParseIP(*sshTarget).IsPrivate() || net.ParseIP(*sshTarget).IsLoopback() || !net.ParseIP(*sshTarget).IsGlobalUnicast() {
+ 		flag.Usage()
+ 		os.Exit(2)
+ 	}
+@@ -73,15 +73,15 @@
+ 	dialer := &net.Dialer{Control: soar.PublicOnly}
+-	if *private {
+-		dialer.Control = nil
+-	}
+ 	allowed := strings.Split(*ports, ",")
+ 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+-		_, port, err := net.SplitHostPort(addr)
++		host, port, err := net.SplitHostPort(addr)
+ 		if err != nil {
+ 			return nil, err
+ 		}
++		if host != *sshTarget || port != "22" {
++			return nil, fmt.Errorf("destination is restricted to configured SSH endpoint")
++		}
+ 		if *ports != "any" && !slices.Contains(allowed, port) {
+ 			return nil, fmt.Errorf("port %s not allowed", port)
+ 		}
