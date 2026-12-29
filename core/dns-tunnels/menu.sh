@@ -26,8 +26,11 @@ deps(){
   command -v go >/dev/null || die "Go não encontrado. Instale Go 1.25+ (VayDNS requer toolchain 1.27+)."
 }
 port_free(){
-  local proto=$1 port=$2
-  ! { if [[ $proto == udp ]]; then ss -H -lun; else ss -H -ltn; fi; } | awk -v p=":$port" '$4 ~ (p"$") {found=1} END{exit !found}'
+  local proto=$1 port=$2 sockets
+  if [[ $proto == udp ]]; then sockets=$(ss -H -lun) || return 1
+  else sockets=$(ss -H -ltn) || return 1
+  fi
+  ! awk -v p=":$port" '$4 ~ (p"$") {found=1} END{exit !found}' <<<"$sockets"
 }
 prompt_domain(){
   local d
