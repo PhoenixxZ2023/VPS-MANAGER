@@ -27,7 +27,7 @@ deps(){
 }
 port_free(){
   local proto=$1 port=$2
-  ! { if [[ $proto == udp ]]; then ss -H -lun; else ss -H -ltn; fi; } | awk -v p=":$port" '$5 ~ (p"$") {found=1} END{exit !found}'
+  ! { if [[ $proto == udp ]]; then ss -H -lun; else ss -H -ltn; fi; } | awk -v p=":$port" '$4 ~ (p"$") {found=1} END{exit !found}'
 }
 prompt_domain(){
   local d
@@ -155,7 +155,7 @@ PY
   git -C "$tmp" fetch --depth 1 origin "$SOAR_COMMIT" &&
     git -C "$tmp" checkout -q FETCH_HEAD || { die "Falha ao obter Soar."; return 1; }
   [[ $(git -C "$tmp" rev-parse HEAD) == "$SOAR_COMMIT" ]] || { die "Commit Soar não confere."; return 1; }
-  git -C "$tmp" apply "$SCRIPT_DIR/patches/soar-ssh-only.patch" || { die "Patch de restrição SSH não aplicou."; return 1; }
+  git -C "$tmp" apply "$SCRIPT_DIR/soar-ssh-only.patch" || { die "Patch de restrição SSH não aplicou."; return 1; }
   (cd "$tmp" && GOTOOLCHAIN="$GO_ENV" go build -trimpath -ldflags="-s -w" -o "$BIN/soar-server" ./cmd/soar-server) || return 1
   (umask 077; "$BIN/soar-server" keygen | awk '$1=="private"{print $2}' >"$dir/server.key")
   [[ -s "$dir/server.key" ]] || { die "Não foi possível gerar a chave Soar."; return 1; }
