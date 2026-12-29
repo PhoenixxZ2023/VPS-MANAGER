@@ -855,7 +855,7 @@ I_RESELL  = _svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3-5.5 6
 I_SEARCH  = _svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)
 
 # Aplica el tema antes de pintar (evita parpadeo)
-THEME_INIT = """<script>(function(){var t='lumex';try{t=localStorage.getItem('gp-theme')||'lumex';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
+THEME_INIT = """<script>(function(){var t='lumex';try{t=localStorage.getItem('gp-theme-v2')||'lumex';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
 
 CSS = """
 :root{--radius:14px;--font:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;--head-font:var(--font);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--on-accent:#fff;}
@@ -1271,7 +1271,7 @@ JS = """
   function closeMenu(){menu.classList.remove('open');btn.setAttribute('aria-expanded','false');}
   function setTheme(t){
     root.setAttribute('data-theme',t);
-    try{localStorage.setItem('gp-theme',t);}catch(e){}
+    try{localStorage.setItem('gp-theme-v2',t);}catch(e){}
     mark(t);
   }
   mark(root.getAttribute('data-theme'));
