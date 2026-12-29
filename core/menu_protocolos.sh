@@ -149,6 +149,7 @@ vmt_protocol_choices() {
             vmt_protocol_line "$row$VMT_B$VMT_TEXT$rest$VMT_RESET"
         done
     fi
+    vmt_protocol_line "$(vmt_protocol_choice 26 'TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)')"
 }
 
 vmt_protocol_box_status() {
@@ -216,6 +217,7 @@ case $hopt in
 23) vmt_run_program Slowdns.sh --newslow || : ;;
 25) vmt_router_lumex || read -rp "Falha ao abrir o roteador. Enter para voltar" ;;
 24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
+26) vmt_run_program dns-tunnels/menu.sh || read -rp "Falha ao abrir Túneis DNS. Enter para voltar" ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
