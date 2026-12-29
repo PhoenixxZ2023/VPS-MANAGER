@@ -16,7 +16,7 @@ carregar_modulos() {
             else
                 wget -q --timeout=20 --tries=2 -O "$temporario" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/core/$arquivo" || { rm -f "$temporario"; return 1; }
             fi
-            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
+            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != *.patch && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
                 rm -f "$temporario"
                 echo "Módulo incompatível: $arquivo" >&2
                 return 1
