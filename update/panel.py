@@ -1252,6 +1252,47 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
 :root[data-theme="lumex"] input:focus,:root[data-theme="lumex"] textarea:focus{box-shadow:0 0 0 3px rgba(8,201,244,.15)}
 :root[data-theme="lumex"] .dd-menu{backdrop-filter:blur(18px)}
 @media(max-width:520px){:root[data-theme="lumex"] .brand-t{letter-spacing:.2px}}
+
+/* Dashboard LumeX Web SSH — composição desktop e mobile */
+:root[data-theme="lumex"] body{min-height:100vh}
+:root[data-theme="lumex"] .topbar{position:sticky;top:0;z-index:80;min-height:72px}
+:root[data-theme="lumex"] .container{max-width:1540px;padding:30px clamp(18px,3vw,46px) 28px}
+:root[data-theme="lumex"] .console-hero{position:relative;overflow:hidden;padding:30px 32px;border:1px solid #17445b;border-radius:22px;background:linear-gradient(115deg,rgba(12,34,52,.98),rgba(8,23,38,.96) 62%,rgba(8,53,70,.8));box-shadow:0 20px 55px rgba(0,0,0,.22);margin:8px 0 22px}
+:root[data-theme="lumex"] .console-hero:after{content:"";position:absolute;width:330px;height:330px;right:-95px;top:-175px;border:1px solid rgba(8,201,244,.16);border-radius:50%;box-shadow:0 0 0 34px rgba(8,201,244,.025),0 0 0 72px rgba(8,201,244,.02);pointer-events:none}
+:root[data-theme="lumex"] .console-bar{position:relative;z-index:1;align-items:flex-start;margin-bottom:24px}
+:root[data-theme="lumex"] .console-kicker{color:#08c9f4;font-size:11px;font-weight:800;letter-spacing:2px}
+:root[data-theme="lumex"] .console-bar h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1px;margin:5px 0}
+:root[data-theme="lumex"] .console-time{border:1px solid #20536a;background:rgba(7,17,29,.5);padding:9px 13px;border-radius:999px;color:#a9c4d3;font-size:12px}
+:root[data-theme="lumex"] .console-metrics{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+:root[data-theme="lumex"] .console-metric{padding:15px 17px;border:1px solid rgba(65,132,157,.25);border-radius:15px;background:rgba(4,17,29,.48)}
+:root[data-theme="lumex"] .console-metric-head{font-size:12px;color:#9bb8c8;font-weight:700;letter-spacing:.7px}
+:root[data-theme="lumex"] .console-metric output{float:right;color:#f3fbff;font-size:17px;font-weight:800}
+:root[data-theme="lumex"] .console-metric progress{width:100%;height:7px;margin-top:13px;border:0;border-radius:20px;overflow:hidden;accent-color:#08c9f4}
+:root[data-theme="lumex"] .console-links{position:relative;z-index:1;display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}
+:root[data-theme="lumex"] .stats{gap:15px;margin:0 0 24px}
+:root[data-theme="lumex"] .stat{min-height:108px;padding:20px;border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.12)}
+:root[data-theme="lumex"] .stat-num{font-size:30px;font-weight:800;letter-spacing:-1px}
+:root[data-theme="lumex"] .stat-lbl{font-size:12px;letter-spacing:.35px;color:#9bb5c5}
+:root[data-theme="lumex"] .searchbar{max-width:760px;margin:24px 0}
+:root[data-theme="lumex"] .card{border-radius:17px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+:root[data-theme="lumex"] .section-head{margin-top:34px}
+:root[data-theme="lumex"] .btn{border-radius:11px;font-weight:700;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+:root[data-theme="lumex"] .btn:hover{transform:translateY(-1px)}
+:root[data-theme="lumex"] .drawer{box-shadow:24px 0 60px rgba(0,0,0,.35)}
+@media(min-width:900px){:root[data-theme="lumex"] .drawer{width:290px;max-width:82vw}}
+@media(max-width:760px){
+ :root[data-theme="lumex"] .container{padding:16px 13px 22px}
+ :root[data-theme="lumex"] .console-hero{padding:21px 17px;border-radius:18px}
+ :root[data-theme="lumex"] .console-metrics{grid-template-columns:1fr;gap:9px}
+ :root[data-theme="lumex"] .console-metric{padding:12px 14px}
+ :root[data-theme="lumex"] .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ :root[data-theme="lumex"] .stat{min-height:88px;padding:13px;border-radius:14px}
+ :root[data-theme="lumex"] .stat-num{font-size:24px}
+ :root[data-theme="lumex"] .console-bar{gap:12px;flex-direction:column}
+ :root[data-theme="lumex"] .console-time{align-self:flex-start}
+}
+@media(prefers-reduced-motion:no-preference){:root[data-theme="lumex"] .stat,:root[data-theme="lumex"] .card{transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease}}
+
 """
 
 _JS_LABELS = ('Claro', 'Oscuro', 'Papel', 'Tema', 'Mostrar', 'Ocultar', 'Copiado!', 'Não copiou', 'Buscando IP…', 'IP indisponível', 'Sessão encerrada.', 'Não foi possível carregar os serviços. Toque em Atualizar.', 'Status indisponível', 'Excluindo…', 'Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.', 'Excluir conta', 'Ativo há {0}')
