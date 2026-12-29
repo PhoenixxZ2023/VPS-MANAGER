@@ -41,6 +41,20 @@ class PanelAuthHardeningTests(unittest.TestCase):
                 self.assertEqual(panel._load_auth_file()[0], "admin")
                 self.assertEqual(sorted(p.name for p in base.iterdir()), [".panel_auth.tmp", "panel_auth.json", "sentinel"])
 
+    def test_auth_loader_rejects_symlink_and_oversized_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            target = base / "outside.json"
+            target.write_text('{"user":"admin","hash":"legacy"}', encoding="utf-8")
+            link = base / "panel_auth.json"
+            link.symlink_to(target)
+            with patch.object(panel, "AUTH_FILE", str(link)):
+                self.assertIsNone(panel._load_auth_file())
+            link.unlink()
+            link.write_text('{"user":"' + ("a" * 5000) + '","hash":"x"}', encoding="utf-8")
+            with patch.object(panel, "AUTH_FILE", str(link)):
+                self.assertIsNone(panel._load_auth_file())
+
 
 if __name__ == "__main__":
     unittest.main()
