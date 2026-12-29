@@ -77,15 +77,22 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/slipstream" rev-parse HEAD)" = "$(sed -n 's/^SLIP_COMMIT=//p' core/dns-tunnels/menu.sh)"
           (cd "$RUNNER_TEMP/slipstream" && go build -trimpath -o "$RUNNER_TEMP/dns-bin/slipstream-server" ./cmd/slipstream-server)
           test -x "$RUNNER_TEMP/dns-bin/slipstream-server"
-      - name: Compile patched pinned Soar server
-        env:
-          GOTOOLCHAIN: local
+      - name: Fetch pinned Soar source
         run: |
           git init "$RUNNER_TEMP/soar"
           git -C "$RUNNER_TEMP/soar" remote add origin https://github.com/getlantern/soar.git
           git -C "$RUNNER_TEMP/soar" fetch --depth 1 origin "$(sed -n 's/^SOAR_COMMIT=//p' core/dns-tunnels/menu.sh)"
           git -C "$RUNNER_TEMP/soar" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/soar" rev-parse HEAD)" = "$(sed -n 's/^SOAR_COMMIT=//p' core/dns-tunnels/menu.sh)"
-          git -C "$RUNNER_TEMP/soar" apply "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
+      - name: Verify and apply Soar SSH-only security patch
+        run: |
+          git -C "$RUNNER_TEMP/soar" apply --check "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
+          git -C "$RUNNER_TEMP/soar" apply --verbose "$GITHUB_WORKSPACE/core/dns-tunnels/patches/soar-ssh-only.patch"
+          grep -q 'sshTarget' "$RUNNER_TEMP/soar/cmd/soar-server/main.go"
+          grep -q 'destination is restricted to configured SSH endpoint' "$RUNNER_TEMP/soar/cmd/soar-server/main.go"
+      - name: Compile patched Soar server
+        env:
+          GOTOOLCHAIN: local
+        run: |
           (cd "$RUNNER_TEMP/soar" && go build -trimpath -o "$RUNNER_TEMP/dns-bin/soar-server" ./cmd/soar-server)
           test -x "$RUNNER_TEMP/dns-bin/soar-server"
