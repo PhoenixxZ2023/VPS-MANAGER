@@ -1,7 +1,7 @@
 diff --git a/cmd/soar-server/main.go b/cmd/soar-server/main.go
 --- a/cmd/soar-server/main.go
 +++ b/cmd/soar-server/main.go
-@@ -48,10 +48,11 @@
+@@ -48,10 +48,10 @@
  	zone := flag.String("zone", "", "tunnel zone delegated to this server")
  	keyFile := flag.String("key-file", "", "file holding the base64 private key (from keygen)")
  	listen := flag.String("listen", ":53", "UDP address to serve DNS on")
@@ -15,7 +15,7 @@ diff --git a/cmd/soar-server/main.go b/cmd/soar-server/main.go
  		flag.Usage()
  		os.Exit(2)
  	}
-@@ -73,13 +74,13 @@
+@@ -73,15 +73,15 @@
  	dialer := &net.Dialer{Control: soar.PublicOnly}
 -	if *private {
 -		dialer.Control = nil
