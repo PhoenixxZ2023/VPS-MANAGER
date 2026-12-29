@@ -155,7 +155,10 @@ PY
   git -C "$tmp" fetch --depth 1 origin "$SOAR_COMMIT" &&
     git -C "$tmp" checkout -q FETCH_HEAD || { die "Falha ao obter Soar."; return 1; }
   [[ $(git -C "$tmp" rev-parse HEAD) == "$SOAR_COMMIT" ]] || { die "Commit Soar não confere."; return 1; }
-  git -C "$tmp" apply "$SCRIPT_DIR/soar-ssh-only.patch" || { die "Patch de restrição SSH não aplicou."; return 1; }
+  local patch_file="$SCRIPT_DIR/patches/soar-ssh-only.patch"
+  [[ -f $patch_file ]] || patch_file=$(find "$SCRIPT_DIR" -maxdepth 1 -type f -name '*-soar-ssh-only.patch' -print -quit)
+  [[ -n $patch_file && -f $patch_file ]] || { die "Patch de restrição SSH não encontrado."; return 1; }
+  git -C "$tmp" apply "$patch_file" || { die "Patch de restrição SSH não aplicou."; return 1; }
   (cd "$tmp" && GOTOOLCHAIN="$GO_ENV" go build -trimpath -ldflags="-s -w" -o "$BIN/soar-server" ./cmd/soar-server) || return 1
   (umask 077; "$BIN/soar-server" keygen | awk '$1=="private"{print $2}' >"$dir/server.key")
   [[ -s "$dir/server.key" ]] || { die "Não foi possível gerar a chave Soar."; return 1; }
