@@ -6,6 +6,7 @@ PATH=/usr/local/go/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ROOT=/etc/vps-manager/dns-tunnels
 BIN=/usr/local/bin
 GO_ENV=auto
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 VAY_COMMIT=b63497f67c2a9d233e36f6d41c993b3752dfb2e6
 SLIP_COMMIT=3e15c2d877b2a575a64ffc60da18123f6e6b259d
 SOAR_COMMIT=8e947a7733796954418fbc0027d6f81ea8ec71fb
@@ -132,19 +133,37 @@ EOF
   trap - RETURN; rm -rf "$tmp"
 }
 install_soar(){
-  local d dir="$ROOT/soar" unit
+  local d ssh_ip dir="$ROOT/soar" tmp
   d=$(prompt_domain) || return 1
   [[ ! -e /etc/systemd/system/vps-manager-soar.service ]] || { die "Soar já está configurado."; return 1; }
   if ! port_free udp 53; then die "UDP 53 ocupada. Nenhum serviço existente será interrompido."; return 1; fi
-  deps
+  read -r -p "IPv4 público do SSH deste servidor: " ssh_ip
+  python3 - "$ssh_ip" <<'PY' || { die "Informe um IPv4 público válido."; return 1; }
+import ipaddress,sys
+try:
+    ip=ipaddress.ip_address(sys.argv[1])
+    raise SystemExit(0 if ip.version==4 and ip.is_global else 1)
+except ValueError:
+    raise SystemExit(1)
+PY
+  deps; command -v git >/dev/null || die "Instale git."
   install -d -m 0700 "$dir"
-  GOBIN="$BIN" GOTOOLCHAIN="$GO_ENV" go install "github.com/getlantern/soar/cmd/soar-server@$SOAR_COMMIT" || return 1
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+  git -C "$tmp" init -q
+  git -C "$tmp" remote add origin https://github.com/getlantern/soar.git
+  git -C "$tmp" fetch --depth 1 origin "$SOAR_COMMIT" &&
+    git -C "$tmp" checkout -q FETCH_HEAD || { die "Falha ao obter Soar."; return 1; }
+  [[ $(git -C "$tmp" rev-parse HEAD) == "$SOAR_COMMIT" ]] || { die "Commit Soar não confere."; return 1; }
+  git -C "$tmp" apply "$SCRIPT_DIR/patches/soar-ssh-only.patch" || { die "Patch de restrição SSH não aplicou."; return 1; }
+  (cd "$tmp" && GOTOOLCHAIN="$GO_ENV" go build -trimpath -ldflags="-s -w" -o "$BIN/soar-server" ./cmd/soar-server) || return 1
   (umask 077; "$BIN/soar-server" keygen | awk '$1=="private"{print $2}' >"$dir/server.key")
   [[ -s "$dir/server.key" ]] || { die "Não foi possível gerar a chave Soar."; return 1; }
   chmod 0600 "$dir/server.key"
   "$BIN/soar-server" pubkey "$dir/server.key" >"$dir/server.pub"
   chmod 0644 "$dir/server.pub"
   printf '%s\n' "$d" >"$dir/domain"
+  printf '%s\n' "$ssh_ip" >"$dir/ssh-ip"
   cat >/etc/systemd/system/vps-manager-soar.service <<EOF
 [Unit]
 Description=VPS-MANAGER Soar DNS multipath para SSH (experimental)
@@ -154,7 +173,7 @@ Wants=network-online.target
 Type=simple
 DynamicUser=yes
 LoadCredential=server.key:$dir/server.key
-ExecStart=$BIN/soar-server -zone $d -key-file \${CREDENTIALS_DIRECTORY}/server.key -listen :53 -allow-ports 22
+ExecStart=$BIN/soar-server -zone $d -key-file \u005c${CREDENTIALS_DIRECTORY}/server.key -listen :53 -allow-ports 22 -ssh-target $ssh_ip
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
@@ -173,67 +192,8 @@ EOF
   systemctl daemon-reload
   printf '\nSoar experimental instalado. Chave pública:\n'
   cat "$dir/server.pub"
-  printf '\nDelegue %s para o nameserver do seu IP público.\n' "$d"
-  printf 'Por segurança, Soar não habilita destinos privados; use o IP público do servidor como destino SSH na configuração do cliente.\n'
+  printf '\nDelegue %s para o nameserver do IP público. Destino SSH permitido: %s:22.\n' "$d" "$ssh_ip"
+  printf 'O binário foi compilado com allowlist de um único IP e TCP/22; destinos privados são bloqueados.\n'
   systemctl enable --now vps-manager-soar.service
+  trap - RETURN; rm -rf "$tmp"
 }
-show_status(){
-  for s in vaydns slipstream soar; do
-    printf '\n%-12s ' "$s"
-    systemctl is-active "vps-manager-$s.service" 2>/dev/null || true
-    [[ -f "$ROOT/$s/domain" ]] && printf '  domínio: %s\n' "$(cat "$ROOT/$s/domain")"
-  done
-}
-manage(){
-  local which=$1 action=$2 service="vps-manager-$1.service"
-  case "$which" in vaydns|slipstream|soar) ;; *) die "Módulo inválido."; return 1;; esac
-  case "$action" in
-    start) systemctl enable --now "$service";;
-    stop) systemctl disable --now "$service";;
-    restart) systemctl restart "$service";;
-    logs) journalctl -u "$service" -n 80 --no-pager;;
-    sha) [[ -x "$BIN/$which-server" ]] && sha256sum "$BIN/$which-server" || die "Binário não encontrado.";;
-    remove)
-      read -r -p "Remover $which e seus arquivos/chaves? [s/N] " a
-      [[ $a == [sS] ]] || return 0
-      systemctl disable --now "$service" 2>/dev/null || true
-      rm -f "/etc/systemd/system/$service"
-      rm -rf "$ROOT/$which"
-      rm -f "$BIN/$which-server"
-      systemctl daemon-reload
-      ;;
-    *) die "Ação inválida.";;
-  esac
-}
-menu(){
-  need_root
-  local op mod action
-  while :; do
-    clear 2>/dev/null || true
-    printf '\n╔══════════════════════════════════════════════╗\n'
-    printf '║       TÚNEIS DNS • VPS-MANAGER               ║\n'
-    printf '╠══════════════════════════════════════════════╣\n'
-    printf '║ [01] INSTALAR VayDNS + SSH                   ║\n'
-    printf '║ [02] INSTALAR Slipstream + SSH               ║\n'
-    printf '║ [03] INSTALAR Soar + SSH (EXPERIMENTAL)      ║\n'
-    printf '║ [04] STATUS DOS TRÊS MÓDULOS                 ║\n'
-    printf '║ [05] GERENCIAR / REMOVER MÓDULO              ║\n'
-    printf '║ [00] VOLTAR                                  ║\n'
-    printf '╚══════════════════════════════════════════════╝\n'
-    read -r -p 'Opção: ' op || return 0
-    case "$op" in
-      1|01) install_vaydns;;
-      2|02) install_slipstream;;
-      3|03) install_soar;;
-      4|04) show_status;;
-      5|05)
-        read -r -p 'Módulo (vaydns/slipstream/soar): ' mod
-        read -r -p 'Ação (start/stop/restart/logs/sha/remove): ' action
-        manage "$mod" "$action";;
-      0|00) return 0;;
-      *) printf 'Opção inválida.\n';;
-    esac
-    read -r -p 'Enter para continuar...' _ || return 0
-  done
-}
-menu "$@"
