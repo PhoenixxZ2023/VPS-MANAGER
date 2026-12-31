@@ -193,6 +193,20 @@ function menu() {
     printf '\e[1;36m┏%s┓\e[0m\n' "$(printf '━%.0s' $(seq 1 $((W-2))))"
     printf '\e[1;36m┃\e[0m \e[1;34;47m%*s%s%*s\e[0m \e[1;36m┃\e[0m\n' "$esq" '' "$titulo" "$dir" ''
     printf '\e[1;36m┣%s┫\e[0m\n' "$(printf '━%.0s' $(seq 1 $((W-2))))"
+    local status portas=""
+    if [[ -x "$BIN" ]]; then status="INSTALADO"; else status="NAO INSTALADO"; fi
+    local u
+    for u in /etc/systemd/system/badvpn-*.service /etc/systemd/system/badvpn-turbo-*.service; do
+        [[ -e "$u" ]] || continue
+        local nome=${u##*/}; nome=${nome%.service}
+        if systemctl is-active --quiet "$nome" 2>/dev/null; then
+            portas="${portas:+$portas, }${nome#badvpn-}"
+        fi
+    done
+    [[ -z "$portas" ]] && portas="nenhuma"
+    printf '\e[1;36m┃\e[0m \e[1;97mSTATUS: %-*s\e[0m \e[1;36m┃\e[0m\n' "$((W-12))" "$status"
+    printf '\e[1;36m┃\e[0m \e[1;97mPORTAS ATIVAS: %-*s\e[0m \e[1;36m┃\e[0m\n' "$((W-19))" "$portas"
+    printf '\e[1;36m┣%s┫\e[0m\n' "$(printf '━%.0s' $(seq 1 $((W-2))))"
     local opcoes=(
         "01|INSTALAR BADVPN (RUST EDITION)"
         "02|ADICIONAR PORTA NORMAL"
