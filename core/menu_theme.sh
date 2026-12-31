@@ -49,7 +49,7 @@ vmt_rule() {
 vmt_title_bar() {
     local titulo=${1^^} largura=$2 esq dir
     # Emoji ocupa 2 colunas e desalinhava a barra: fora do titulo.
-    titulo=${titulo//🚀/}; titulo=${titulo//🔙/}; titulo=${titulo//⚡/}
+    titulo=$(vmt_sem_emoji "$titulo")
     titulo=${titulo# }; titulo=${titulo% }
     (( ${#titulo} <= largura )) || titulo=${titulo:0:largura}
     esq=$(( (largura-${#titulo}) / 2 )); dir=$(( largura-${#titulo}-esq ))
@@ -475,16 +475,21 @@ vmt_submenu_row() {
     done
 }
 
+vmt_sem_emoji() {
+    printf '%s' "$1" | LC_ALL=C sed 's/[\360-\364][\200-\277][\200-\277][\200-\277]//g; s/\357\270\217//g'
+}
+
 vmt_plain() {
     local s=$1 sgr=$'\e\[[0-9;]*[mHJ]'
     while [[ $s =~ $sgr ]]; do s=${s/"${BASH_REMATCH[0]}"/}; done
     # Não reaplique controles do terminal vindos de valores exibidos.
     s=${s//[[:cntrl:]]/}
+    s=$(vmt_sem_emoji "$s")
     printf '%s' "$s"
 }
 
 vmt_submenu_choice() {
-    local num=$1 label=${2^^} style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
+    local num=$1 label=$(vmt_sem_emoji "${2^^}") style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
     if [[ ${VMT_PROTOCOL_SCREEN:-0} == 1 ]]; then
         [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
         vmt_main_marker num_mark "$((10#$num))" "$yellow"
