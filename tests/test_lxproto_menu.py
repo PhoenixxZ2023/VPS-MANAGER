@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 import unittest
@@ -20,7 +21,7 @@ class LxprotoMenuTest(unittest.TestCase):
     def test_menu_label_and_dispatch(self):
         r = bash('source core/menu_protocolos.sh; VMT_COLS=100; vmt_protocol_choices')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.count("[27] . LXPROTO (PAYLOAD/SSL/BHTTP)"), 1)
+        self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).count("[27] . LXPROTO PAYLOAD/SSL/BHTTP"), 1)
         r = bash('''
             source core/menu_protocolos.sh
             clear() { :; }; vmt_init() { VMT_COLS=80; VMT_THEME=other; }

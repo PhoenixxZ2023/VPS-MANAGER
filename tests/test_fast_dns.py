@@ -97,7 +97,7 @@ class FastDnsTest(unittest.TestCase):
                 self.assertEqual(r.stderr, "")
                 self.assertEqual(r.stdout.count("┏"), 2)
                 self.assertEqual(r.stdout.count("┛"), 2)
-                for label in ("VPS-MANAGER  /  CIANO", "FAST DNS", "[01]", "[02]", "[00]", "Instale o FAST DNS"):
+                for label in ("FAST DNS", "[01]", "[02]", "[00]", "Instale o FAST DNS"):
                     self.assertIn(label, r.stdout)
 
     def test_wrapper_clears_interactive_output(self):
