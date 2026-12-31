@@ -101,13 +101,17 @@ btun_stack_verify_binary() {
 btun_stack_download() {
     local arch=$1 stage=$2 root name expected written suffix
     [[ $arch == amd64 || $arch == arm64 ]] || return 1
-    root="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun-stack/bin/$arch"
+    root="https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1"
+    local root_fallback="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun-stack/bin/$arch"
     for name in core bhttp xhttp; do
         expected=$(btun_stack_digest "$arch" "$name") || return 1
         for suffix in '' .sha256; do
-            curl -q -fSsL --proto '=https' --proto-redir '=https' --connect-timeout 10 \
+            { curl -q -fSsL --proto '=https' --proto-redir '=https' --connect-timeout 10 \
                 --max-time 100 --retry 1 --max-filesize 12000000 \
-                -o "$stage/$name$suffix" "$root/$name$suffix" ||
+                -o "$stage/$name$suffix" "$root/btun-stack-$arch-$name$suffix" ||
+              curl -q -fSsL --proto '=https' --proto-redir '=https' --connect-timeout 10 \
+                --max-time 100 --retry 1 --max-filesize 12000000 \
+                -o "$stage/$name$suffix" "$root_fallback/$name$suffix"; } ||
                 { btun_stack_error "Falha ao baixar $name$suffix. Nada foi alterado."; return 1; }
         done
         [[ $(wc -c < "$stage/$name.sha256") == $((${#name} + 67)) ]] ||

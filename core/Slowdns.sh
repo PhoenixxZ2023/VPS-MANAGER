@@ -167,6 +167,7 @@ sd_prepare() (
     trap 'rm -rf -- "$scratch" "$stage"; [[ -z $unit_tmp ]] || rm -f -- "$unit_tmp"' EXIT
     if [[ $sd_variant == newslow ]]; then
         printf 'Baixando New-Slow do repositório de origem e verificando SHA-256...\n'
+        sd_fetch "$stage/$sd_binary" "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/new-slow-slowdns" "$sd_newslow_digest" ||
         sd_fetch "$stage/$sd_binary" "https://raw.githubusercontent.com/decodezsniff-art/New-Slow/$sd_newslow_revision/slowdns" "$sd_newslow_digest" ||
             { sd_error "Falha ao baixar ou verificar o New-Slow."; return 1; }
     else

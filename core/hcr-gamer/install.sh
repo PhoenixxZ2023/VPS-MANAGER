@@ -107,7 +107,8 @@ hcr_gamer_install() (
     local unit=/etc/systemd/system/hcr-gamer.service
     local source="${1:-}" port="${2:-18882}" tmp unit_tmp='' arch binhash matched
     local ziphash=225435193f5677d6a99f444690dee4837d4b537a41227f20342eb16ffc9b75d3
-    local url=https://raw.githubusercontent.com/decodezsniff-art/hcr-New-Game/6f189870e6bb316607eca25bd49a970eadc3dc8a/bin/hcr-server
+    local url=https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/hcr-gamer-server
+    local url_fallback=https://raw.githubusercontent.com/decodezsniff-art/hcr-New-Game/6f189870e6bb316607eca25bd49a970eadc3dc8a/bin/hcr-server
     hcr_gamer_validate_port "$port" || { echo 'USE UMA PORTA DE 80 A 65535.' >&2; return 1; }
     if (( EUID != 0 )) || [[ ! -d /run/systemd/system ]]; then
         echo 'EXECUTE COMO ROOT EM UM SISTEMA COM SYSTEMD ATIVO.' >&2; return 1
@@ -143,7 +144,8 @@ hcr_gamer_install() (
             unzip -p "$tmp/pacote.zip" "$member" > "$tmp/hcr-gamer" || return 1
         else
             printf 'BAIXANDO O BINÁRIO ORIGINAL DO HCR GAMER (%s)...\n' "$arch"
-            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-gamer" "$url" || return 1
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-gamer" "$url" ||
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-gamer" "$url_fallback" || return 1
         fi
         printf '%s  %s\n' "$binhash" "$tmp/hcr-gamer" | sha256sum --status -c - || { echo "O SHA-256 DO BINÁRIO NÃO CONFERE." >&2; return 1; }
         mkdir -m0755 -- "$dest" || return 1

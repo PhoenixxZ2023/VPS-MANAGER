@@ -232,6 +232,7 @@ vps_lxproto_install() (
     work=$(mktemp -d /var/tmp/lumex-lxproto.XXXXXXXX) || return 1
     trap 'rm -rf -- "$work"' EXIT
     echo 'BAIXANDO E VERIFICANDO CHECKUSER LXPROTO...'
+    vps_cu_fetch "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/lxproto-session1.zip" "$work/pacote.zip" "$expected" ||
     vps_cu_fetch "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/checkuser-auto/lxproto-session1.zip" "$work/pacote.zip" "$expected" || return 1
     unzip -q "$work/pacote.zip" -d "$work" || return 1
     src="$work/CheckUser-LXPROTO-Servidor"
