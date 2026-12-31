@@ -8,7 +8,7 @@ menu_hcr() {
         clear
         local hcr2_ind=" 🔴 "
         systemctl is-active --quiet hcr-server.service 2>/dev/null && hcr2_ind=" 🟢 "
-        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
             echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
             echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[INSTALAR HCR NATIVO]:-INSTALAR HCR NATIVO}               ${C_NEON_BLUE} ${C_RST}"
             echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"

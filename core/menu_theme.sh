@@ -545,7 +545,7 @@ vmt_legacy_screen() {
         fi
         rendered=$((rendered+1))
     done
-    if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┗ ┛; fi
+    if (( VMT_FRAME_WIDTH > 0 )) && [[ ${1:-} != --prompt ]]; then vmt_box_border ┗ ┛; fi
 }
 
 # Não capture stdin do usuário. As funções de desenho escrevem num descritor
@@ -561,7 +561,6 @@ vmt_prompt_read() {
     local __var=$1 __valor
     if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
         VMT_FRAME_WIDTH=$((VMT_COLS-1)); (( VMT_FRAME_WIDTH <= 68 )) || VMT_FRAME_WIDTH=68
-        vmt_box_border ┏ ┓
         vmt_box_prompt
         IFS= read -r __valor || return 1
     else
