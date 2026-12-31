@@ -117,10 +117,12 @@ vmt_protocol_choices() {
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    # Conte apenas as colunas visíveis: dois atalhos e três espaços.
-    cell=$(( (available-3)/2 ))
-    (( cell <= 36 )) || cell=36
-    (( cell >= left_width+prefix )) || cell=$((left_width+prefix))
+    # Duas colunas sempre que couberem: coluna esquerda no tamanho do maior
+    # rótulo dela; se a tela for estreita, ela encolhe (rótulo truncado).
+    cell=$((left_width+prefix))
+    if (( cell+2+right_width+prefix > available )); then
+        cell=$((available-2-right_width-prefix))
+    fi
     head=$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
         vmt_box_border ┣ ┫
@@ -128,11 +130,12 @@ vmt_protocol_choices() {
     else
         vmt_heading "$head"
     fi
-    if (( cell+right_width+prefix+3 <= available )); then
+    if (( cell >= prefix+10 )); then
         for (( i=1; i<=split; i++ )); do
             left=$i j=$(((i+split)%28))
-            printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
-            vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
+            rest=${labels[left]:0:cell-prefix}
+            printf -v padding '%*s' "$((cell-prefix-${#rest}))" ''
+            vmt_protocol_line "$(vmt_protocol_choice "$left" "$rest")$padding  $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
         for (( i=1; i<=28; i++ )); do
