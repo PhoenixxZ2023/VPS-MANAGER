@@ -84,7 +84,8 @@ hcr_turbo_install() (
     local unit=/etc/systemd/system/hcr-turbo.service
     local source="${1:-}" port="${2:-18880}" tmp unit_tmp='' arch binhash matched
     local ziphash=953cebf4d5af138cf258f2021f3577e565c00f51d971f84902f9d271f8955329
-    local url=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/HCR-TURBO-0.1.0-lab-Linux.zip
+    local url=https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/HCR-TURBO-0.1.0-lab-Linux.zip
+    local url_fallback=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/HCR-TURBO-0.1.0-lab-Linux.zip
     hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 1024 A 65535.' >&2; return 1; }
     if (( EUID != 0 )) || [[ ! -d /run/systemd/system ]]; then
         echo 'EXECUTE COMO ROOT EM UM SISTEMA COM SYSTEMD ATIVO.' >&2; return 1
@@ -115,7 +116,8 @@ hcr_turbo_install() (
             [[ -f $source ]] && cp -- "$source" "$tmp/pacote.zip" || return 1
         else
             echo 'BAIXANDO HCR TURBO 0.1.0 DO VPS-MANAGER...'
-            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/pacote.zip" "$url" || return 1
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/pacote.zip" "$url" ||
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/pacote.zip" "$url_fallback" || return 1
         fi
         if ! printf '%s  %s\n' "$ziphash" "$tmp/pacote.zip" | sha256sum --status -c -; then
             echo 'O SHA-256 DO ZIP NÃO CONFERE.' >&2; return 1

@@ -45,7 +45,8 @@ vmt_masterdns_lumex() (
         tmp=$(mktemp -d) || return 1
         trap 'rm -rf -- "$tmp"' EXIT
         wget -q --timeout=30 --tries=2 -O "$tmp/masterdns.py" "$base/masterdns.py" &&
-        wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch" &&
+        { wget -q --timeout=60 --tries=2 -O "$tmp/server" "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/masterdns-$arch" ||
+          wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch"; } &&
         printf '%s  %s\n' "$pyhash" "$tmp/masterdns.py" "$sha" "$tmp/server" | sha256sum --status -c - &&
         mkdir -p "$lib" /usr/local/sbin &&
         install -m 755 "$tmp/server" "$lib/.server.$$" &&

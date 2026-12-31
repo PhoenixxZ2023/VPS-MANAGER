@@ -6,7 +6,8 @@ set -euo pipefail
 
 INSTALL_DIR=/opt/slowdns-epro
 REPO_RAW=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/vendor/new-slow
-BINARY_URL="$REPO_RAW/slowdns"
+BINARY_URL="https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/new-slow-slowdns"
+BINARY_URL_FALLBACK="$REPO_RAW/slowdns"
 BINARY_SHA256=4a455c89e219cc7d045beaf425f3870a023056bbe593aeb9be55f2f2948f98b7
 
 INSTALL_SHA256=9fbba29251ea93e9c868bed0c5cc80ec667c74297c2c0a85633efce5472b7492
@@ -40,7 +41,8 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
 BUILD_DIR="$(mktemp -d /var/tmp/new-slow-build.XXXXXX)"
 trap 'rm -rf -- "$BUILD_DIR"' EXIT
 printf 'Baixando o slowdns do repositório público e verificando o SHA-256...\n'
-curl -fL --retry 3 "$BINARY_URL" -o "$BUILD_DIR/slowdns"
+curl -fL --retry 3 "$BINARY_URL" -o "$BUILD_DIR/slowdns" ||
+curl -fL --retry 3 "$BINARY_URL_FALLBACK" -o "$BUILD_DIR/slowdns"
 printf '%s  %s\n' "$BINARY_SHA256" "$BUILD_DIR/slowdns" | sha256sum -c -
 install -o root -g root -m 0755 "$BUILD_DIR/slowdns" "$INSTALL_DIR/slowdns"
 

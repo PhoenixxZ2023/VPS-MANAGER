@@ -108,7 +108,8 @@ hcr_turbo_install() (
     local unit=/etc/systemd/system/hcr-turbo.service
     local source="${1:-}" port="${2:-18880}" tmp unit_tmp='' arch binhash matched
     local ziphash=8690708429a1570d3c78f1c19268aad8d5c08b63c94e4fc170ca6686c8fe032c
-    local url=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/bin
+    local url=https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1
+    local url_fallback=https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-turbo/bin
     hcr_turbo_validate_port "$port" || { echo 'USE UMA PORTA DE 80 A 65535.' >&2; return 1; }
     if (( EUID != 0 )) || [[ ! -d /run/systemd/system ]]; then
         echo 'EXECUTE COMO ROOT EM UM SISTEMA COM SYSTEMD ATIVO.' >&2; return 1
@@ -145,7 +146,8 @@ hcr_turbo_install() (
             unzip -p "$tmp/pacote.zip" "$member" > "$tmp/hcr-turbo" || return 1
         else
             printf 'BAIXANDO O BINÁRIO ORIGINAL DO HCR FORJADO (%s)...\n' "$arch"
-            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url/hcr-server-linux-$arch" || return 1
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url/hcr-server-linux-$arch" ||
+            curl -fsSL --proto '=https' --max-time 90 --retry 1 --max-filesize 6000000 -o "$tmp/hcr-turbo" "$url_fallback/hcr-server-linux-$arch" || return 1
         fi
         printf '%s  %s\n' "$binhash" "$tmp/hcr-turbo" | sha256sum --status -c - || return 1
         mkdir -m0755 -- "$dest" || return 1

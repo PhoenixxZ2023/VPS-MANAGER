@@ -61,10 +61,11 @@ esac
 mkdir -p /etc/vps-manager/hcr
 systemctl stop hcr > /dev/null 2>&1
 
-wget -qO /etc/vps-manager/hcr/hcr-server "https://raw.githubusercontent.com/rogellevi/VPS-MANAGER/main/core/hcr-server"
+wget -qO /etc/vps-manager/hcr/hcr-server "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/hcr-server" ||
+wget -qO /etc/vps-manager/hcr/hcr-server "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/hcr-server"
 chmod +x /etc/vps-manager/hcr/hcr-server
 
-if grep -q "404: Not Found" /etc/vps-manager/hcr/hcr-server || [ ! -s /etc/vps-manager/hcr/hcr-server ]; then
+if grep -q "404: Not Found" /etc/vps-manager/hcr/hcr-server || [ ! -s /etc/vps-manager/hcr/hcr-server ] || ! printf '%s  %s\n' 68a66ed49750965680315a60ce05260cdbb77c2b86b3a80938844cb4855fa085 /etc/vps-manager/hcr/hcr-server | sha256sum --status -c - 2>/dev/null; then
     echo -e "\n${C_RED}[!] ${T[ERROR CRÍTICO: El archivo]:-ERROR CRÍTICO: El archivo} 'hcr-server' ${T[no fue encontrado en GitHub]:-no fue encontrado en GitHub}.${C_NC}"
     rm -f /etc/vps-manager/hcr/hcr-server
     read -p " ${T[Presiona Enter para cancelar la instalación]:-Presiona Enter para cancelar la instalación}..."
