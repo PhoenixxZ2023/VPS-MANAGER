@@ -205,38 +205,54 @@ EOF
 }
 
 status_tuneis(){
-  local svc estado
+  local svc estado rotulo
   for svc in vaydns slipstream soar; do
+    case "$svc" in
+      vaydns) rotulo='VAYDNS' ;; slipstream) rotulo='SLIPSTREAM' ;; soar) rotulo='SOAR' ;;
+    esac
     if [[ -e /etc/systemd/system/vps-manager-$svc.service ]]; then
       estado=$(systemctl is-active "vps-manager-$svc.service" 2>/dev/null || true)
-      printf '  %-12s %s\n' "$svc" "${estado:-desconhecido}"
+      printf '%s: %s\n' "$rotulo" "${estado:-desconhecido}"
     else
-      printf '  %-12s nao instalado\n' "$svc"
+      printf '%s: nao instalado\n' "$rotulo"
     fi
   done
 }
 
 menu_tuneis_dns(){
-  local opcao
+  local VMT_SCREEN=dns-tunnels VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0
+  local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
+  local opcao linha
   need_root || return 1
   while true; do
-    printf '\n==========================================\n'
-    printf '  TUNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)\n'
-    printf '==========================================\n'
-    status_tuneis
-    printf '\n  [01] Instalar VayDNS      (UDP/TCP 53)\n'
-    printf '  [02] Instalar Slipstream  (QUIC/UDP 4443)\n'
-    printf '  [03] Instalar Soar        (UDP 53)\n'
-    printf '  [00] Voltar\n\n'
-    read -r -p '  Digite a opcao: ' opcao || return 0
+    if declare -F vmt_init >/dev/null; then
+      if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then clear || :; fi
+      vmt_init
+      vmt_submenu_open
+      vmt_submenu_title 'TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)'
+      if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+      while IFS= read -r linha; do vmt_submenu_info "$linha"; done < <(status_tuneis)
+      vmt_submenu_choice 01 'INSTALAR VAYDNS (UDP/TCP 53)'
+      vmt_submenu_choice 02 'INSTALAR SLIPSTREAM (QUIC/UDP 4443)'
+      vmt_submenu_choice 03 'INSTALAR SOAR (UDP 53)'
+      vmt_submenu_choice 00 'VOLTAR'
+      vmt_prompt
+      IFS= read -r opcao || return 0
+      vmt_after_box_input
+    else
+      printf '\nTÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)\n'
+      status_tuneis
+      printf '\n[01] Instalar VayDNS\n[02] Instalar Slipstream\n[03] Instalar Soar\n[00] Voltar\n\n'
+      read -r -p 'Digite a opcao: ' opcao || return 0
+    fi
     case "$opcao" in
       1|01) install_vaydns || true ;;
       2|02) install_slipstream || true ;;
       3|03) install_soar || true ;;
       0|00) return 0 ;;
-      *) printf '  Opcao invalida.\n' ;;
+      *) printf 'Opcao invalida.\n' ;;
     esac
-    read -r -p '  Enter para continuar...' _ || return 0
+    read -r -p 'Enter para continuar...' _ || return 0
   done
 }
 
