@@ -645,7 +645,6 @@ $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || 
     fi
     done
 
-    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
 
     if ss -lnup 2>/dev/null | grep -q ":5667 " || systemctl is-active --quiet zivpn.service; then
     echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
@@ -658,9 +657,8 @@ $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || 
     echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
     fi
 
-    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
 )
-read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
+local _voltar; vmt_prompt_read _voltar || true
 }
 
 menu_bot() { bash "${VMT_PROGRAMS[xray/botvpsmanager.sh]}" "${VMT_PROGRAMS[xray/botvpsmanager.py]}" \
