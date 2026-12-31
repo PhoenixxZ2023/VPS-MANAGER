@@ -45,21 +45,27 @@ vmt_rule() {
     printf '%s%s%s\n' "${VMT_LINE:-$VMT_D}" "${sep// /─}" "$VMT_RESET"
 }
 
+# Titulo padrao de todos os menus: centralizado, azul, fundo branco total.
+vmt_title_bar() {
+    local titulo=$1 largura=$2 esq dir
+    (( ${#titulo} <= largura )) || titulo=${titulo:0:largura}
+    esq=$(( (largura-${#titulo}) / 2 )); dir=$(( largura-${#titulo}-esq ))
+    local cor=$'\e[1;34;47m' fim=$'\e[0m' texto
+    printf -v texto '%*s%s%*s' "$esq" '' "$titulo" "$dir" ''
+    printf '%s%s%s' "$cor" "$texto" "$fim"
+}
+
 vmt_header() {
     if [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]]; then
         local width=$((VMT_COLS - 4)) span title
         (( width > 72 )) && width=72
-        title="VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
         printf -v span '%*s' "$width" ''
         printf '%s╭%s╮%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
-        printf '%s│%s %s%s%s%*s%s│%s\n' "$VMT_LINE" "$VMT_RESET" "$VMT_A" "$title" "$VMT_RESET" \
-            "$((width - 1 - ${#title}))" '' "$VMT_LINE" "$VMT_RESET"
+        printf '%s│%s%s%s│%s\n' "$VMT_LINE" "$VMT_RESET" "$(vmt_title_bar "$1" "$width")" "$VMT_LINE" "$VMT_RESET"
         printf '%s╰%s╯%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
-        [[ ${VMT_SCREEN:-} == main ]] || printf ' %s%s%s\n' "$VMT_B$VMT_TEXT" "$1" "$VMT_RESET"
         return 0
     fi
-    printf '\n%sVPS-MANAGER%s  /  %s\n' "$VMT_A" "$VMT_RESET" "$(vmt_theme_name "$VMT_THEME")"
-    printf '%s%s%s\n' "$VMT_B" "$1" "$VMT_RESET"
+    printf '\n%s\n' "$(vmt_title_bar "$1" 60)"
     vmt_rule
 }
 
@@ -635,8 +641,7 @@ vmt_main_view() {
 
 vmt_submenu_title() {
     if (( VMT_FRAME_WIDTH > 0 )); then
-        vmt_submenu_row "VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")" '' "$VMT_A"
-        vmt_submenu_row "$1"
+        vmt_box_line "$(vmt_title_bar "$1" "$((VMT_FRAME_WIDTH-4))")"
     else
         vmt_header "$1"
     fi
