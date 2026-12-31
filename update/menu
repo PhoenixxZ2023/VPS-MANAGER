@@ -329,7 +329,7 @@ done
 instalar_badvpn() {
     # Menu oficial do badvpn-promax (Rust)
     local menu_rust=/usr/local/bin/badvpn-menu
-    if ! wget -q --timeout=20 --tries=2 -O "$menu_rust.tmp" "https://raw.githubusercontent.com/PhoenixxZ2023/badvpn-promax/master/menu.sh?t=$(date +%s)"; then
+    if ! wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$menu_rust.tmp" "https://api.github.com/repos/PhoenixxZ2023/badvpn-promax/contents/menu.sh?ref=master"; then
         echo "Falha ao baixar o menu BadVPN Rust." >&2
         read -rp "Pressione Enter para voltar..." _ || true
         return 1
