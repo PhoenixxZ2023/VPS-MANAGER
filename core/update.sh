@@ -33,5 +33,7 @@ if wget -qO "$panel_tmp" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MA
    chmod 0755 "$panel_tmp" && mv -f "$panel_tmp" /usr/local/bin/menussh; then
     exec /usr/local/bin/menussh
 fi
-echo "Falha ao atualizar o painel ou seus módulos." >&2
-exit 1
+echo -e "${C_RED}Falha ao atualizar o painel ou seus módulos.${C_NC}" >&2
+echo "Pode ser cache do GitHub: espere 2-3 minutos e tente a opcao 6 de novo." >&2
+read -rp "Pressione Enter para voltar ao menu..." _ || true
+exec /usr/local/bin/menussh
