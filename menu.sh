@@ -417,15 +417,15 @@ instalar_badvpn() {
         1)
             echo -e "${C_YELLOW}[+] ${T[Instalando dependencias]:-Instalando dependencias}...${C_RST}"
             apt update -y >/dev/null 2>&1
-            apt install -y cmake g++ make git screen >/dev/null 2>&1
-            
+            apt install -y build-essential git curl >/dev/null 2>&1
+            command -v cargo >/dev/null 2>&1 || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y >/dev/null 2>&1; }
+            [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
             cd /tmp
-            rm -rf badvpn badvpn-build
-            git clone https://github.com/ambrop72/badvpn.git >/dev/null 2>&1
-            mkdir -p badvpn-build
-            cd badvpn-build
-            cmake ../badvpn -DBUILD_NOTHING_BY_DEFAULT=1 -DBUILD_UDPGW=1 >/dev/null 2>&1
-            make install >/dev/null 2>&1
+            rm -rf badvpn-promax
+            git clone https://github.com/PhoenixxZ2023/badvpn-promax.git >/dev/null 2>&1
+            cd badvpn-promax
+            cargo build --release >/dev/null 2>&1
+            install -m 0755 target/release/badvpn-udpgw /usr/local/bin/badvpn-udpgw
 
             echo -e "${C_YELLOW}[+] ${T[Configurando servicios para los 3 puertos]:-Configurando servicios para los 3 puertos}...${C_RST}"
             
@@ -436,8 +436,9 @@ Description=BadVPN UDPGW Port $port
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/badvpn-udpgw --listen-addr 127.0.0.1:$port --max-clients 500 --max-connections-for-client 20
+ExecStart=/usr/local/bin/badvpn-udpgw --listen-addr 127.0.0.1:$port --max-clients 10000 --max-connections-for-client 10
 Restart=always
+LimitNOFILE=120000
 RestartSec=3
 
 [Install]
