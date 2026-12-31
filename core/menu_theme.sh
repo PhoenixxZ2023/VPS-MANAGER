@@ -648,6 +648,7 @@ vmt_main_view() {
 vmt_submenu_title() {
     if (( VMT_FRAME_WIDTH > 0 )); then
         vmt_box_line "$(vmt_title_bar "$1" "$((VMT_FRAME_WIDTH-4))")"
+        vmt_box_border ┣ ┫
     else
         vmt_header "$1"
     fi
