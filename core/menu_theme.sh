@@ -481,7 +481,7 @@ vmt_plain() {
 }
 
 vmt_submenu_choice() {
-    local num=$1 label=$2 style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
+    local num=$1 label=${2^^} style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
     if [[ ${VMT_PROTOCOL_SCREEN:-0} == 1 ]]; then
         [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
         vmt_main_marker num_mark "$((10#$num))" "$yellow"
@@ -499,7 +499,7 @@ vmt_submenu_choice() {
 # O prompt e o case continuam no shell original, fora deste renderizador.
 vmt_legacy_screen() {
     local VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 row plain opts='^(\[([0-9]{1,2})\]|([0-9]{1,2})(\.| +➔))[[:blank:]]*(.*)$'
-    local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0
+    local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0 opcoes=0
     if [[ ${VMT_PROTOCOL_SCREEN:-0} != 1 ]] &&
        { [[ $VMT_THEME != ciano && ${1:-} != --frame ]] || (( VMT_COLS < 32 )); }; then
         cat
@@ -532,6 +532,8 @@ vmt_legacy_screen() {
             vmt_box_line "$(vmt_title_bar "$plain" "$((VMT_FRAME_WIDTH-4))")"
             vmt_box_border ┣ ┫
         elif [[ $plain =~ $opts ]]; then
+            if (( ! opcoes && rendered > 1 && VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+            opcoes=1
             num=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} label=${BASH_REMATCH[5]}
             case ${label^^} in
                 *DESINSTALAR*|*ELIMINAR*|*REMOVER*|*UNINSTALL*|*DELETE*) style=$VMT_WARN ;;
@@ -541,7 +543,7 @@ vmt_legacy_screen() {
             if (( VMT_FRAME_WIDTH > 0 )); then vmt_submenu_row "$plain" '' "$style"
             else printf ' %s%s%s\n' "$style" "$plain" "$VMT_RESET"; fi
         fi
-        rendered=1
+        rendered=$((rendered+1))
     done
     if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┗ ┛; fi
 }
