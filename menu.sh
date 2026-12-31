@@ -39,7 +39,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-1e7441c8480c870811f0abdcc61269e5a0e3c4d7749a2e70faf8068f754c1c6f menu_theme.sh
+31dc9ff2e9d12b7f8aaf7a371419dcc5de88d3184c37a020e5a1fc5f4de614d5 menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 4c7293110ebee3c27deec0df52237f17ad98ea2ef10138f7b5344677d5f6ab73 menu_lxproto_checkuser.sh
 cf84add3d0eff854ae0c06405773bbf56a4ba2baa14c11d7cfeeb6c374ab8e74 menu_protocolos.sh
@@ -256,7 +256,7 @@ H_OPT12="🚫 Bloqueo de Torrents"
 H_OPT0="🔙 Volver al Menú Principal"
 H_SEL="Seleccione una opción: "
 fi
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          ${H_TITLE}             ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -316,7 +316,7 @@ instalar_idioma_pt() {
 
 menu_idioma() {
 clear
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}   🌐 SELECIONE O IDIOMA / LANGUAGE            ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -367,7 +367,7 @@ done
 menu_revendedores() {
 while true; do
 clear
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🤝 ${T[GESTIÓN DE REVENDEDORES (BOT]:-GESTIÓN DE REVENDEDORES (BOT})     ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -396,7 +396,7 @@ done
 # ==========================================
 instalar_badvpn() {
     clear
-    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+    $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
         echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
         echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      🎮 ${T[INSTALADOR BADVPN (3 PUERTOS]:-INSTALADOR BADVPN (3 PUERTOS})        ${C_NEON_BLUE} ${C_RST}"
         echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -410,7 +410,7 @@ instalar_badvpn() {
         echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
         echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
     )
-    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " badvpn_opt || return 0
+    vmt_prompt_read badvpn_opt || return 0
     if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice badvpn_opt; fi
 
     case $badvpn_opt in
@@ -481,7 +481,7 @@ systemctl is-active --quiet onlineapp.service 2>/dev/null && is_running=1
 [ "$is_running" -eq 0 ] && [ "$(screen -ls 2>/dev/null | grep -c 'onlineapp')" -gt 0 ] && is_running=1
 
 local IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          📱 ${T[GESTIÓN DE ONLINE APP]:-GESTIÓN DE ONLINE APP}             ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -499,7 +499,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt_app || return 0
+vmt_prompt_read opt_app || return 0
 if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opt_app; fi
 case $opt_app in
 1)
@@ -630,7 +630,7 @@ if [ -f /etc/autostart ]; then
     chk_add_puerto "$(grep -oE "4gcheck\.py [0-9]+" /etc/autostart 2>/dev/null | awk '{print $2}' | head -1)" "CheckUser Conecta4G"
 fi
 
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🔍 ${T[ESTADO DE PUERTOS Y SERVICIOS]:-ESTADO DE PUERTOS Y SERVICIOS}     ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"

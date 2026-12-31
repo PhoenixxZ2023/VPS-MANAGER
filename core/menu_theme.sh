@@ -476,7 +476,7 @@ vmt_submenu_row() {
 }
 
 vmt_sem_emoji() {
-    printf '%s' "$1" | perl -CS -pe 's/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]//g'
+    printf '%s' "$1" | perl -CS -pe 's/[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{25A0}-\x{25FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}]//g'
 }
 
 vmt_plain() {
