@@ -513,7 +513,7 @@ vmt_legacy_screen() {
         case "$plain" in
             ''|[╔╚╭╰┏┗]*[╗╝╮╯┓┛]) continue ;;
         esac
-        if [[ $plain =~ $bar ]]; then pending=$rendered; continue; fi
+        if [[ $plain =~ $bar ]]; then (( rendered > 1 )) && pending=1; continue; fi
         while [[ $plain =~ $boundary ]]; do
             plain=${plain#${BASH_REMATCH[0]}}
             plain=${plain%${BASH_REMATCH[0]}}
@@ -554,6 +554,20 @@ vmt_draw_legacy() {
     local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
     vmt_init
     vmt_legacy_screen "$@"
+}
+
+# Prompt padrao dentro da moldura para submenus legados.
+vmt_prompt_read() {
+    local __var=$1 __valor
+    if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
+        VMT_FRAME_WIDTH=$((VMT_COLS-1)); (( VMT_FRAME_WIDTH <= 68 )) || VMT_FRAME_WIDTH=68
+        vmt_box_border ┏ ┓
+        vmt_box_prompt
+        IFS= read -r __valor || return 1
+    else
+        read -rp "Opção: " __valor || return 1
+    fi
+    printf -v "$__var" '%s' "$__valor"
 }
 
 vmt_normalize_choice() {

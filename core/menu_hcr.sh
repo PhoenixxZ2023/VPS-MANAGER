@@ -20,7 +20,7 @@ menu_hcr() {
             echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
             echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
         )
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr_opt || return 0
+        vmt_prompt_read hcr_opt || return 0
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hcr_opt; fi
         case $hcr_opt in
             1) clear; vmt_run_program hcr.sh ;;
