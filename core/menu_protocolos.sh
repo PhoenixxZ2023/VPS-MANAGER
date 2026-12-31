@@ -99,19 +99,19 @@ vmt_protocol_choice() {
 }
 
 vmt_protocol_choices() {
-    local i j left split=13 left_width=0 right_width=0 n cell padding head row rest cut
+    local i j left split=14 left_width=0 right_width=0 n cell padding head row rest cut
     local -a labels=(
         "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER XRAY2026' 'OPENVPN'
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS' 'TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)' 'LXPROTO (PAYLOAD/SSL/BHTTP)'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
-    # 01–13 à esquerda; 14–25 e, por último, 00 à direita.
+    # 01–14 à esquerda; 15–27 e, por último, 00 à direita.
     for (( i=1; i<=split; i++ )); do
-        left=$i j=$(((i+split)%26))
+        left=$i j=$(((i+split)%28))
         n=${#labels[left]}
         (( left_width >= n )) || left_width=$n
         n=${#labels[j]}
@@ -130,13 +130,13 @@ vmt_protocol_choices() {
     fi
     if (( cell+right_width+prefix+3 <= available )); then
         for (( i=1; i<=split; i++ )); do
-            left=$i j=$(((i+split)%26))
+            left=$i j=$(((i+split)%28))
             printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
             vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
-        for (( i=1; i<=26; i++ )); do
-            left=$((i%26))
+        for (( i=1; i<=28; i++ )); do
+            left=$((i%28))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -150,8 +150,6 @@ vmt_protocol_choices() {
             vmt_protocol_line "$row$VMT_B$VMT_TEXT$rest$VMT_RESET"
         done
     fi
-    vmt_protocol_line "$(vmt_protocol_choice 26 'TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)')"
-    vmt_protocol_line "$(vmt_protocol_choice 27 'LXPROTO (PAYLOAD/SSL/BHTTP)')"
 }
 
 vmt_protocol_box_status() {
