@@ -12,7 +12,7 @@ class DnsTunnelsMenuTest(unittest.TestCase):
 
     def test_protocol_menu_entry_and_dispatch(self):
         menu = (ROOT / "core/menu_protocolos.sh").read_text()
-        self.assertIn("TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)", menu)
+        self.assertIn("TÚNEIS DNS (VAYDNS/SOAR)", menu)
         self.assertIn("26) vmt_run_program dns-tunnels/menu.sh", menu)
 
     def test_upstream_revisions_are_pinned(self):
