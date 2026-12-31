@@ -175,8 +175,7 @@ if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
     VMT_FRAME_WIDTH=$((VMT_COLS-1))
     (( VMT_FRAME_WIDTH <= 72 )) || VMT_FRAME_WIDTH=72
     vmt_box_border ┏ ┓
-    vmt_box_line "${VMT_A}VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
-    vmt_box_line "$VMT_B$VMT_TEXT$title"
+    vmt_box_line "$(vmt_title_bar "$title" "$((VMT_FRAME_WIDTH-4))")"
 else
     vmt_header "$title"
 fi
