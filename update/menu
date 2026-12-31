@@ -723,7 +723,20 @@ read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
 menu_bot() { bash "${VMT_PROGRAMS[xray/botvpsmanager.sh]}" "${VMT_PROGRAMS[xray/botvpsmanager.py]}" \
     "${VMT_PROGRAMS[xray/provision]}" "${VMT_PROGRAMS[xray/xray_accounts.py]}" "${VMT_PROGRAMS[menu_theme.sh]}"; }
 menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; vmt_run_program domain.sh; }
-menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
+menu_update() {
+    clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"
+    # Busca o atualizador novo da main (sem cache): o update.sh local pode
+    # estar defasado e era isso que fazia a opcao 6 nao atualizar.
+    local tmp base="${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}"
+    tmp=$(mktemp) || { bash /etc/vps-manager/core/update.sh; return; }
+    if wget -q --timeout=20 --tries=2 -O "$tmp" "$base/core/update.sh?t=$(date +%s)" && bash -n "$tmp"; then
+        install -m 0755 "$tmp" /etc/vps-manager/core/update.sh 2>/dev/null || true
+        bash "$tmp"
+    else
+        bash /etc/vps-manager/core/update.sh
+    fi
+    rm -f "$tmp"
+}
 menu_firewall() { vps_firewall_menu; }
 menu_swap() { clear; echo -e "${C_YELLOW}[+] ${T[Descargando Gestor de Memoria Virtual]:-Descargando Gestor de Memoria Virtual}...${C_RST}"; vmt_run_program swapmemory.sh; }
 menu_autostart() {
