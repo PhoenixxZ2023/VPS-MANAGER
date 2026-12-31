@@ -14,7 +14,12 @@ carregar_modulos() {
             if [[ -n "$origem" && -f "$origem/core/$arquivo" ]]; then
                 cp "$origem/core/$arquivo" "$temporario" || { rm -f "$temporario"; return 1; }
             else
-                wget -q --timeout=20 --tries=2 -O "$temporario" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/$arquivo?t=$(date +%s)" || { rm -f "$temporario"; return 1; }
+                wget -q --timeout=20 --tries=2 -O "$temporario" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/$arquivo?t=$(date +%s)" || true
+                # Cache do raw pode servir arquivo velho: se o hash nao bater,
+                # busca pela API do GitHub, que nao tem esse cache.
+                if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - 2>/dev/null; then
+                    wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$temporario" "https://api.github.com/repos/PhoenixxZ2023/VPS-MANAGER/contents/core/$arquivo?ref=main" || { rm -f "$temporario"; return 1; }
+                fi
             fi
             if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != *.patch && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
                 rm -f "$temporario"
