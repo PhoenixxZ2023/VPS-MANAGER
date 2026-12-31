@@ -27,29 +27,27 @@ function check_installed() { [[ -x "$BIN" ]]; }
 # ==================== INSTALAÇÃO ====================
 function install_badvpn() {
     banner
-    echo -e "\e[1;33m1/4 INSTALANDO DEPENDÊNCIAS DO SISTEMA...\e[0m"
-    apt update -y && apt install -y build-essential git curl python3 python3-pip net-tools lsof >/dev/null 2>&1
+    echo -e "\e[1;33m1/3 INSTALANDO DEPENDENCIAS...\e[0m"
+    apt update -y >/dev/null 2>&1
+    apt install -y curl python3 python3-pip net-tools lsof >/dev/null 2>&1
     pip3 install flask psutil --break-system-packages >/dev/null 2>&1
-
-    echo -e "\e[1;33m2/4 INSTALANDO COMPILADOR RUST (CARGO)...\e[0m"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y >/dev/null 2>&1
-    source "$HOME/.cargo/env"
-
-    echo -e "\e[1;33m3/4 BAIXANDO E COMPILANDO BADVPN PRO (PODE DEMORAR UNS MINUTOS)...\e[0m"
-    cd /opt
-    rm -rf badvpn-promax
-    git clone $REPO_URL >/dev/null 2>&1
-    cd badvpn-promax
-    cargo build --release >/dev/null 2>&1
-    cp target/release/badvpn-udpgw $BIN
-    chmod +x $BIN
-
-    echo -e "\e[1;33m4/4 CONFIGURANDO DASHBOARD...\e[0m"
-    cp dashboard.py $DASHBOARD
-    chmod +x $DASHBOARD
-
-    echo -e "\e[1;32m✔ INSTALAÇÃO DO BADVPN PRO CONCLUÍDA COM SUCESSO!\e[0m"
-    log "BADVPN RUST INSTALADO VIA PHOENIXXZ2023"
+    echo -e "\e[1;33m2/3 BAIXANDO BINARIO PRONTO...\e[0m"
+    if wget -q --timeout=30 -O "$BIN.tmp" "https://github.com/PhoenixxZ2023/badvpn-promax/releases/download/binario/badvpn-udpgw-linux-amd64" && [[ -s "$BIN.tmp" ]]; then
+        install -m 0755 "$BIN.tmp" "$BIN"; rm -f "$BIN.tmp"
+        wget -q --timeout=30 -O "$DASHBOARD" "https://github.com/PhoenixxZ2023/badvpn-promax/releases/download/binario/dashboard.py" || true
+    else
+        echo -e "\e[1;33mBINARIO INDISPONIVEL, COMPILANDO (DEMORA)...\e[0m"
+        apt install -y build-essential git >/dev/null 2>&1
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y >/dev/null 2>&1
+        source "$HOME/.cargo/env"
+        cd /opt; rm -rf badvpn-promax; git clone $REPO_URL >/dev/null 2>&1; cd badvpn-promax
+        cargo build --release >/dev/null 2>&1
+        cp target/release/badvpn-udpgw $BIN; chmod +x $BIN
+        cp dashboard.py $DASHBOARD
+    fi
+    chmod +x $DASHBOARD 2>/dev/null
+    echo -e "\e[1;32mINSTALACAO DO BADVPN PRO CONCLUIDA!\e[0m"
+    log "BADVPN RUST INSTALADO"
 }
 
 # ==================== GESTÃO DE PORTAS ====================
