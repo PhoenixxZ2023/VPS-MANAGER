@@ -203,3 +203,43 @@ EOF
   systemctl enable --now vps-manager-soar.service
   trap - RETURN; rm -rf "$tmp"
 }
+
+status_tuneis(){
+  local svc estado
+  for svc in vaydns slipstream soar; do
+    if [[ -e /etc/systemd/system/vps-manager-$svc.service ]]; then
+      estado=$(systemctl is-active "vps-manager-$svc.service" 2>/dev/null || true)
+      printf '  %-12s %s\n' "$svc" "${estado:-desconhecido}"
+    else
+      printf '  %-12s nao instalado\n' "$svc"
+    fi
+  done
+}
+
+menu_tuneis_dns(){
+  local opcao
+  need_root || return 1
+  while true; do
+    printf '\n==========================================\n'
+    printf '  TUNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)\n'
+    printf '==========================================\n'
+    status_tuneis
+    printf '\n  [01] Instalar VayDNS      (UDP/TCP 53)\n'
+    printf '  [02] Instalar Slipstream  (QUIC/UDP 4443)\n'
+    printf '  [03] Instalar Soar        (UDP 53)\n'
+    printf '  [00] Voltar\n\n'
+    read -r -p '  Digite a opcao: ' opcao || return 0
+    case "$opcao" in
+      1|01) install_vaydns || true ;;
+      2|02) install_slipstream || true ;;
+      3|03) install_soar || true ;;
+      0|00) return 0 ;;
+      *) printf '  Opcao invalida.\n' ;;
+    esac
+    read -r -p '  Enter para continuar...' _ || return 0
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  menu_tuneis_dns
+fi
