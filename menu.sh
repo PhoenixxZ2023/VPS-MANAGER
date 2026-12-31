@@ -671,7 +671,7 @@ menu_update() {
     # estar defasado e era isso que fazia a opcao 6 nao atualizar.
     local tmp base="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main"
     tmp=$(mktemp) || { bash /etc/vps-manager/core/update.sh; return; }
-    if wget -q --timeout=20 --tries=2 -O "$tmp" "$base/core/update.sh?t=$(date +%s)" && bash -n "$tmp"; then
+    if { wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$tmp" "https://api.github.com/repos/PhoenixxZ2023/VPS-MANAGER/contents/core/update.sh?ref=main" || wget -q --timeout=20 --tries=2 -O "$tmp" "$base/core/update.sh?t=$(date +%s)"; } && bash -n "$tmp"; then
         install -m 0755 "$tmp" /etc/vps-manager/core/update.sh 2>/dev/null || true
         bash "$tmp"
     else
