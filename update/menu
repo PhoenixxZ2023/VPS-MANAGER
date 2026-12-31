@@ -727,7 +727,7 @@ menu_update() {
     clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"
     # Busca o atualizador novo da main (sem cache): o update.sh local pode
     # estar defasado e era isso que fazia a opcao 6 nao atualizar.
-    local tmp base="${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}"
+    local tmp base="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main"
     tmp=$(mktemp) || { bash /etc/vps-manager/core/update.sh; return; }
     if wget -q --timeout=20 --tries=2 -O "$tmp" "$base/core/update.sh?t=$(date +%s)" && bash -n "$tmp"; then
         install -m 0755 "$tmp" /etc/vps-manager/core/update.sh 2>/dev/null || true
