@@ -353,7 +353,12 @@ vmt_services() {
     vmt_service 'TURBO MULTIPROXY' turbo-multiproxy.service
     vmt_service 'BTUN COMPLETO' vps-btun-core.service vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service
     vmt_service 'WSPROXY' wsproxy.service
-    vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service
+    vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service badvpn-turbo-7100.service badvpn-turbo-7200.service badvpn-turbo-7300.service
+    vmt_service 'LXPROTO' lxproto.service
+    vmt_service 'SLOWDNS' slowdns.service vps-slowdns.service vps-manager-slowdns.service lxproto-slowdns.service
+    vmt_service 'FAST DNS' fast-dns.service vps-fast-dns.service
+    vmt_service 'MASTERDNS' masterdns.service
+    vmt_service 'TUNEIS DNS' vps-manager-vaydns.service vps-manager-slipstream.service vps-manager-soar.service
 }
 
 vmt_clean_label() {
