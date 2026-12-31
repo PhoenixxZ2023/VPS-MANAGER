@@ -541,7 +541,9 @@ vmt_legacy_screen() {
             pending=0
         fi
         style=$VMT_B$VMT_TEXT
-        if [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
+        if [[ $plain == *INATIVO* || $plain == *INACTIVO* ]]; then style=$VMT_WARN
+        elif [[ $plain == *ATIVO* || $plain == *ACTIVO* ]]; then style=$'\e[1;92m'
+        elif [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
         elif (( ! rendered )); then style=$VMT_A; fi
         if (( ! rendered )) && (( VMT_FRAME_WIDTH > 0 )) && [[ ! $plain =~ $opts ]]; then
             # Primeira linha de qualquer submenu legado: titulo padrao.
