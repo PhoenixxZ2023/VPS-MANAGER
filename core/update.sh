@@ -27,7 +27,7 @@ echo -e "${C_CYAN}================================================${C_NC}"
 echo -e "${C_YELLOW}[+] ${T[Buscando actualizaciones en GitHub]:-Buscando actualizaciones en GitHub}...${C_NC}"
 panel_tmp=$(mktemp /usr/local/bin/.menussh.XXXXXX) || exit 1
 trap 'rm -f "$panel_tmp"' EXIT
-if wget -qO "$panel_tmp" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/update/menu" &&
+if wget -qO "$panel_tmp" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/update/menu?t=$(date +%s)" &&
    grep -q '^carregar_modulos()' "$panel_tmp" &&
    bash -n "$panel_tmp" && bash "$panel_tmp" --preparar-modulos &&
    chmod 0755 "$panel_tmp" && mv -f "$panel_tmp" /usr/local/bin/menussh; then
