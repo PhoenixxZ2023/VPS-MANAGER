@@ -476,7 +476,7 @@ vmt_submenu_row() {
 }
 
 vmt_sem_emoji() {
-    printf '%s' "$1" | LC_ALL=C sed 's/[\360-\364][\200-\277][\200-\277][\200-\277]//g'
+    printf '%s' "$1" | perl -CS -pe 's/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]//g'
 }
 
 vmt_plain() {
