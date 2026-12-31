@@ -187,7 +187,10 @@ vmt_snapshot() {
         vps-btun-ssh-bhttp.service vps-btun-ssh-xhttp.service vps-btun-core.service
         vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service btun-bhttp2.service
         xray.service turbo-multiproxy.service wsproxy.service vps-ssh-ws.service
-        badvpn-7100.service badvpn-7200.service badvpn-7300.service dropbear.service stunnel4.service
+        badvpn-7100.service badvpn-7200.service badvpn-7300.service badvpn-turbo-7100.service badvpn-turbo-7200.service badvpn-turbo-7300.service dropbear.service stunnel4.service
+        lxproto.service slowdns.service vps-slowdns.service vps-manager-slowdns.service lxproto-slowdns.service
+        fast-dns.service vps-fast-dns.service masterdns.service
+        vps-manager-vaydns.service vps-manager-slipstream.service vps-manager-soar.service
     )
     out=$(LC_ALL=C timeout 2s systemctl show --no-pager -p Id -p Names -p ActiveState -p MainPID "${units[@]}" 2>/dev/null) || :
     while IFS='=' read -r key value; do
