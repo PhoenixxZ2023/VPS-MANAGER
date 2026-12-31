@@ -1,4 +1,5 @@
 import hashlib
+import re
 import os
 import pty
 import select
@@ -28,7 +29,7 @@ class FastDnsTest(unittest.TestCase):
                 r = bash('source core/menu_protocolos.sh; VMT_COLS=$1; vmt_protocol_choices', str(cols))
                 self.assertEqual(r.returncode, 0, r.stderr)
                 for label in ("[05] . SLOWDNS / DNSTT", "[21] . BTUN COMPLETO", "[22] . FAST DNS"):
-                    self.assertEqual(r.stdout.count(label), 1)
+                    self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).count(label), 1)
 
     def test_dispatch(self):
         r = bash('''
