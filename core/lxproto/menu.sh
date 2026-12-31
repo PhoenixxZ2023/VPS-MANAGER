@@ -141,9 +141,9 @@ lxproto_menu() {
         vmt_submenu_open
         vmt_submenu_title 'LXPROTO (PAYLOAD/SSL/BHTTP)'
         if systemctl is-active --quiet lxproto.service 2>/dev/null; then
-            vmt_submenu_info "STATUS: \e[1;92mATIVO\e[0m · $(lxproto_installed_version) · payload 80 · SSL 443 · BHTTP 7080"
+            vmt_submenu_info "STATUS: "$'\e[1;92m'"ATIVO"$'\e[0m'" · $(lxproto_installed_version) · payload 80 · SSL 443 · BHTTP 7080"
         else
-            vmt_submenu_info "STATUS: \e[1;91mPARADO\e[0m · $(lxproto_installed_version)"
+            vmt_submenu_info "STATUS: "$'\e[1;91m'"PARADO"$'\e[0m'" · $(lxproto_installed_version)"
         fi
         if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
         vmt_submenu_choice 01 'INSTALAR / ATUALIZAR LXPROTO'
