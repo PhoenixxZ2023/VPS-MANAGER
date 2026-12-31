@@ -398,8 +398,8 @@ vmt_after_box_input() {
 # A numeração deste renderizador é exclusiva do menu principal.
 vmt_main_marker() {
     # Padrao de todos os menus: numero azul ciano, colchetes amarelos.
-    local destination=$1 number=$2 yellow=$3 digits=$'\e[1;36m'
-    [[ -z $VMT_WARN ]] || digits=$'\e[1;36m'
+    local destination=$1 number=$2 yellow=$3 digits=$'\e[1;96m'
+    [[ -z $VMT_WARN ]] || digits=$'\e[1;96m'
     printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
 }
 
