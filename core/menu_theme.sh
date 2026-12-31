@@ -567,7 +567,8 @@ vmt_main_ciano() {
     tag=$(vmt_theme_name ciano)
     printf -v pad '%*s' "$((VMT_FRAME_WIDTH-4-${#bar}-${#tag}))" ''
     # Nome azul com fundo branco no topo.
-    vmt_box_line "$'\e[1;34;47m'$bar$'\e[0m'$pad$VMT_A$tag"
+    local bar_cor=$'\e[1;34;47m'"$bar"$'\e[0m'
+    vmt_box_line "$bar_cor$pad$VMT_A$tag"
     vmt_box_border ┣ ┫
     vmt_box_line "${VMT_A}VPS-MANAGER"
     overview=$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')
