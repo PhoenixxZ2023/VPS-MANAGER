@@ -397,12 +397,10 @@ vmt_after_box_input() {
 
 # A numeração deste renderizador é exclusiva do menu principal.
 vmt_main_marker() {
-    local destination=$1 number=$2 yellow=$3 digits=$VMT_WARN
-    if [[ $number == 99 ]]; then
-        printf -v "$destination" '%s[%02d]%s' "$yellow" "$number" "$VMT_RESET"
-    else
-        printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
-    fi
+    # Padrao de todos os menus: numero azul ciano, colchetes amarelos.
+    local destination=$1 number=$2 yellow=$3 digits=$'\e[1;36m'
+    [[ -z $VMT_WARN ]] || digits=$'\e[1;36m'
+    printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
 }
 
 vmt_main_options() {
