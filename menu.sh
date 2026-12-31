@@ -31,7 +31,7 @@ carregar_modulos() {
         case "$arquivo" in
             checkuser_https.py) VMT_PROGRAMS["$arquivo"]=$destino ;;
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|router/gerenciar.sh|dns-tunnels/menu.sh|dns-tunnels/patches/soar-ssh-only.patch|lxproto/menu.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|router/gerenciar.sh|dns-tunnels/menu.sh|dns-tunnels/patches/soar-ssh-only.patch|lxproto/menu.sh|badvpn-rust/menu.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -82,6 +82,7 @@ c403be39885ef1cef1fe85ea27b771f0afc5a84d4ab876156d3e4f2410f5b03b bhttp_menu_ui.s
 bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmanager.py
 2efb86f3d53207dc9a159c799bf14278e40e84969d153b9dce7934b8a9fb631f xray/provision
 34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433 xray/xray_accounts.py
+40d66e0b65cf36588d61117aef2a6179468fbf6c7a73740ed2e63bfd7f4c8851 badvpn-rust/menu.sh
 MODULOS
 }
 vmt_diagnostico_local() {
@@ -395,16 +396,13 @@ done
 # INSTALADOR BADVPN (3 PUERTOS)
 # ==========================================
 instalar_badvpn() {
-    # Menu oficial do badvpn-promax (Rust)
-    local menu_rust=/usr/local/bin/badvpn-menu
-    if ! wget -q --timeout=20 --tries=2 -O "$menu_rust.tmp" "https://raw.githubusercontent.com/PhoenixxZ2023/badvpn-promax/master/menu.sh?t=$(date +%s)" \
-        && ! wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$menu_rust.tmp" "https://api.github.com/repos/PhoenixxZ2023/badvpn-promax/contents/menu.sh?ref=master"; then
-        echo "Falha ao baixar o menu BadVPN Rust." >&2
+    # Menu BadVPN Rust dentro do VPS-MANAGER (modulo local, sem download)
+    local menu_rust="${VMT_PROGRAMS[badvpn-rust/menu.sh]:-}"
+    if [[ -z "$menu_rust" || ! -f "$menu_rust" ]]; then
+        echo "Menu BadVPN Rust nao encontrado. Atualize o script (opcao 6)." >&2
         read -rp "Pressione Enter para voltar..." _ || true
         return 1
     fi
-    install -m 0755 "$menu_rust.tmp" "$menu_rust"
-    rm -f "$menu_rust.tmp"
     bash "$menu_rust"
 }
 
