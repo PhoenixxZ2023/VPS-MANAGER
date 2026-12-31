@@ -150,6 +150,7 @@ vmt_protocol_choices() {
         done
     fi
     vmt_protocol_line "$(vmt_protocol_choice 26 'TÚNEIS DNS (VAYDNS / SLIPSTREAM / SOAR)')"
+    vmt_protocol_line "$(vmt_protocol_choice 27 'LXPROTO (PAYLOAD/SSL/BHTTP)')"
 }
 
 vmt_protocol_box_status() {
@@ -218,6 +219,7 @@ case $hopt in
 25) vmt_router_lumex || read -rp "Falha ao abrir o roteador. Enter para voltar" ;;
 24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
 26) vmt_run_program dns-tunnels/menu.sh || read -rp "Falha ao abrir Túneis DNS. Enter para voltar" ;;
+27) vmt_run_program lxproto/menu.sh || read -rp "Falha ao abrir o LXProto. Enter para voltar" ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
