@@ -328,7 +328,7 @@ vmt_connections() {
         return 0
     fi
     if (( VMT_LOCAL_PORT )); then
-        legend=$(vmt_lang '* só local' '* solo local' '* loopback only')
+        legend=''
     fi
     if (( VMT_UNKNOWN_PORT )); then
         local unknown
