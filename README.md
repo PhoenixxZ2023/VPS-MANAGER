@@ -136,6 +136,7 @@ A opção **2** do menu principal abre o gerenciador de instalações e protocol
 | 2 → 16 | TURBO MULTIPROXY | Compartilhar uma porta pública entre HCR, BHTTP, WebSocket, XHTTP e SSH_XHTTP. |
 | 2 → 17 | HAProxy + Xray | Administrar o encaminhamento avançado e consultar as rotas. |
 | 2 → 18 | BHTTP v2 nativo (BTUN) | Instalar e gerenciar o servidor compatível com o perfil SSH BHTTP v2 do LumeX. |
+| 2 → 27 | LXProto (Payload/SSL/BHTTP) | Instalar/atualizar da release oficial PhoenixxZ2023/LXProto (SHA-256 verificado), iniciar/parar/reiniciar, status/logs e remover. Payload 80, SSL 443, BHTTP 7080. |
 
 ## Contas SSH, Xray e Telegram
 
