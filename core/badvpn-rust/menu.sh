@@ -25,29 +25,41 @@ function check_root() {
 function check_installed() { [[ -x "$BIN" ]]; }
 
 # ==================== INSTALAÇÃO ====================
+function baixar() { # baixar URL DESTINO
+    if command -v curl >/dev/null 2>&1; then curl -fsSL --max-time 60 -o "$2" "$1";
+    elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 -O "$2" "$1";
+    else return 1; fi
+}
+
 function install_badvpn() {
     banner
-    echo -e "\e[1;33m1/3 INSTALANDO DEPENDENCIAS...\e[0m"
-    apt update -y >/dev/null 2>&1
-    apt install -y curl python3 python3-pip net-tools lsof >/dev/null 2>&1
-    pip3 install flask psutil --break-system-packages >/dev/null 2>&1
-    echo -e "\e[1;33m2/3 BAIXANDO BINARIO PRONTO...\e[0m"
-    if wget -q --timeout=30 -O "$BIN.tmp" "https://github.com/PhoenixxZ2023/badvpn-promax/releases/download/binario/badvpn-udpgw-linux-amd64" && [[ -s "$BIN.tmp" ]]; then
-        install -m 0755 "$BIN.tmp" "$BIN"; rm -f "$BIN.tmp"
-        wget -q --timeout=30 -O "$DASHBOARD" "https://github.com/PhoenixxZ2023/badvpn-promax/releases/download/binario/dashboard.py" || true
+    local arch; arch=$(uname -m)
+    local base="https://github.com/PhoenixxZ2023/badvpn-promax/releases/download/binario"
+    # Caminho rapido: binario pronto, sem apt/pip. So amd64 tem binario na release.
+    if [[ "$arch" == "x86_64" || "$arch" == "amd64" ]]; then
+        echo -e "\e[1;33mBAIXANDO BINARIO PRONTO...\e[0m"
+        if baixar "$base/badvpn-udpgw-linux-amd64" "$BIN.tmp" && [[ -s "$BIN.tmp" ]] \
+           && baixar "$base/badvpn-udpgw-linux-amd64.sha256" "$BIN.tmp.sha256" \
+           && (cd "$(dirname "$BIN")" && echo "$(cut -d' ' -f1 "$BIN.tmp.sha256")  $(basename "$BIN.tmp")" | sha256sum -c - >/dev/null 2>&1); then
+            install -m 0755 "$BIN.tmp" "$BIN"; rm -f "$BIN.tmp" "$BIN.tmp.sha256"
+            echo -e "\e[1;32mINSTALACAO DO BADVPN PRO CONCLUIDA!\e[0m"
+            log "BADVPN RUST INSTALADO (BINARIO)"
+            return
+        fi
+        rm -f "$BIN.tmp" "$BIN.tmp.sha256"
+        echo -e "\e[1;33mBINARIO INDISPONIVEL OU SHA256 NAO CONFERE, COMPILANDO (DEMORA)...\e[0m"
     else
-        echo -e "\e[1;33mBINARIO INDISPONIVEL, COMPILANDO (DEMORA)...\e[0m"
-        apt install -y build-essential git >/dev/null 2>&1
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y >/dev/null 2>&1
-        source "$HOME/.cargo/env"
-        cd /opt; rm -rf badvpn-promax; git clone $REPO_URL >/dev/null 2>&1; cd badvpn-promax
-        cargo build --release >/dev/null 2>&1
-        cp target/release/badvpn-udpgw $BIN; chmod +x $BIN
-        cp dashboard.py $DASHBOARD
+        echo -e "\e[1;33mSEM BINARIO PRONTO PARA $arch, COMPILANDO (DEMORA)...\e[0m"
     fi
-    chmod +x $DASHBOARD 2>/dev/null
+    apt update -y >/dev/null 2>&1
+    apt install -y build-essential git curl >/dev/null 2>&1
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y >/dev/null 2>&1
+    source "$HOME/.cargo/env"
+    cd /opt; rm -rf badvpn-promax; git clone $REPO_URL >/dev/null 2>&1; cd badvpn-promax
+    cargo build --release >/dev/null 2>&1
+    cp target/release/badvpn-udpgw $BIN; chmod +x $BIN
     echo -e "\e[1;32mINSTALACAO DO BADVPN PRO CONCLUIDA!\e[0m"
-    log "BADVPN RUST INSTALADO"
+    log "BADVPN RUST INSTALADO (COMPILADO)"
 }
 
 # ==================== GESTÃO DE PORTAS ====================
@@ -153,9 +165,18 @@ EOF
 # ==================== DASHBOARD ====================
 function launch_dashboard() {
     banner
+    if [[ ! -s "$DASHBOARD" ]]; then
+        echo -e "\e[1;31mDASHBOARD NAO INCLUIDO NESTA VERSAO (dashboard.py nao esta na release).\e[0m"
+        return
+    fi
     pkill -f "python3 $DASHBOARD" >/dev/null 2>&1
     nohup python3 $DASHBOARD >/dev/null 2>&1 &
-    echo -e "\e[1;32m✔ DASHBOARD RODANDO! ACESSE: HTTP://<IP_DA_VPS>:8080\e[0m"
+    sleep 1
+    if pgrep -f "python3 $DASHBOARD" >/dev/null 2>&1; then
+        echo -e "\e[1;32m✔ DASHBOARD RODANDO! ACESSE: HTTP://<IP_DA_VPS>:8080\e[0m"
+    else
+        echo -e "\e[1;31mDASHBOARD NAO SUBIU. VERIFIQUE O ARQUIVO $DASHBOARD\e[0m"
+    fi
 }
 
 function stop_dashboard() {
