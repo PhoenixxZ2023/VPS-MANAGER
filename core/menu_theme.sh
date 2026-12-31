@@ -561,12 +561,11 @@ vmt_main_ciano() {
     uptime=$(awk '{n=int($1/3600); printf "%dd %02dh",int(n/24),n%24}' /proc/uptime 2>/dev/null) || :
     stats="RAM $RAM_PER% · $(vmt_lang 'DISCO' 'DISCO' 'DISK') $DISK_PER"
     vmt_box_border ┏ ┓
-    local tag bar=' SCRIPT VPS-MANAGER ' pad
-    tag=$(vmt_theme_name ciano)
-    printf -v pad '%*s' "$((VMT_FRAME_WIDTH-4-${#bar}-${#tag}))" ''
-    # Nome azul com fundo branco no topo.
-    local bar_cor=$'\e[1;34;47m'"$bar"$'\e[0m'
-    vmt_box_line "$bar_cor$pad$VMT_A$tag"
+    # Topo: nome centralizado, azul, com fundo branco em toda a largura.
+    local bar='SCRIPT VPS-MANAGER' largura=$((VMT_FRAME_WIDTH-4)) esq dir
+    esq=$(( (largura-${#bar}) / 2 )); dir=$(( largura-${#bar}-esq ))
+    local bar_cor=$'\e[1;34;47m'$(printf '%*s%s%*s' "$esq" '' "$bar" "$dir" '')$'\e[0m'
+    vmt_box_line "$bar_cor"
     vmt_box_border ┣ ┫
     vmt_box_line "${VMT_A}VPS-MANAGER"
     overview=$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')
