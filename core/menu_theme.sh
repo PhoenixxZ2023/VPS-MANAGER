@@ -47,7 +47,7 @@ vmt_rule() {
 
 # Titulo padrao de todos os menus: centralizado, azul, fundo branco total.
 vmt_title_bar() {
-    local titulo=$1 largura=$2 esq dir
+    local titulo=${1^^} largura=$2 esq dir
     (( ${#titulo} <= largura )) || titulo=${titulo:0:largura}
     esq=$(( (largura-${#titulo}) / 2 )); dir=$(( largura-${#titulo}-esq ))
     local cor=$'\e[1;34;47m' fim=$'\e[0m' texto
@@ -530,6 +530,7 @@ vmt_legacy_screen() {
         if (( ! rendered )) && (( VMT_FRAME_WIDTH > 0 )) && [[ ! $plain =~ $opts ]]; then
             # Primeira linha de qualquer submenu legado: titulo padrao.
             vmt_box_line "$(vmt_title_bar "$plain" "$((VMT_FRAME_WIDTH-4))")"
+            vmt_box_border ┣ ┫
         elif [[ $plain =~ $opts ]]; then
             num=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} label=${BASH_REMATCH[5]}
             case ${label^^} in
