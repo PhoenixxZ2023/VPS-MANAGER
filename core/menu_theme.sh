@@ -527,7 +527,10 @@ vmt_legacy_screen() {
         style=$VMT_B$VMT_TEXT
         if [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
         elif (( ! rendered )); then style=$VMT_A; fi
-        if [[ $plain =~ $opts ]]; then
+        if (( ! rendered )) && (( VMT_FRAME_WIDTH > 0 )) && [[ ! $plain =~ $opts ]]; then
+            # Primeira linha de qualquer submenu legado: titulo padrao.
+            vmt_box_line "$(vmt_title_bar "$plain" "$((VMT_FRAME_WIDTH-4))")"
+        elif [[ $plain =~ $opts ]]; then
             num=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} label=${BASH_REMATCH[5]}
             case ${label^^} in
                 *DESINSTALAR*|*ELIMINAR*|*REMOVER*|*UNINSTALL*|*DELETE*) style=$VMT_WARN ;;
