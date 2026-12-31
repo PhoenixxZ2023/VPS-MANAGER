@@ -35,3 +35,20 @@ class DnsTunnelsMenuTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ManifestHashesTest(unittest.TestCase):
+    def test_manifest_hashes_match_files(self):
+        # Hash defasado no manifesto quebra a atualizacao pela opcao 6
+        # ("Modulo incompativel"). Este teste roda no CI a cada mudanca
+        # em menu.sh/update/menu/core e barra o merge se divergir.
+        import hashlib, re
+        for manifest in ("menu.sh", "update/menu"):
+            text = (ROOT / manifest).read_text()
+            block = re.search(r"<<'MODULOS'\n(.*?)\nMODULOS", text, re.S)
+            self.assertIsNotNone(block, manifest)
+            for line in block.group(1).splitlines():
+                hash_, arquivo = line.split()
+                path = ROOT / "core" / arquivo
+                self.assertTrue(path.exists(), f"{manifest}: falta core/{arquivo}")
+                atual = hashlib.sha256(path.read_bytes()).hexdigest()
+                self.assertEqual(atual, hash_, f"{manifest}: hash defasado de {arquivo}")
