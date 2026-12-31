@@ -274,7 +274,6 @@ $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || 
     echo -e "  ${C_NEON_YELLOW}11.${C_RST}${H_OPT11}"
     echo -e "  ${C_NEON_YELLOW}12.${C_RST}${H_OPT12}"
     echo -e "  ${C_NEON_YELLOW}13.${C_RST} DIAGNÓSTICO LOCAL"
-    echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
     echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
