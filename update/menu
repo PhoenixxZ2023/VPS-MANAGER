@@ -211,7 +211,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || 
     echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
-read -p "$H_SEL" hopt || return 0
+vmt_prompt_read hopt || return 0
 if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hopt; fi
 case $hopt in
 1) menu_revendedores ;;
