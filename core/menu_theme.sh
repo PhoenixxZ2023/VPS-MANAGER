@@ -48,6 +48,9 @@ vmt_rule() {
 # Titulo padrao de todos os menus: centralizado, azul, fundo branco total.
 vmt_title_bar() {
     local titulo=${1^^} largura=$2 esq dir
+    # Emoji ocupa 2 colunas e desalinhava a barra: fora do titulo.
+    titulo=${titulo//🚀/}; titulo=${titulo//🔙/}; titulo=${titulo//⚡/}
+    titulo=${titulo# }; titulo=${titulo% }
     (( ${#titulo} <= largura )) || titulo=${titulo:0:largura}
     esq=$(( (largura-${#titulo}) / 2 )); dir=$(( largura-${#titulo}-esq ))
     local cor=$'\e[1;34;47m' fim=$'\e[0m' texto
