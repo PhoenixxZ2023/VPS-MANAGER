@@ -640,7 +640,6 @@ vmt_main_ciano() {
         6 "$(vmt_lang 'ATUALIZAR SCRIPT' 'ACTUALIZAR SCRIPT' 'UPDATE SCRIPT')" \
         7 "$(vmt_lang 'INSTALAR CHECKUSER' 'INSTALAR CHECKUSER' 'INSTALL CHECKUSER')" \
         8 "$(vmt_lang 'FERRAMENTAS E SISTEMA' 'HERRAMIENTAS Y SISTEMA' 'TOOLS & SYSTEM')" \
-        9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')" \
         10 "CHECKUSER LUMEX" \
         11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')" \
         99 "$(vmt_lang 'DESINSTALAR SCRIPT' 'DESINSTALAR SCRIPT' 'UNINSTALL SCRIPT')" \
@@ -669,7 +668,6 @@ vmt_main_view() {
         11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')"
     vmt_group "$(vmt_lang 'MANUTENÇÃO' 'MANTENIMIENTO' 'MAINTENANCE')" \
         5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")" \
-        9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')"
     vmt_group "$(vmt_lang 'SAÍDA' 'SALIDA' 'EXIT')" \
         99 "$(vmt_clean_label "$M_OPT99")" 0 "$(vmt_clean_label "$M_OPT0")"
 }
