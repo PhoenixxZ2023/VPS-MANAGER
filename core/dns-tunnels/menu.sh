@@ -240,6 +240,6 @@ menu_tuneis_dns(){
   done
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  menu_tuneis_dns
-fi
+# O VPS-MANAGER executa este submenu via source (vmt_run_program),
+# entao o menu abre direto, sem guarda de BASH_SOURCE.
+menu_tuneis_dns
