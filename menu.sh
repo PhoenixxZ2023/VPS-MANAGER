@@ -14,7 +14,7 @@ carregar_modulos() {
             if [[ -n "$origem" && -f "$origem/core/$arquivo" ]]; then
                 cp "$origem/core/$arquivo" "$temporario" || { rm -f "$temporario"; return 1; }
             else
-                wget -q --timeout=20 --tries=2 -O "$temporario" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/core/$arquivo" || { rm -f "$temporario"; return 1; }
+                wget -q --timeout=20 --tries=2 -O "$temporario" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/$arquivo?t=$(date +%s)" || { rm -f "$temporario"; return 1; }
             fi
             if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != *.patch && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
                 rm -f "$temporario"
