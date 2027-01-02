@@ -39,7 +39,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-541ade4a681e3b0e191ee344a61f95eec388ac91d729152ed92ecd6d65ded6b2 menu_theme.sh
+29f3814adb3ff35da1f07918e782ff834f62fccc7ad32efd98dbcbe60058c08b menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 4c7293110ebee3c27deec0df52237f17ad98ea2ef10138f7b5344677d5f6ab73 menu_lxproto_checkuser.sh
 cf84add3d0eff854ae0c06405773bbf56a4ba2baa14c11d7cfeeb6c374ab8e74 menu_protocolos.sh
@@ -115,36 +115,39 @@ vmt_diagnostico_local() {
     fi
     echo 'A escuta local não confirma acesso externo nem validade do certificado.'
 }
-vmt_lx1_port_state() {
-    local proto=$1 port=$2 data line state recv send local_addr peer addr found=''
-    command -v ss >/dev/null 2>&1 || { printf U; return; }
-    data=$(ss -H -l"${proto}" 2>/dev/null) || { printf U; return; }
-    while IFS= read -r line; do
-        [[ -n $line ]] || continue
-        read -r state recv send local_addr peer _ <<<"$line"
-        [[ ${local_addr##*:} == "$port" ]] || continue
-        addr=${local_addr%:*}
-        if [[ $addr == 127.* || $addr == '[::1]' || $addr == ::1 ]]; then
-            found=L
-        else
-            found=S
-            break
-        fi
-    done <<<"$data"
-    printf '%s' "${found:-N}"
-}
-vmt_resumo_lumex() {
-    printf 'LX1 tcp22=%s tcp80=%s tcp81=%s tcp443=%s tcp2053=%s tcp7300=%s udp53=%s\n' \
-        "$(vmt_lx1_port_state t 22)" \
-        "$(vmt_lx1_port_state t 80)" \
-        "$(vmt_lx1_port_state t 81)" \
-        "$(vmt_lx1_port_state t 443)" \
-        "$(vmt_lx1_port_state t 2053)" \
-        "$(vmt_lx1_port_state t 7300)" \
-        "$(vmt_lx1_port_state u 53)"
+# Uma consulta numérica por protocolo. Nunca inclua endereços ou processos no LX1.
+vmt_lx1_ports() {
+    local proto=$1 opts=$2 ports=$3 rows result port
+    if rows=$(LC_ALL=C ss "$opts" 2>&1) &&
+        result=$(awk -v proto="$proto" -v ports="$ports" '
+            BEGIN { count=split(ports, order, " ") }
+            !NF { next }
+            NF<5 || $1 !~ /^(LISTEN|UNCONN)$/ || $4 !~ /:[0-9]+$/ { exit 1 }
+            {
+                port=$4; sub(/^.*:/, "", port)
+                host=$4; sub(/:[0-9]+$/, "", host)
+                sub(/^\[/, "", host); sub(/\]$/, "", host); sub(/%.*/, "", host)
+                if (host ~ /^127\./ || host == "::1" || host ~ /^::ffff:127\./)
+                    loopback[port]=1
+                else
+                    external[port]=1
+            }
+            END {
+                for (i=1; i<=count; i++) {
+                    p=order[i]
+                    printf " %s%s=%s", proto, p, external[p] ? "S" : (loopback[p] ? "L" : "N")
+                }
+            }' <<<"$rows"); then
+        printf '%s' "$result"
+    else
+        for port in $ports; do printf ' %s%s=U' "$proto" "$port"; done
+    fi
 }
 if [[ ${1:-} == --resumo-lumex ]]; then
-    vmt_resumo_lumex
+    printf 'LX1'
+    vmt_lx1_ports tcp -Hltn '22 80 81 443 2053 7300'
+    vmt_lx1_ports udp -Hlun '53'
+    printf '\n'
     exit 0
 fi
 if [[ ${1:-} == --diagnostico ]]; then

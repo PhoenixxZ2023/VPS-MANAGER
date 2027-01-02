@@ -4,11 +4,11 @@ Painel de terminal para administrar contas SSH, conexões Xray e serviços de t�
 
 ## LumeX 6.3.0 oficial • CheckUser 2.0
 
-No menu `menussh` → 10, use 01 para SSH, 03 para LXPROTO BHTTP/XHTTP e 04 para contas vinculadas. A API de códigos é opcional.
+No menu `menussh` → 09, use 01 para SSH, 03 para LXPROTO BHTTP/XHTTP e 04 para contas vinculadas. A API de códigos é opcional.
 
 ## Sessão autenticada
 
-Em menussh → 10 configure o CheckUser SSH existente. O app usa o subsistema lumex-checkuser-v1 na sessão SSH. Contas sem esse subsistema ou sem limite reconhecido podem ficar sem resposta. A API de códigos é opcional.
+Em menussh → 09 configure o CheckUser SSH existente. O app usa o subsistema lumex-checkuser-v1 na sessão SSH. Contas sem esse subsistema ou sem limite reconhecido podem ficar sem resposta. A API de códigos é opcional.
 
 - Modos mantidos — SSH_DIRECT, SSH_BHTTP, SSH_HCR2, SSH_HCR_GAME, SSH_HCR_FORJADO.
 - Habilitados na 6.3.0 — SSH_PROXY, SSL_DIRECT, SSL_PROXY, SSH_BHTTP2, SSH_XHTTP, DNSTT, SLIPSTREAM, VAYDNS, SOAR e MASTERDNS em SSH. O transporte precisa concluir a autenticação SSH. A consulta não corrige falhas de rede ou login.
@@ -20,9 +20,9 @@ Disponível para DTPROTO_TCP, V2RAY, VLESS, VMESS, TROJAN, SHADOWSOCKS, WIREGUAR
 
 O administrador cadastra os dados separadamente. A API consulta o registro indicado pelo código, modo e ID do perfil. Não verifica a identidade no motor VPN, não sincroniza usuários, não encerra sessões e não impõe limites. Quem possui o código e conhece o perfil pode consultar aquele cadastro até revogação ou substituição. Vencimento é informativo. Não compartilhe códigos entre clientes.
 
-1. Em Linux com Python 3.9+ e systemd, abra `menussh` → 10 → 04. A primeira abertura baixa, verifica e ativa a API em 127.0.0.1 na porta 18444. Os cadastros ficam em /etc/lumex-checkuser-v2/accounts.json. A opção volta a ativar o serviço se estiver parado.
+1. Em Linux com Python 3.9+ e systemd, abra `menussh` → 09 → 04. A primeira abertura baixa, verifica e ativa a API em 127.0.0.1 na porta 18444. Os cadastros ficam em /etc/lumex-checkuser-v2/accounts.json. A opção volta a ativar o serviço se estiver parado.
 2. Para publicar as duas APIs usando o certificado do painel, veja HTTPS automático abaixo. Para servidores com proxy próprio, integre manualmente core/checkuser-v2/nginx.conf no bloco HTTPS existente.
-3. Em `menussh` → 10 → 04 → 01 selecione o número do protocolo (01 a 17), ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
+3. Em `menussh` → 09 → 04 → 01 selecione o número do protocolo (01 a 17), ou use os comandos abaixo. Substitua o ID pelo ID real do perfil. A data é o primeiro dia vencido em UTC. Data, limite e plano são opcionais.
 
 ```bash
 sudo /usr/local/sbin/lumex-checkuser-v2 emitir VLESS vps-1 cliente01 --vence 2027-06-01 --limite 2 --plano Mensal
@@ -33,7 +33,7 @@ Entregue o código em canal privado. O app solicita o código a cada consulta e 
 
 ### HTTPS automático das duas APIs
 
-Atualize em `menussh` → 06 e abra **10 → 05** com as duas APIs locais ativas. A opção aplica a configuração da porta TCP 2053. Ela requer o site Nginx padrão /etc/nginx/sites-enabled/lumex-panel-https com um domínio, certificado válido e resposta 204 em /readyz na 443. Preserva o site original e recusa configurações externas na porta 2053.
+Atualize em `menussh` → 06 e abra **09 → 05** com as duas APIs locais ativas. A opção aplica a configuração da porta TCP 2053. Ela requer o site Nginx padrão /etc/nginx/sites-enabled/lumex-panel-https com um domínio, certificado válido e resposta 204 em /readyz na 443. Preserva o site original e recusa configurações externas na porta 2053.
 
 O arquivo gerenciado é /etc/nginx/conf.d/lumex-checkuser-2053.conf. O instalador valida o Nginx, recarrega o serviço e testa localmente as duas rotas HTTPS sem credenciais. Espera 401 em /v1/checkuser e 403 em /v2/account. Se a validação falhar, restaura o arquivo anterior. Repita a opção 05 ao trocar o domínio ou o caminho do certificado.
 
@@ -146,7 +146,7 @@ Para configurar Xray e o bot:
 
 1. Em **Ferramentas e Sistema → Gestor de Domínio**, informe o domínio que aponta para a VPS.
 2. Abra **2 → 1 → Instalar/Configurar** e configure o transporte desejado, como WebSocket, gRPC ou XHTTP.
-3. Em **Menu principal → 11. Bot Oficial do Telegram → 1. Instalar ou atualizar bot**, informe o token do BotFather e o ID numérico do administrador ou mantenha os dados existentes. Se o serviço legado estiver habilitado, o instalador pede confirmação antes de substituí-lo. A configuração antiga permanece no servidor; os revendedores do bot antigo não ganham acesso automático ao bot oficial.
+3. Em **Menu principal → 10. Bot Oficial do Telegram → 1. Instalar ou atualizar bot**, informe o token do BotFather e o ID numérico do administrador ou mantenha os dados existentes. Se o serviço legado estiver habilitado, o instalador pede confirmação antes de substituí-lo. A configuração antiga permanece no servidor; os revendedores do bot antigo não ganham acesso automático ao bot oficial.
 4. Em uma conversa privada, toque em **Iniciar** (ou envie `/start` uma vez). Use os botões **Criar usuário SSH** e **Criar usuário Xray**. Cada fluxo cria somente a conta escolhida. As demais opções, como renovação e backup de Xray, também são clicáveis.
 
 O bot oficial reutiliza a implementação do XRAY2026 adaptada ao VPS-MANAGER (`botvpsmanager.sh` e `botvpsmanager.py`). Em instalações existentes, execute **6. Atualizar Script** antes de abrir o menu do bot. Atualizar o script baixa os módulos; só a ação **Instalar ou atualizar bot** altera o serviço do Telegram. O atalho em **Ferramentas e Sistema → 3** também continua disponível.
@@ -208,6 +208,8 @@ Em instalação existente com o novo proxy já instalado, acrescente a `/etc/tur
 
 ## Diagnóstico e testes
 
+Para conferir as portas no Painel LumeX, execute `menussh --resumo-lumex` e cole a linha LX1 em **Reconexão → Conferir portas do VPS-MANAGER**. A letra S indica escuta fora do loopback, L indica escuta apenas local, N indica ausência de escuta e U indica consulta indisponível. A leitura local não comprova acesso externo.
+
 | Sintoma | Como verificar |
 |---|---|
 | O comando menussh não abre o painel | Verifique se a instalação terminou e execute `command -v menussh`. |
@@ -236,9 +238,8 @@ O VPS-MANAGER integra o gerenciamento Xray e o bot do XRAY2026, a integração B
 
 ### Temas do menu SSH
 
-No menu principal (`menussh`), abra **9. TEMAS MANAGER**:
-**1. Ciano** (padrão), **2. Grade** ou **3. Console Clássico**. A preferência
-fica salva na VPS e vale para os três menus: principal, Gestão de Usuários SSH
+O menu usa o tema Ciano por padrão e reconhece as preferências salvas
+para Grade e Console Clássico. A preferência vale para os três menus: principal, Gestão de Usuários SSH
 e Conexões e Protocolos. Em terminais estreitos, a Grade usa uma coluna. As
 opções e os comandos existentes mantêm seus números. O Ciano coloca a visão
 geral e os atalhos em um quadro mais estreito. O status exibe apenas serviços ativos e suas portas em **2. Conexões e
@@ -254,7 +255,7 @@ acesso externo e trocar o tema não inicia ou para serviços.
 
 ### CheckUser LumeX no OpenSSH
 
-Abra **10. CHECKUSER LUMEX** no menu principal; a opção 7 pertence ao instalador legado.
+Abra **09. CHECKUSER LUMEX** no menu principal. A opção 07 pertence ao instalador legado.
 
 - **01. INSTALAR CHECKUSER LUMEX**: instala ou repara o subsistema, instala `acl`
   e o compilador se faltarem e prepara as permissões das contas SSH gerenciadas.
@@ -286,9 +287,9 @@ O CheckUser informa o limite; não altera a regra de limite de conexões.
 
 ### CheckUser LXPROTO BHTTP / XHTTP
 
-Atualize o menu em `menussh` → 06. Em Linux x86_64, escolha **10 → 03 → 01** para instalar e ativar. O instalador prepara o núcleo local do BTUN Completo se estiver ausente, verifica o pacote por SHA-256 e habilita a API no boot. O teste local exige HTTP 401 sem credencial. Se houver um núcleo ou perfil LXPROTO rodando na primeira instalação, pare-o em 02 → 21. O BHTTP SSH pode permanecer ligado.
+Atualize o menu em `menussh` → 06. Em Linux x86_64, escolha **09 → 03 → 01** para instalar e ativar. O instalador prepara o núcleo local do BTUN Completo se estiver ausente, verifica o pacote por SHA-256 e habilita a API no boot. O teste local exige HTTP 401 sem credencial. Se houver um núcleo ou perfil LXPROTO rodando na primeira instalação, pare-o em 02 → 21. O BHTTP SSH pode permanecer ligado.
 
-O submenu 02 liga ou desliga a API. A instalação não inicia perfis de túnel nem modifica o firewall ou o Nginx. Com o aviso de perfil pendente, configure e inicie o transporte desejado em 02 → 21. Use 10 → 05 para publicar as duas APIs ou o modelo nginx-location.conf de /usr/local/lib/lumex-lxproto-checkuser para integrar apenas /v1/checkuser ao seu próprio proxy. A porta 18443 deve permanecer local. O cliente 6.3.0 usa a prova da sessão, sem token digitado. As opções 03/04 do submenu LXPROTO destinam-se ao cliente legado.
+O submenu 02 liga ou desliga a API. A instalação não inicia perfis de túnel nem modifica o firewall ou o Nginx. Com o aviso de perfil pendente, configure e inicie o transporte desejado em 02 → 21. Use 09 → 05 para publicar as duas APIs ou o modelo nginx-location.conf de /usr/local/lib/lumex-lxproto-checkuser para integrar apenas /v1/checkuser ao seu próprio proxy. A porta 18443 deve permanecer local. O cliente 6.3.0 usa a prova da sessão, sem token digitado. As opções 03/04 do submenu LXPROTO destinam-se ao cliente legado.
 
 ### [22] FAST DNS (SlowDNS/DNSTT)
 

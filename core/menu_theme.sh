@@ -669,7 +669,7 @@ vmt_main_view() {
         9 "CHECKUSER LUMEX" \
         10 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')"
     vmt_group "$(vmt_lang 'MANUTENÇÃO' 'MANTENIMIENTO' 'MAINTENANCE')" \
-        5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")" \
+        5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")"
     vmt_group "$(vmt_lang 'SAÍDA' 'SALIDA' 'EXIT')" \
         99 "$(vmt_clean_label "$M_OPT99")" 0 "$(vmt_clean_label "$M_OPT0")"
 }

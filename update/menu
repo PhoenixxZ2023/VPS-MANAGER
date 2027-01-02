@@ -39,7 +39,7 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-541ade4a681e3b0e191ee344a61f95eec388ac91d729152ed92ecd6d65ded6b2 menu_theme.sh
+29f3814adb3ff35da1f07918e782ff834f62fccc7ad32efd98dbcbe60058c08b menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
 4c7293110ebee3c27deec0df52237f17ad98ea2ef10138f7b5344677d5f6ab73 menu_lxproto_checkuser.sh
 cf84add3d0eff854ae0c06405773bbf56a4ba2baa14c11d7cfeeb6c374ab8e74 menu_protocolos.sh
@@ -85,6 +85,41 @@ bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmana
 0b99826449b229e4230b914b1f82fac45fa44183af57218caab927f17c01e8f3 badvpn-rust/menu.sh
 MODULOS
 }
+# Uma consulta numérica por protocolo. Nunca inclua endereços ou processos no LX1.
+vmt_lx1_ports() {
+    local proto=$1 opts=$2 ports=$3 rows result port
+    if rows=$(LC_ALL=C ss "$opts" 2>&1) &&
+        result=$(awk -v proto="$proto" -v ports="$ports" '
+            BEGIN { count=split(ports, order, " ") }
+            !NF { next }
+            NF<5 || $1 !~ /^(LISTEN|UNCONN)$/ || $4 !~ /:[0-9]+$/ { exit 1 }
+            {
+                port=$4; sub(/^.*:/, "", port)
+                host=$4; sub(/:[0-9]+$/, "", host)
+                sub(/^\[/, "", host); sub(/\]$/, "", host); sub(/%.*/, "", host)
+                if (host ~ /^127\./ || host == "::1" || host ~ /^::ffff:127\./)
+                    loopback[port]=1
+                else
+                    external[port]=1
+            }
+            END {
+                for (i=1; i<=count; i++) {
+                    p=order[i]
+                    printf " %s%s=%s", proto, p, external[p] ? "S" : (loopback[p] ? "L" : "N")
+                }
+            }' <<<"$rows"); then
+        printf '%s' "$result"
+    else
+        for port in $ports; do printf ' %s%s=U' "$proto" "$port"; done
+    fi
+}
+if [[ ${1:-} == --resumo-lumex ]]; then
+    printf 'LX1'
+    vmt_lx1_ports tcp -Hltn '22 80 81 443 2053 7300'
+    vmt_lx1_ports udp -Hlun '53'
+    printf '\n'
+    exit 0
+fi
 if [[ ${1:-} == --preparar-modulos ]]; then
     carregar_modulos "${2:-}"
     exit $?
