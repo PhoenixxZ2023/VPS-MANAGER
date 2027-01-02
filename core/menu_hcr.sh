@@ -8,7 +8,7 @@ menu_hcr() {
         clear
         local hcr2_ind=" 🔴 "
         systemctl is-active --quiet hcr-server.service 2>/dev/null && hcr2_ind=" 🟢 "
-        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
             echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
             echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🚀 ${T[INSTALAR HCR NATIVO]:-INSTALAR HCR NATIVO}               ${C_NEON_BLUE} ${C_RST}"
             echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -20,7 +20,7 @@ menu_hcr() {
             echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
             echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
         )
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " hcr_opt || return 0
+        vmt_prompt_read hcr_opt || return 0
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hcr_opt; fi
         case $hcr_opt in
             1) clear; vmt_run_program hcr.sh ;;
@@ -37,7 +37,9 @@ menu_hcr() {
 HCR2_DIR="/etc/vps-manager/hcr-v2"
 HCR2_BASE="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core"
 HCR2_INSTALLER_URL="$HCR2_BASE/hcrv2"
-HCR2_BIN_URL="$HCR2_BASE/hcr-server-v2"
+HCR2_BIN_URL="https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/hcr-server-v2"
+HCR2_BIN_URL_FALLBACK="$HCR2_BASE/hcr-server-v2"
+HCR2_BIN_SHA256=d752aba7081672cc54ec97e4e21d5fe21ec33a2f4872c753e2638aec5beee124
 
 hcr2_instalado() {
     [ -f "$HCR2_DIR/hcr-server" ] || [ -e /etc/systemd/system/hcr-server.service ]
@@ -86,7 +88,7 @@ hcr2_obter() {
     if [[ -s "$arquivo" ]]; then
         cp -- "$arquivo" "$2"
     else
-        wget -q -O "$2" "$1"
+        wget -q -O "$2" "$1" || { [[ -n ${3:-} ]] && wget -q -O "$2" "$3"; }
     fi
 }
 
@@ -117,7 +119,7 @@ hcr2_instalar() {
         echo -e "${C_RED}[!] ${T[No se pudo descargar el instalador desde]:-No se pudo descargar el instalador desde}:${C_RST}\n    $HCR2_INSTALLER_URL"
         rm -f "$tmp_sh" "$tmp_bin"; read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."; return
     fi
-    if hcr2_obter "$HCR2_BIN_URL" "$tmp_bin" && [ "$(head -c4 "$tmp_bin" 2>/dev/null | tail -c3)" = "ELF" ]; then ok=1; fi
+    if hcr2_obter "$HCR2_BIN_URL" "$tmp_bin" "$HCR2_BIN_URL_FALLBACK" && [ "$(head -c4 "$tmp_bin" 2>/dev/null | tail -c3)" = "ELF" ] && printf '%s  %s\n' "$HCR2_BIN_SHA256" "$tmp_bin" | sha256sum --status -c - 2>/dev/null; then ok=1; fi
     if [ "$ok" -ne 1 ]; then
         echo -e "${C_RED}[!] ${T[No se pudo descargar el binario desde]:-No se pudo descargar el binario desde}:${C_RST}\n    $HCR2_BIN_URL"
         rm -f "$tmp_sh" "$tmp_bin"; read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."; return

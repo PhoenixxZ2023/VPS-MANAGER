@@ -45,21 +45,30 @@ vmt_rule() {
     printf '%s%s%s\n' "${VMT_LINE:-$VMT_D}" "${sep// /─}" "$VMT_RESET"
 }
 
+# Titulo padrao de todos os menus: centralizado, azul, fundo branco total.
+vmt_title_bar() {
+    local titulo=${1^^} largura=$2 esq dir
+    # Emoji ocupa 2 colunas e desalinhava a barra: fora do titulo.
+    titulo=$(vmt_sem_emoji "$titulo")
+    titulo=${titulo# }; titulo=${titulo% }
+    (( ${#titulo} <= largura )) || titulo=${titulo:0:largura}
+    esq=$(( (largura-${#titulo}) / 2 )); dir=$(( largura-${#titulo}-esq ))
+    local cor=$'\e[1;34;47m' fim=$'\e[0m' texto
+    printf -v texto '%*s%s%*s' "$esq" '' "$titulo" "$dir" ''
+    printf '%s%s%s' "$cor" "$texto" "$fim"
+}
+
 vmt_header() {
     if [[ $VMT_THEME == ciano && $VMT_COLS -ge 32 ]]; then
         local width=$((VMT_COLS - 4)) span title
         (( width > 72 )) && width=72
-        title="VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
         printf -v span '%*s' "$width" ''
         printf '%s╭%s╮%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
-        printf '%s│%s %s%s%s%*s%s│%s\n' "$VMT_LINE" "$VMT_RESET" "$VMT_A" "$title" "$VMT_RESET" \
-            "$((width - 1 - ${#title}))" '' "$VMT_LINE" "$VMT_RESET"
+        printf '%s│%s%s%s│%s\n' "$VMT_LINE" "$VMT_RESET" "$(vmt_title_bar "$1" "$width")" "$VMT_LINE" "$VMT_RESET"
         printf '%s╰%s╯%s\n' "$VMT_LINE" "${span// /─}" "$VMT_RESET"
-        [[ ${VMT_SCREEN:-} == main ]] || printf ' %s%s%s\n' "$VMT_B$VMT_TEXT" "$1" "$VMT_RESET"
         return 0
     fi
-    printf '\n%sVPS-MANAGER%s  /  %s\n' "$VMT_A" "$VMT_RESET" "$(vmt_theme_name "$VMT_THEME")"
-    printf '%s%s%s\n' "$VMT_B" "$1" "$VMT_RESET"
+    printf '\n%s\n' "$(vmt_title_bar "$1" 60)"
     vmt_rule
 }
 
@@ -178,7 +187,10 @@ vmt_snapshot() {
         vps-btun-ssh-bhttp.service vps-btun-ssh-xhttp.service vps-btun-core.service
         vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service btun-bhttp2.service
         xray.service turbo-multiproxy.service wsproxy.service vps-ssh-ws.service
-        badvpn-7100.service badvpn-7200.service badvpn-7300.service dropbear.service stunnel4.service
+        badvpn-7100.service badvpn-7200.service badvpn-7300.service badvpn-turbo-7100.service badvpn-turbo-7200.service badvpn-turbo-7300.service dropbear.service stunnel4.service
+        lxproto.service slowdns.service vps-slowdns.service vps-manager-slowdns.service lxproto-slowdns.service
+        fast-dns.service vps-fast-dns.service masterdns.service
+        vps-manager-vaydns.service vps-manager-slipstream.service vps-manager-soar.service
     )
     out=$(LC_ALL=C timeout 2s systemctl show --no-pager -p Id -p Names -p ActiveState -p MainPID "${units[@]}" 2>/dev/null) || :
     while IFS='=' read -r key value; do
@@ -316,7 +328,7 @@ vmt_connections() {
         return 0
     fi
     if (( VMT_LOCAL_PORT )); then
-        legend=$(vmt_lang '* só local' '* solo local' '* loopback only')
+        legend=''
     fi
     if (( VMT_UNKNOWN_PORT )); then
         local unknown
@@ -344,7 +356,12 @@ vmt_services() {
     vmt_service 'TURBO MULTIPROXY' turbo-multiproxy.service
     vmt_service 'BTUN COMPLETO' vps-btun-core.service vps-btun-dt-bhttp.service vps-btun-dt-xhttp.service
     vmt_service 'WSPROXY' wsproxy.service
-    vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service
+    vmt_service 'BADVPN' badvpn-7100.service badvpn-7200.service badvpn-7300.service badvpn-turbo-7100.service badvpn-turbo-7200.service badvpn-turbo-7300.service
+    vmt_service 'LXPROTO' lxproto.service
+    vmt_service 'SLOWDNS' slowdns.service vps-slowdns.service vps-manager-slowdns.service lxproto-slowdns.service
+    vmt_service 'FAST DNS' fast-dns.service vps-fast-dns.service
+    vmt_service 'MASTERDNS' masterdns.service
+    vmt_service 'TUNEIS DNS' vps-manager-vaydns.service vps-manager-slipstream.service vps-manager-soar.service
 }
 
 vmt_clean_label() {
@@ -397,12 +414,10 @@ vmt_after_box_input() {
 
 # A numeração deste renderizador é exclusiva do menu principal.
 vmt_main_marker() {
-    local destination=$1 number=$2 yellow=$3 digits=$VMT_WARN
-    if [[ $number == 99 ]]; then
-        printf -v "$destination" '%s[%02d]%s' "$yellow" "$number" "$VMT_RESET"
-    else
-        printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
-    fi
+    # Padrao de todos os menus: numero azul ciano, colchetes amarelos.
+    local destination=$1 number=$2 yellow=$3 digits=$'\e[1;96m'
+    [[ -z $VMT_WARN ]] || digits=$'\e[1;96m'
+    printf -v "$destination" '%s[%s%02d%s]%s' "$yellow" "$digits" "$number" "$yellow" "$VMT_RESET"
 }
 
 vmt_main_options() {
@@ -468,16 +483,21 @@ vmt_submenu_row() {
     done
 }
 
+vmt_sem_emoji() {
+    printf '%s' "$1" | perl -CS -pe 's/[\x{1F000}-\x{1FAFF}\x{2300}-\x{23FF}\x{25A0}-\x{25FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}]//g'
+}
+
 vmt_plain() {
     local s=$1 sgr=$'\e\[[0-9;]*[mHJ]'
     while [[ $s =~ $sgr ]]; do s=${s/"${BASH_REMATCH[0]}"/}; done
     # Não reaplique controles do terminal vindos de valores exibidos.
     s=${s//[[:cntrl:]]/}
+    s=$(vmt_sem_emoji "$s")
     printf '%s' "$s"
 }
 
 vmt_submenu_choice() {
-    local num=$1 label=$2 style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
+    local num=$1 label=$(vmt_sem_emoji "${2^^}") style=${3:-$VMT_B$VMT_TEXT} num_mark yellow=
     if [[ ${VMT_PROTOCOL_SCREEN:-0} == 1 ]]; then
         [[ -z $VMT_WARN ]] || yellow=$'\e[1;93m'
         vmt_main_marker num_mark "$((10#$num))" "$yellow"
@@ -495,7 +515,7 @@ vmt_submenu_choice() {
 # O prompt e o case continuam no shell original, fora deste renderizador.
 vmt_legacy_screen() {
     local VMT_FRAME_WIDTH=0 VMT_FRAME_CURSOR=0 row plain opts='^(\[([0-9]{1,2})\]|([0-9]{1,2})(\.| +➔))[[:blank:]]*(.*)$'
-    local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0
+    local bar='^[─━═├┤┣┫╠╣=-]{3,}$' boundary='^[│┃║]|[│┃║]$' label num style pending=0 rendered=0 opcoes=0
     if [[ ${VMT_PROTOCOL_SCREEN:-0} != 1 ]] &&
        { [[ $VMT_THEME != ciano && ${1:-} != --frame ]] || (( VMT_COLS < 32 )); }; then
         cat
@@ -509,7 +529,7 @@ vmt_legacy_screen() {
         case "$plain" in
             ''|[╔╚╭╰┏┗]*[╗╝╮╯┓┛]) continue ;;
         esac
-        if [[ $plain =~ $bar ]]; then pending=$rendered; continue; fi
+        if [[ $plain =~ $bar ]]; then (( rendered > 1 )) && pending=1; continue; fi
         while [[ $plain =~ $boundary ]]; do
             plain=${plain#${BASH_REMATCH[0]}}
             plain=${plain%${BASH_REMATCH[0]}}
@@ -521,9 +541,17 @@ vmt_legacy_screen() {
             pending=0
         fi
         style=$VMT_B$VMT_TEXT
-        if [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
+        if [[ $plain == *INATIVO* || $plain == *INACTIVO* ]]; then style=$VMT_WARN
+        elif [[ $plain == *ATIVO* || $plain == *ACTIVO* ]]; then style=$'\e[1;92m'
+        elif [[ $row == *$'\e[1;31m'* || $row == *$'\e[1;91m'* ]]; then style=$VMT_WARN
         elif (( ! rendered )); then style=$VMT_A; fi
-        if [[ $plain =~ $opts ]]; then
+        if (( ! rendered )) && (( VMT_FRAME_WIDTH > 0 )) && [[ ! $plain =~ $opts ]]; then
+            # Primeira linha de qualquer submenu legado: titulo padrao.
+            vmt_box_line "$(vmt_title_bar "$plain" "$((VMT_FRAME_WIDTH-4))")"
+            vmt_box_border ┣ ┫
+        elif [[ $plain =~ $opts ]]; then
+            if (( ! opcoes && rendered > 1 && VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┣ ┫; fi
+            opcoes=1
             num=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} label=${BASH_REMATCH[5]}
             case ${label^^} in
                 *DESINSTALAR*|*ELIMINAR*|*REMOVER*|*UNINSTALL*|*DELETE*) style=$VMT_WARN ;;
@@ -533,9 +561,9 @@ vmt_legacy_screen() {
             if (( VMT_FRAME_WIDTH > 0 )); then vmt_submenu_row "$plain" '' "$style"
             else printf ' %s%s%s\n' "$style" "$plain" "$VMT_RESET"; fi
         fi
-        rendered=1
+        rendered=$((rendered+1))
     done
-    if (( VMT_FRAME_WIDTH > 0 )); then vmt_box_border ┗ ┛; fi
+    if (( VMT_FRAME_WIDTH > 0 )) && [[ ${1:-} != --prompt ]]; then vmt_box_border ┗ ┛; fi
 }
 
 # Não capture stdin do usuário. As funções de desenho escrevem num descritor
@@ -544,6 +572,19 @@ vmt_draw_legacy() {
     local VMT_THEME VMT_COLS VMT_A VMT_B VMT_D VMT_OK VMT_WARN VMT_RESET VMT_TEXT VMT_LINE
     vmt_init
     vmt_legacy_screen "$@"
+}
+
+# Prompt padrao dentro da moldura para submenus legados.
+vmt_prompt_read() {
+    local __var=$1 __valor
+    if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
+        VMT_FRAME_WIDTH=$((VMT_COLS-1)); (( VMT_FRAME_WIDTH <= 68 )) || VMT_FRAME_WIDTH=68
+        vmt_box_prompt
+        IFS= read -r __valor || return 1
+    else
+        read -rp "Opção: " __valor || return 1
+    fi
+    printf -v "$__var" '%s' "$__valor"
 }
 
 vmt_normalize_choice() {
@@ -563,10 +604,11 @@ vmt_main_ciano() {
     uptime=$(awk '{n=int($1/3600); printf "%dd %02dh",int(n/24),n%24}' /proc/uptime 2>/dev/null) || :
     stats="RAM $RAM_PER% · $(vmt_lang 'DISCO' 'DISCO' 'DISK') $DISK_PER"
     vmt_box_border ┏ ┓
-    local tag bar='● ● ●  VPS' pad
-    tag=$(vmt_theme_name ciano)
-    printf -v pad '%*s' "$((VMT_FRAME_WIDTH-4-${#bar}-${#tag}))" ''
-    vmt_box_line "$VMT_D$bar$pad$VMT_A$tag"
+    # Topo: nome centralizado, azul, com fundo branco em toda a largura.
+    local bar='SCRIPT VPS-MANAGER' largura=$((VMT_FRAME_WIDTH-4)) esq dir
+    esq=$(( (largura-${#bar}) / 2 )); dir=$(( largura-${#bar}-esq ))
+    local bar_cor=$'\e[1;34;47m'$(printf '%*s%s%*s' "$esq" '' "$bar" "$dir" '')$'\e[0m'
+    vmt_box_line "$bar_cor"
     vmt_box_border ┣ ┫
     vmt_box_line "${VMT_A}VPS-MANAGER"
     overview=$(vmt_lang 'VISÃO GERAL' 'RESUMEN' 'OVERVIEW')
@@ -600,9 +642,8 @@ vmt_main_ciano() {
         6 "$(vmt_lang 'ATUALIZAR SCRIPT' 'ACTUALIZAR SCRIPT' 'UPDATE SCRIPT')" \
         7 "$(vmt_lang 'INSTALAR CHECKUSER' 'INSTALAR CHECKUSER' 'INSTALL CHECKUSER')" \
         8 "$(vmt_lang 'FERRAMENTAS E SISTEMA' 'HERRAMIENTAS Y SISTEMA' 'TOOLS & SYSTEM')" \
-        9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')" \
-        10 "CHECKUSER LUMEX" \
-        11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')" \
+        9 "CHECKUSER LUMEX" \
+        10 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')" \
         99 "$(vmt_lang 'DESINSTALAR SCRIPT' 'DESINSTALAR SCRIPT' 'UNINSTALL SCRIPT')" \
         0 "$(vmt_lang 'SAIR' 'SALIR' 'EXIT')"
 }
@@ -625,19 +666,18 @@ vmt_main_view() {
     vmt_group "$(vmt_lang 'ACESSO E PROTOCOLOS' 'ACCESO Y PROTOCOLOS' 'ACCESS & PROTOCOLS')" \
         1 "$(vmt_lang 'GESTÃO DE USUÁRIO SSH' 'GESTIÓN DE USUARIOS SSH' 'SSH USER MANAGEMENT')" 2 "$show2" \
         3 "$(vmt_clean_label "$M_OPT3")" 4 "$(vmt_clean_label "$M_OPT4")" 7 "$(vmt_clean_label "$M_OPT7")" \
-        10 "CHECKUSER LUMEX" \
-        11 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')"
+        9 "CHECKUSER LUMEX" \
+        10 "$(vmt_lang 'BOT OFICIAL DO TELEGRAM' 'BOT OFICIAL DE TELEGRAM' 'OFFICIAL TELEGRAM BOT')"
     vmt_group "$(vmt_lang 'MANUTENÇÃO' 'MANTENIMIENTO' 'MAINTENANCE')" \
-        5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")" \
-        9 "$(vmt_lang 'TEMAS MANAGER' 'TEMAS MANAGER' 'MANAGER THEMES')"
+        5 "$(vmt_clean_label "$M_OPT5")" 6 "$(vmt_clean_label "$M_OPT6")" 8 "$(vmt_clean_label "$M_OPT8")"
     vmt_group "$(vmt_lang 'SAÍDA' 'SALIDA' 'EXIT')" \
         99 "$(vmt_clean_label "$M_OPT99")" 0 "$(vmt_clean_label "$M_OPT0")"
 }
 
 vmt_submenu_title() {
     if (( VMT_FRAME_WIDTH > 0 )); then
-        vmt_submenu_row "VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")" '' "$VMT_A"
-        vmt_submenu_row "$1"
+        vmt_box_line "$(vmt_title_bar "$1" "$((VMT_FRAME_WIDTH-4))")"
+        vmt_box_border ┣ ┫
     else
         vmt_header "$1"
     fi

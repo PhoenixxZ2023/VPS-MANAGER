@@ -5,7 +5,8 @@ btun_bhttp2_menu() (
     local bin=/usr/local/bin/btun-bhttp2
     local unit=/etc/systemd/system/btun-bhttp2.service
     local pacote_padrao=/root/Servidor-BHTTP-v2-BTUN-Linux.zip
-    local pacote_url='https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun/1.0.44/Servidor-BHTTP-v2-BTUN-Linux.zip'
+    local pacote_url='https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/Servidor-BHTTP-v2-BTUN-Linux.zip'
+    local pacote_url_fallback='https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/btun/1.0.44/Servidor-BHTTP-v2-BTUN-Linux.zip'
     local pacote_sha=d2761b00bceae4d19b1bc2c408c7dd6a662ed0e5cb9c0d0d55ba59c3160b48c3
     local work=
     trap '[[ -z $work ]] || rm -rf -- "$work"' EXIT
@@ -91,9 +92,12 @@ btun_bhttp2_menu() (
             else
                 command -v curl >/dev/null || { aviso 'Instale o curl ou informe o caminho de um ZIP local.'; return 1; }
                 aviso 'Baixando BTUN 1.0.44 do VPS-MANAGER...'
-                if ! curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                if ! { curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
                     --connect-timeout 10 --max-time 45 --retry 2 --retry-max-time 90 \
-                    --max-filesize 5242880 --output "$work/servidor.zip" "$pacote_url"; then
+                    --max-filesize 5242880 --output "$work/servidor.zip" "$pacote_url" ||
+                    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                    --connect-timeout 10 --max-time 45 --retry 2 --retry-max-time 90 \
+                    --max-filesize 5242880 --output "$work/servidor.zip" "$pacote_url_fallback"; }; then
                     aviso 'Não foi possível baixar o ZIP. Nenhum serviço foi alterado.'
                     return 1
                 fi

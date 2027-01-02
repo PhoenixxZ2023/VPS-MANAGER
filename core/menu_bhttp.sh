@@ -231,7 +231,7 @@ menu_bhttp_v2() {
     while true; do
         clear
         local port; port=$(bhttp2_puerto)
-        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
             echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
             echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[BHTTP v2.0 - GESTIÓN]:-BHTTP v2.0 - GESTIÓN}             ${C_NEON_BLUE} ${C_RST}"
             echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -247,7 +247,7 @@ menu_bhttp_v2() {
             echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
             echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
         )
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " b2_opt || return 0
+        vmt_prompt_read b2_opt || return 0
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice b2_opt; fi
         case $b2_opt in
             1) bhttp2_instalar ;;
@@ -268,7 +268,7 @@ menu_bhttp_v2() {
 menu_bhttp() {
     while true; do
         clear
-        $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+        $(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
             echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
             echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}          🌐 ${T[INSTALAR BHTTP PROXY]:-INSTALAR BHTTP PROXY}             ${C_NEON_BLUE} ${C_RST}"
             echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -282,7 +282,7 @@ menu_bhttp() {
             echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
             echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
         )
-        read -p "${T[Seleccione una opción]:-Seleccione una opción}: " bhttp_opt || return 0
+        vmt_prompt_read bhttp_opt || return 0
         if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice bhttp_opt; fi
         case $bhttp_opt in
             1)

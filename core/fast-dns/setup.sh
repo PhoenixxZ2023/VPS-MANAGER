@@ -4,6 +4,8 @@
 set -euo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/fast-dns"
+RELEASE_BASE="https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1"
+SLOWDNS_SHA256=a9d19e39ae23261628e8f21dac79548b31dceb45f959017bc50300e7ebfcad7d
 DIR=/root/slowdns
 SELF_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd -P || echo "")"
 
@@ -25,11 +27,13 @@ fetch_files() {
     cp "$SELF_DIR/slowdns" "$SELF_DIR/install.sh" "$tmp/"
   else
     info "Baixando arquivos do GitHub..."
-    curl -fsSL "$REPO_RAW/slowdns"   -o "$tmp/slowdns"   || die "Falha ao baixar slowdns"
+    curl -fsSL "$RELEASE_BASE/fast-dns-slowdns" -o "$tmp/slowdns" ||
+      curl -fsSL "$REPO_RAW/slowdns" -o "$tmp/slowdns" || die "Falha ao baixar slowdns"
     curl -fsSL "$REPO_RAW/install.sh" -o "$tmp/install.sh" || die "Falha ao baixar install.sh"
   fi
   [ -s "$tmp/slowdns" ] && [ -s "$tmp/install.sh" ] || die "Arquivos vazios."
   head -c 4 "$tmp/slowdns" | grep -q $'\x7fELF' || die "slowdns não é um binário ELF válido."
+  printf '%s  %s\n' "$SLOWDNS_SHA256" "$tmp/slowdns" | sha256sum --status -c - || die "SHA-256 do slowdns não confere."
 
   # a reinstalação exige o serviço parado antes de trocar o binário
   if systemctl is-active --quiet slowdns.service 2>/dev/null; then

@@ -22,8 +22,21 @@ case $(uname -m) in
   aarch64|arm64) arch=arm64 ;;
   *) die "Arquitetura sem binário neste pacote." ;;
 esac
-(cd bin && sha256sum -c SHA256SUMS)
 source_bin="bin/turboproxy-linux-$arch"
+if [[ -f $source_bin ]]; then
+  (cd bin && sha256sum -c SHA256SUMS)
+else
+  # Binário via release binarios-v1 (fallback temporário: raw do repo)
+  case $arch in
+    amd64) expected=cc7834a4912fe46f603fd14c76e8f12062688e299d8434ba0ace28f24ab1c905 ;;
+    arm64) expected=d5194a717fd79048a9610f659d5a1c720cc247e5dfe552f06a4d476a62b30e3b ;;
+  esac
+  mkdir -p bin
+  curl -fsSL --proto '=https' --max-time 90 -o "$source_bin" "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/turboproxy-linux-$arch" ||
+  curl -fsSL --proto '=https' --max-time 90 -o "$source_bin" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/turboproxy/bin/turboproxy-linux-$arch" ||
+    die "Falha ao baixar turboproxy-linux-$arch"
+  printf '%s  %s\n' "$expected" "$source_bin" | sha256sum --status -c - || die "SHA-256 do turboproxy não confere."
+fi
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 install -m 755 "$source_bin" "$temp/turboproxy"

@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 import unittest
@@ -83,7 +84,7 @@ class SlowDNS(unittest.TestCase):
         for width in (40, 100):
             rendered = bash(f"COLUMNS={width}; menu_instaladores", "00\n", prefix=prefix)
             self.assertEqual(rendered.returncode, 0, rendered.stderr)
-            rows = rendered.stdout.splitlines()
+            rows = re.sub(r"\x1b\[[0-9;]*m", "", rendered.stdout).splitlines()
             fast = next(i for i, row in enumerate(rows) if "[22]" in row and "FAST DNS" in row)
             self.assertIn("[23] . NEW-SLOW (HTTP CUSTOM)", rows[fast + 1])
             self.assertEqual(rows[fast].index("[22]"), rows[fast + 1].index("[23]"))
@@ -178,11 +179,12 @@ class SlowDNS(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("┏", result.stdout)
-        self.assertIn("VPS-MANAGER  /  CIANO", result.stdout)
+        self.assertIn("NEW-SLOW / HTTP CUSTOM", result.stdout)
+        self.assertNotIn("CIANO", result.stdout)
         self.assertIn("STATUS: ATIVO", result.stdout)
-        self.assertIn("[01] . INSTALAR / PREPARAR", result.stdout)
-        self.assertIn("[07] . VER SHA-256 DO BINÁRIO", result.stdout)
-        self.assertIn("[08] . VER PACOTE EM PORTUGUÊS", result.stdout)
+        self.assertIn("[01] . INSTALAR / PREPARAR", re.sub(r"\x1b\[[0-9;]*m", "", result.stdout))
+        self.assertIn("[07] . VER SHA-256 DO BINÁRIO", re.sub(r"\x1b\[[0-9;]*m", "", result.stdout))
+        self.assertIn("[08] . VER PACOTE EM PORTUGUÊS", re.sub(r"\x1b\[[0-9;]*m", "", result.stdout))
 
     def test_vendored_newslow_binary_matches_managed_installer_pin(self):
         package = ROOT / "vendor/new-slow"

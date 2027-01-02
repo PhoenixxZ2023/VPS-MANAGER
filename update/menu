@@ -14,9 +14,14 @@ carregar_modulos() {
             if [[ -n "$origem" && -f "$origem/core/$arquivo" ]]; then
                 cp "$origem/core/$arquivo" "$temporario" || { rm -f "$temporario"; return 1; }
             else
-                wget -q --timeout=20 --tries=2 -O "$temporario" "${REPO_BASE:-https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main}/core/$arquivo" || { rm -f "$temporario"; return 1; }
+                wget -q --timeout=20 --tries=2 -O "$temporario" "https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main/core/$arquivo?t=$(date +%s)" || true
+                # Cache do raw pode servir arquivo velho: se o hash nao bater,
+                # busca pela API do GitHub, que nao tem esse cache.
+                if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - 2>/dev/null; then
+                    wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$temporario" "https://api.github.com/repos/PhoenixxZ2023/VPS-MANAGER/contents/core/$arquivo?ref=main" || { rm -f "$temporario"; return 1; }
+                fi
             fi
-            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
+            if ! printf '%s  %s\n' "$hash" "$temporario" | sha256sum --status -c - || { [[ "$arquivo" != *.py && "$arquivo" != *.patch && "$arquivo" != xray/provision ]] && ! bash -n "$temporario"; }; then
                 rm -f "$temporario"
                 echo "Módulo incompatível: $arquivo" >&2
                 return 1
@@ -26,7 +31,7 @@ carregar_modulos() {
         case "$arquivo" in
             checkuser_https.py) VMT_PROGRAMS["$arquivo"]=$destino ;;
             menu_theme.sh) VMT_PROGRAMS["$arquivo"]=$destino; source "$destino" || return 1 ;;
-            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|router/gerenciar.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
+            Slowdns.sh|hcr.sh|bhttp.sh|domain.sh|swapmemory.sh|xray/core_manager.sh|xray/botvpsmanager.sh|xray/botvpsmanager.py|xray/provision|xray/xray_accounts.py|xray_manager.sh|turbo-multiproxy/menu.sh|dtunnel/menu.sh|bhttp_menu_ui.sh|fast-dns/menu.sh|fast-dns/setup.sh|router/gerenciar.sh|dns-tunnels/menu.sh|dns-tunnels/patches/soar-ssh-only.patch|lxproto/menu.sh|badvpn-rust/menu.sh) VMT_PROGRAMS["$arquivo"]=$destino ;;
             *) source "$destino" || return 1 ;;
         esac
     done <<'MODULOS'
@@ -34,34 +39,37 @@ carregar_modulos() {
 e740a6a1cb95806c4e560e17fca89430d3ca9558b898b218206c9942a521e44d menu_dropbear.sh
 d1f08fa25304fa085baa5d9807d097cf1898e718abbebe1f22b87783f8b574de menu_wsproxy.sh
 0307cbcc7ebfcf0da58f4320d8efef0fa86d8090ed65cf05c8abc0c722948b30 menu_checkuser.sh
-36513ce576e1b7e5721deacb675f355b1ddc261ca73b50393b9605d8ddddf30c menu_theme.sh
+29f3814adb3ff35da1f07918e782ff834f62fccc7ad32efd98dbcbe60058c08b menu_theme.sh
 3dc8872bc63654c595b1141f314a2e31587a185621fcfc48c92b6c0461591450 menu_lumex_checkuser.sh
-e73b8f093afc84df77f541f7eb37fb1410dcfc31d623bdceb2ef79e4dca711a1 menu_lxproto_checkuser.sh
-89f615291726284371b2c8f04a7bb0555d4ee05b5342cfb2fa39578af0dc5ea6 menu_protocolos.sh
+4c7293110ebee3c27deec0df52237f17ad98ea2ef10138f7b5344677d5f6ab73 menu_lxproto_checkuser.sh
+cf84add3d0eff854ae0c06405773bbf56a4ba2baa14c11d7cfeeb6c374ab8e74 menu_protocolos.sh
+6aa6e89aa05c1b425528591c9616fbe64a28436b9c6c5ce4bdf682729b037ce0 lxproto/menu.sh
+67562bcf3ec93adcb4ef35c1cc6da14795d9f4742b3af1e0ea57ba66bbae8f44 dns-tunnels/menu.sh
+139a1c7bde337b6f796b51e67438c2c22a28ca7bada0eb5212eba79ff7fcdb49 dns-tunnels/patches/soar-ssh-only.patch
 03b6428cbd071a78524e9d9e30a8f83db2e9a23e604db31a336698349171f850 router/gerenciar.sh
-7e35546c450032695afd883be20b136b10d5c6d70a4b05ae5583d383896f0b05 Slowdns.sh
+a8ba5b06782cb7621f9f69371e291dd57b7890cc8bdba27194fb7e9e0fd9af1c Slowdns.sh
 c1749aa7289662a3e9d8107253caa62f9a58d2f21b4430fdcf8162313d06abb1 fast-dns/menu.sh
-875c4450ff7dff0454a2e6e4ec475af85d92296716af0b6267a574a0411a11b7 fast-dns/setup.sh
+0c7e24558a9e84948b7183cb59378d04b9eb48dffa720da3b192f34b0b69633a fast-dns/setup.sh
 063953ddc1cad64ca43e121a892a35514b47dc5332eb55b6198588281436a8a1 btun-stack/routing.sh
-b87aad32baad4cb6d6edacb6ccdcd6de6b3b470cbcafc58620ecb98b2dce5ad9 btun-stack/install.sh
+ecb05587219c79b994e86fe3524891ebd6f925fc0fd975eeead0a26a6764df89 btun-stack/install.sh
 26d5a2b1cbf80c552299ebae43365c6e095d91fbce3525e8384d9a7e0a070e3c btun-stack/menu.sh
-62842a67799e38fcf5d9626af445739846f6c0d3320723e62207c36381920f1c hcr-gamer/install.sh
+70d5c9488f3644c66c6afe12195a387142b9038517af5973355427041b011801 hcr-gamer/install.sh
 25fc3b39f2c8198e9b63cdc15e960a695f904814a77cef6a5203703ba2eeb611 hcr-gamer/menu.sh
-7ec6ad51f168ebbaf0d94034fb773759c716b7f08b17858b04b3d3ee563aec74 hcr-turbo/install.sh
+a535153bf3bc6f3925fcdbbb8e8d222340f900d690fcd430295f069521446a75 hcr-turbo/install.sh
 18032f2dd0650762e9207371bf418c999470ee16cac43f494fc22509ca372aac hcr-turbo/menu.sh
 cdd3c7c75418f5a0ab5533d0658947a06c75dd590baf89580da96cfe9b6624c4 menu_ssh_fingerprint.sh
-21f8920c62371f750c3dafb6b4386284632e93d7aad929e4f0232ce7a2904661 btun-bhttp2.sh
-e4c59cacbb6a8e5ae647d1ce4e1f8dcdc911dfa559305139a0fcb957e1916e05 menu_bhttp.sh
+ce574349e2e05454888f042b3f86f0cfb59b3be03301de63f5b5720aff4b05ae btun-bhttp2.sh
+e228a9a668b0bae425eaaeb99b9fa4e70466d57dbc6e7973602d4a7e2df827af menu_bhttp.sh
 343fbdbece38cbfbc7c5c46764a8e9982c05d4b9b4ef55c186662419a7d26691 menu_fail2ban.sh
 b0d6d4c0d3b6ece8dadc663cd681eadc9883d7a016211a2c02a5c9b48c083372 menu_torrents.sh
-19fc5e6f48466feaf476602412681ef2e70ae83b0652d251bf1e094a507fcb9b menu_hcr.sh
-bdd157b22906c99fe4665adf28fb559959bdd83e80625d5d4812915290611419 webpanel.sh
+1be33227b0bf73d928d7303c7acc42f2a04a71c3654ca5f13cfc240fb92a24fe menu_hcr.sh
+2c507e66465751783c08a1485036f6cb457f2ec0b6f5a741b826293dbbd378a5 webpanel.sh
 7a491caeb5f4000c07db380358b1461c4426532098a4feeb5c7b0b4371295687 menu_webpanel_nginx.sh
 2304436e8d7d31e0604a2fc8aa618e70a5d041fef6383961b568a628615ca2ef firewall.sh
 a592fc11741db550afad6f730daf422f02be13dad209a3709ef79b543a8db7d7 menu_ssh_create.sh
 5fabf93c858ee91122ee41f98445fcf8eaa19940a362e732bb699bc33b75571e menu_ssh_admin.sh
 9926c9c2df7dec411b854e6098e2afb7fe456668521e20ee99d511991550bbfc menu_ssh_online.sh
-52d9542532cd28b3e624f5d5e8a52c88095173e583e7c002c9e597828a36ec87 hcr.sh
+47d149e6bac4f424da8b9213524ba3d175c30497a739581fbc0d5b627794fd70 hcr.sh
 dde3faae87f13856ba0f3d80bca63e3721b34235b079d07e0582ae7e6fd92760 bhttp.sh
 8c080d8bfb943992a5173480860437897aea9c0abc9f5ee7463122191c23e3b1 domain.sh
 a9449bc17b04349c919fc8192d46113241c5bdc9d79bdc88357cec1e114d5d1a swapmemory.sh
@@ -74,8 +82,44 @@ c403be39885ef1cef1fe85ea27b771f0afc5a84d4ab876156d3e4f2410f5b03b bhttp_menu_ui.s
 bc02628474db3f3162c2af801c299497d64d3ca253720f363b823dbeb1fad356 xray/botvpsmanager.py
 2efb86f3d53207dc9a159c799bf14278e40e84969d153b9dce7934b8a9fb631f xray/provision
 34ba2f29d64d15c7cce6bc5ffc7620ec8b91a3bec723bdc7ba2cde22c4950433 xray/xray_accounts.py
+0b99826449b229e4230b914b1f82fac45fa44183af57218caab927f17c01e8f3 badvpn-rust/menu.sh
 MODULOS
 }
+# Uma consulta numérica por protocolo. Nunca inclua endereços ou processos no LX1.
+vmt_lx1_ports() {
+    local proto=$1 opts=$2 ports=$3 rows result port
+    if rows=$(LC_ALL=C ss "$opts" 2>&1) &&
+        result=$(awk -v proto="$proto" -v ports="$ports" '
+            BEGIN { count=split(ports, order, " ") }
+            !NF { next }
+            NF<5 || $1 !~ /^(LISTEN|UNCONN)$/ || $4 !~ /:[0-9]+$/ { exit 1 }
+            {
+                port=$4; sub(/^.*:/, "", port)
+                host=$4; sub(/:[0-9]+$/, "", host)
+                sub(/^\[/, "", host); sub(/\]$/, "", host); sub(/%.*/, "", host)
+                if (host ~ /^127\./ || host == "::1" || host ~ /^::ffff:127\./)
+                    loopback[port]=1
+                else
+                    external[port]=1
+            }
+            END {
+                for (i=1; i<=count; i++) {
+                    p=order[i]
+                    printf " %s%s=%s", proto, p, external[p] ? "S" : (loopback[p] ? "L" : "N")
+                }
+            }' <<<"$rows"); then
+        printf '%s' "$result"
+    else
+        for port in $ports; do printf ' %s%s=U' "$proto" "$port"; done
+    fi
+}
+if [[ ${1:-} == --resumo-lumex ]]; then
+    printf 'LX1'
+    vmt_lx1_ports tcp -Hltn '22 80 81 443 2053 7300'
+    vmt_lx1_ports udp -Hlun '53'
+    printf '\n'
+    exit 0
+fi
 if [[ ${1:-} == --preparar-modulos ]]; then
     carregar_modulos "${2:-}"
     exit $?
@@ -182,7 +226,7 @@ H_OPT12="🚫 Bloqueo de Torrents"
 H_OPT0="🔙 Volver al Menú Principal"
 H_SEL="Seleccione una opción: "
 fi
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         ${H_TITLE}             ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -202,7 +246,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  ${C_RED}0.${C_RST} ${H_OPT0}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
-read -p "$H_SEL" hopt || return 0
+vmt_prompt_read hopt || return 0
 if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice hopt; fi
 case $hopt in
 1) menu_revendedores ;;
@@ -240,7 +284,7 @@ instalar_idioma_pt() {
 
 menu_idioma() {
 clear
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}   🌐 SELECIONE O IDIOMA / LANGUAGE            ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -291,7 +335,7 @@ done
 menu_revendedores() {
 while true; do
 clear
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🤝 ${T[GESTIÓN DE REVENDEDORES (BOT]:-GESTIÓN DE REVENDEDORES (BOT})     ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -319,77 +363,14 @@ done
 # INSTALADOR BADVPN (3 PUERTOS)
 # ==========================================
 instalar_badvpn() {
-    clear
-    $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
-        echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
-        echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}      🎮 ${T[INSTALADOR BADVPN (3 PUERTOS]:-INSTALADOR BADVPN (3 PUERTOS})        ${C_NEON_BLUE} ${C_RST}"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${T[Se instalará BadVPN UDP Gateway en los puertos]:-Se instalará BadVPN UDP Gateway en los puertos}:"
-        echo -e "  ${C_NEON_YELLOW}• 7100${C_RST} - BadVPN Game 1"
-        echo -e "  ${C_NEON_YELLOW}• 7200${C_RST} - BadVPN Game 2"
-        echo -e "  ${C_NEON_YELLOW}• 7300${C_RST} - BadVPN Game 3"
-        echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
-        echo -e "  ${C_NEON_YELLOW}1.${C_RST} 🚀 ${T[Instalar / Reinstalar BadVPN]:-Instalar / Reinstalar BadVPN}"
-        echo -e "  ${C_NEON_YELLOW}2.${C_RST} ⏹️ ${T[Detener y Desinstalar BadVPN]:-Detener y Desinstalar BadVPN}"
-        echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
-        echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-    )
-    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " badvpn_opt || return 0
-    if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice badvpn_opt; fi
-
-    case $badvpn_opt in
-        1)
-            echo -e "${C_YELLOW}[+] ${T[Instalando dependencias]:-Instalando dependencias}...${C_RST}"
-            apt update -y >/dev/null 2>&1
-            apt install -y cmake g++ make git screen >/dev/null 2>&1
-            
-            cd /tmp
-            rm -rf badvpn badvpn-build
-            git clone https://github.com/ambrop72/badvpn.git >/dev/null 2>&1
-            mkdir -p badvpn-build
-            cd badvpn-build
-            cmake ../badvpn -DBUILD_NOTHING_BY_DEFAULT=1 -DBUILD_UDPGW=1 >/dev/null 2>&1
-            make install >/dev/null 2>&1
-
-            echo -e "${C_YELLOW}[+] ${T[Configurando servicios para los 3 puertos]:-Configurando servicios para los 3 puertos}...${C_RST}"
-            
-            for port in 7100 7200 7300; do
-                cat > /etc/systemd/system/badvpn-${port}.service << EOF
-[Unit]
-Description=BadVPN UDPGW Port $port
-After=network.target
-
-[Service]
-ExecStart=/usr/local/bin/badvpn-udpgw --listen-addr 127.0.0.1:$port --max-clients 500 --max-connections-for-client 20
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-            done
-            
-            systemctl daemon-reload
-            systemctl enable badvpn-7100 badvpn-7200 badvpn-7300 >/dev/null 2>&1
-            systemctl restart badvpn-7100 badvpn-7200 badvpn-7300
-
-            echo -e "${C_GREEN}[✔] ${T[¡BadVPN configurado y activo en puertos 7100, 7200 y]:-¡BadVPN configurado y activo en puertos 7100, 7200 y} 7300!${C_RST}"
-            read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
-            ;;
-        2)
-            echo -e "${C_YELLOW}[+] ${T[Deteniendo y desinstalando BadVPN]:-Deteniendo y desinstalando BadVPN}...${C_RST}"
-            for port in 7100 7200 7300; do
-                systemctl stop badvpn-${port}.service 2>/dev/null
-                systemctl disable badvpn-${port}.service 2>/dev/null
-                rm -f /etc/systemd/system/badvpn-${port}.service
-            done
-            systemctl daemon-reload
-            echo -e "${C_GREEN}[✔] ${T[BadVPN desinstalado correctamente]:-BadVPN desinstalado correctamente}.${C_RST}"
-            read -p "${T[Presione Enter para continuar]:-Presione Enter para continuar}..."
-            ;;
-        0) return ;;
-        *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
-    esac
+    # Menu BadVPN Rust dentro do VPS-MANAGER (modulo local, sem download)
+    local menu_rust="${VMT_PROGRAMS[badvpn-rust/menu.sh]:-}"
+    if [[ -z "$menu_rust" || ! -f "$menu_rust" ]]; then
+        echo "Menu BadVPN Rust nao encontrado. Atualize o script (opcao 6)." >&2
+        read -rp "Pressione Enter para voltar..." _ || true
+        return 1
+    fi
+    bash "$menu_rust"
 }
 
 # ==========================================
@@ -408,7 +389,7 @@ if command -v stunnel4 >/dev/null 2>&1 && [ -n "$SSL_CONF" ]; then
     systemctl is-active --quiet stunnel4 2>/dev/null && is_running=1
 fi
 
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔒 ${T[GESTIÓN SSL / TLS (STUNNEL]:-GESTIÓN SSL / TLS (STUNNEL})       ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -437,7 +418,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " ssl_opt || return 0
+vmt_prompt_read ssl_opt || return 0
 if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice ssl_opt; fi
 
 if [ "$is_installed" -eq 0 ]; then
@@ -536,7 +517,7 @@ systemctl is-active --quiet onlineapp.service 2>/dev/null && is_running=1
 [ "$is_running" -eq 0 ] && [ "$(screen -ls 2>/dev/null | grep -c 'onlineapp')" -gt 0 ] && is_running=1
 
 local IP=$(curl -s --max-time 3 ipv4.icanhazip.com || hostname -I | awk '{print $1}')
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         📱 ${T[GESTIÓN DE ONLINE APP]:-GESTIÓN DE ONLINE APP}             ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╠══════════════════════════════════════════════╣${C_RST}"
@@ -554,7 +535,7 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
 )
-read -p "${T[Seleccione una opción]:-Seleccione una opción}: " opt_app || return 0
+vmt_prompt_read opt_app || return 0
 if declare -F vmt_normalize_choice >/dev/null; then vmt_normalize_choice opt_app; fi
 case $opt_app in
 1)
@@ -685,7 +666,7 @@ if [ -f /etc/autostart ]; then
     chk_add_puerto "$(grep -oE "4gcheck\.py [0-9]+" /etc/autostart 2>/dev/null | awk '{print $2}' | head -1)" "CheckUser Conecta4G"
 fi
 
-$(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat) < <(
+$(declare -F vmt_draw_legacy >/dev/null && printf 'vmt_draw_legacy --prompt' || printf cat) < <(
     echo -e "${C_NEON_BLUE}╔══════════════════════════════════════════════╗${C_RST}"
     echo -e "${C_NEON_BLUE} ${C_NEON_GREEN}         🔍 ${T[ESTADO DE PUERTOS Y SERVICIOS]:-ESTADO DE PUERTOS Y SERVICIOS}      ${C_NEON_BLUE} ${C_RST}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
@@ -699,7 +680,6 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     fi
     done
 
-    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
 
     if ss -lnup 2>/dev/null | grep -q ":5667 " || systemctl is-active --quiet zivpn.service; then
     echo -e "  🔹 [${C_NEON_GREEN}${T[ACTIVO]:-ACTIVO}   ${C_RST}] ${T[Puerto]:-Puerto} ${C_NEON_YELLOW}6000-19999${C_RST} ➔ Zivpn UDP"
@@ -712,15 +692,27 @@ $(declare -F vmt_draw_legacy >/dev/null && printf vmt_draw_legacy || printf cat)
     echo -e "  🔸 [${C_RED}${T[INACTIVO]:-INACTIVO} ${C_RST}] Hysteria v1   ➔ Hysteria QUIC"
     fi
 
-    echo -e "${C_NEON_BLUE}────────────────────────────────────────────────${C_RST}"
 )
-read -p "${T[Presione Enter para regresar]:-Presione Enter para regresar}..."
+local _voltar; vmt_prompt_read _voltar || true
 }
 
 menu_bot() { bash "${VMT_PROGRAMS[xray/botvpsmanager.sh]}" "${VMT_PROGRAMS[xray/botvpsmanager.py]}" \
     "${VMT_PROGRAMS[xray/provision]}" "${VMT_PROGRAMS[xray/xray_accounts.py]}" "${VMT_PROGRAMS[menu_theme.sh]}"; }
 menu_dominio() { clear; echo -e "${C_YELLOW}[+] ${T[Iniciando Gestor SSL]:-Iniciando Gestor SSL}...${C_RST}"; vmt_run_program domain.sh; }
-menu_update() { clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"; bash /etc/vps-manager/core/update.sh; }
+menu_update() {
+    clear; echo -e "${C_YELLOW}[+] ${T[Actualizando Panel]:-Actualizando Panel}...${C_RST}"
+    # Busca o atualizador novo da main (sem cache): o update.sh local pode
+    # estar defasado e era isso que fazia a opcao 6 nao atualizar.
+    local tmp base="https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/main"
+    tmp=$(mktemp) || { bash /etc/vps-manager/core/update.sh; return; }
+    if { wget -q --timeout=20 --tries=2 --header='Accept: application/vnd.github.raw' -O "$tmp" "https://api.github.com/repos/PhoenixxZ2023/VPS-MANAGER/contents/core/update.sh?ref=main" || wget -q --timeout=20 --tries=2 -O "$tmp" "$base/core/update.sh?t=$(date +%s)"; } && bash -n "$tmp"; then
+        install -m 0755 "$tmp" /etc/vps-manager/core/update.sh 2>/dev/null || true
+        bash "$tmp"
+    else
+        bash /etc/vps-manager/core/update.sh
+    fi
+    rm -f "$tmp"
+}
 menu_firewall() { vps_firewall_menu; }
 menu_swap() { clear; echo -e "${C_YELLOW}[+] ${T[Descargando Gestor de Memoria Virtual]:-Descargando Gestor de Memoria Virtual}...${C_RST}"; vmt_run_program swapmemory.sh; }
 menu_autostart() {
@@ -735,7 +727,7 @@ if grep -qxE '[[:space:]]*menussh[[:space:]]*' /root/.bashrc; then
     echo -e "  ${C_NEON_YELLOW}1.${C_RST} ⏹️ ${T[Desactivar Auto-Inicio]:-Desactivar Auto-Inicio}"
     echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " as_opt
+    vmt_prompt_read as_opt
     case $as_opt in
     1) sed -i -E '/^[[:space:]]*menussh[[:space:]]*$/d' /root/.bashrc
        echo -e "${C_GREEN}[✔] ${T[Auto-Inicio desactivado]:-Auto-Inicio desactivado}.${C_RST}"; sleep 2 ;;
@@ -748,7 +740,7 @@ else
     echo -e "  ${C_NEON_YELLOW}1.${C_RST} ▶️ ${T[Activar Auto-Inicio]:-Activar Auto-Inicio}"
     echo -e "  ${C_RED}0.${C_RST} 🔙 ${T[Volver al Menú Anterior]:-Volver al Menú Anterior}"
     echo -e "${C_NEON_BLUE}╚══════════════════════════════════════════════╝${C_RST}"
-    read -p "${T[Seleccione una opción]:-Seleccione una opción}: " as_opt
+    vmt_prompt_read as_opt
     case $as_opt in
     1) printf '\nmenussh\n' >> /root/.bashrc
        echo -e "${C_GREEN}[✔] ${T[Auto-Inicio activado]:-Auto-Inicio activado}.${C_RST}"; sleep 2 ;;
@@ -981,9 +973,8 @@ case $opcion in
 6) menu_update ;;
 7) menu_checkuser_multi ;;
 8) menu_herramientas ;;
-9) vmt_theme_menu || : ;;
-10) vps_lumex_checkuser_menu ;;
-11) menu_bot ;;
+9) vps_lumex_checkuser_menu ;;
+10) menu_bot ;;
 99) uninstall_script ;;
 0) clear; exit 0 ;;
 *) echo -e "
