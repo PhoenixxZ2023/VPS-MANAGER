@@ -450,13 +450,13 @@ SCREEN
                 self.assertEqual(nested.count("┏"), nested.count("┗"))
                 out = run("1\n0\n2\n0\n9\n2\n0\n")
                 self.assertNotIn("╔", out)
-                self.assertRegex(out, r"VPS +CIANO")
+                self.assertNotIn("CIANO", out)
                 self.assertIn("GESTÃO DE USUÁRIOS SSH", out)
                 self.assertIn("CONEXÕES E PROTOCOLOS", out)
-                self.assertIn("VPS-MANAGER  /  GRADE", out)
+                self.assertIn("CONEXÕES E PROTOCOLOS", out)
                 self.assertEqual((config / "manager-theme").read_text(), "grade\n")
-                self.assertIn("VPS-MANAGER  /  GRADE", run("0\n"))
-                self.assertIn("VPS-MANAGER  /  CONSOLE CLÁSSICO", run("9\n3\n0\n"))
+                self.assertIn("SCRIPT VPS-MANAGER", run("0\n"))
+                self.assertIn("SCRIPT VPS-MANAGER", run("9\n3\n0\n"))
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ import secrets
 import uuid
 import base64
 import fcntl
+import tempfile
 import threading
 from contextlib import contextmanager
 from datetime import date
@@ -430,52 +431,84 @@ def _hash_password(password: str) -> str:
 
 
 def _verify_password(password: str, stored: str) -> bool:
-    """Compara contraseña con hash PBKDF2 o, en legado, con texto plano."""
+    """Verifica PBKDF2 con parâmetros limitados para rejeitar hashes malformados."""
     if not stored:
         return False
     if stored.startswith("pbkdf2_sha256$"):
         try:
-            _, iters_s, salt_b64, hash_b64 = stored.split("$", 3)
+            algorithm, iters_s, salt_b64, hash_b64 = stored.split("$", 3)
+            if algorithm != "pbkdf2_sha256" or not iters_s.isascii() or not iters_s.isdigit():
+                return False
             iters = int(iters_s)
-            salt = base64.b64decode(salt_b64.encode("ascii"))
-            expected = base64.b64decode(hash_b64.encode("ascii"))
-            dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters)
+            # Impede que um arquivo adulterado force custo de CPU arbitrariamente alto.
+            if not 100_000 <= iters <= 1_000_000:
+                return False
+            salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
+            expected = base64.b64decode(hash_b64.encode("ascii"), validate=True)
+            if len(salt) != 16 or len(expected) != 32:
+                return False
+            dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters, dklen=32)
             return hmac.compare_digest(dk, expected)
-        except Exception:
+        except (ValueError, TypeError, UnicodeError):
             return False
     # Legado: texto plano (solo hasta migrar)
     return hmac.compare_digest(password.encode("utf-8"), stored.encode("utf-8"))
 
 
 def _load_auth_file():
-    """Lee {user, hash} desde AUTH_FILE. None si no existe o es inválido."""
+    """Lê credenciais de um arquivo regular pequeno, sem seguir links simbólicos."""
+    fd = None
     try:
-        with open(AUTH_FILE) as f:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(AUTH_FILE, flags)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            return None
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            fd = None
             data = json.load(f)
         if isinstance(data, dict) and data.get("user") and data.get("hash"):
-            return str(data["user"]), str(data["hash"])
-    except Exception:
+            user, stored = str(data["user"]), str(data["hash"])
+            if len(user) <= 64 and len(stored) <= 512:
+                return user, stored
+    except (OSError, ValueError, TypeError, UnicodeError):
         pass
+    finally:
+        if fd is not None:
+            os.close(fd)
     return None
 
 
 def _save_auth_file(username: str, password: str):
-    """Guarda usuario + hash PBKDF2 (modo 0600)."""
-    os.makedirs(BASE_DIR, exist_ok=True)
+    """Grava hash PBKDF2 em arquivo temporário exclusivo e faz substituição atômica."""
+    os.makedirs(BASE_DIR, mode=0o700, exist_ok=True)
     payload = {
         "user": username,
         "hash": _hash_password(password),
         "updated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
-    tmp = AUTH_FILE + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, AUTH_FILE)
+    fd, tmp = tempfile.mkstemp(prefix=".panel_auth.", suffix=".tmp", dir=BASE_DIR)
     try:
-        os.chmod(AUTH_FILE, 0o600)
-    except Exception:
-        pass
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = -1
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, AUTH_FILE)
+        dir_fd = os.open(BASE_DIR, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
 
 
 def get_panel_user() -> str:
@@ -502,7 +535,98 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.environ.get("PANEL_HTTPS") == "1",  # pon PANEL_HTTPS=1 si usas HTTPS
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
 )
-IDLE_SECS = 7200  # cierra la sesión tras 2 h sin actividad
+IDLE_SECS = 15 * 60
+ABSOLUTE_SECS = 8 * 3600
+SHARE_SECS = 60
+# Uma instância por serviço. Reiniciar encerra as sessões administrativas.
+_sessions = {}
+_session_lock = threading.Lock()
+
+
+def _auth_revision():
+    try:
+        st = os.stat(AUTH_FILE)
+        return (st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size)
+    except FileNotFoundError:
+        return ("env",) if _DEFAULT_USER and _DEFAULT_PASS else None
+    except OSError:
+        return None
+
+
+def _drop_session(sid):
+    state = _sessions.pop(sid, None)
+    if state and "timer" in state:
+        state["timer"].cancel()
+
+
+def _prune(now, revision):
+    for sid, state in list(_sessions.items()):
+        if (revision is None or revision != state["revision"]
+                or now - state["last"] >= IDLE_SECS
+                or now - state["start"] >= ABSOLUTE_SECS):
+            _drop_session(sid)
+        elif now >= state.get("until", 0):
+            state.pop("share", None)
+
+
+def _start_session(revision):
+    session.clear()
+    session.permanent = True
+    sid = secrets.token_urlsafe(32)
+    with _session_lock:
+        now = time.monotonic()
+        _prune(now, revision)
+        if len(_sessions) >= 128:
+            _drop_session(next(iter(_sessions)))
+        _sessions[sid] = dict(revision=revision, start=now, last=now)
+    session.update(auth=True, sid=sid, csrf=secrets.token_hex(32))
+
+
+def _active(touch=False):
+    if not session.get("auth") or not session.get("csrf"):
+        return False
+    with _session_lock:
+        now = time.monotonic()
+        _prune(now, _auth_revision())
+        state = _sessions.get(session.get("sid"))
+        if state is None:
+            return False
+        if touch:
+            state["last"] = now
+        return True
+
+
+def _expire_share(sid, until):
+    with _session_lock:
+        state = _sessions.get(sid)
+        if state and state.get("until") == until:
+            state.pop("share", None)
+
+
+def _queue_share(user, text):
+    # Somente na memória do serviço. Nunca incluir a senha no cookie.
+    sid = session["sid"]
+    with _session_lock:
+        state = _sessions.get(sid)
+        if not state:
+            return
+        until = time.monotonic() + SHARE_SECS
+        if "timer" in state:
+            state["timer"].cancel()
+        timer = threading.Timer(SHARE_SECS, _expire_share, args=(sid, until))
+        timer.daemon = True
+        state.update(share=(user, text), until=until, timer=timer)
+        timer.start()
+
+
+def _take_share():
+    with _session_lock:
+        _prune(time.monotonic(), _auth_revision())
+        state = _sessions.get(session.get("sid"), {})
+        if "timer" in state:
+            state.pop("timer").cancel()
+        return state.pop("share", (None, None))
+
 
 def csrf_token():
     if "csrf" not in session:
@@ -637,11 +761,9 @@ def requires_auth(f):
     def decorated(*args, **kwargs):
         if not session.get("auth"):
             return redirect(url_for("login"))
-        now = time.time()
-        if now - session.get("t", 0) > IDLE_SECS:
+        if not _active(touch=True):
             session.clear()
             return redirect(url_for("login", expired=1))
-        session["t"] = now
         return f(*args, **kwargs)
     return decorated
 
@@ -649,7 +771,7 @@ def live_panel_data(f):
     """Respostas de atualização não gravam cookies nem renovam a sessão ociosa."""
     @wraps(f)
     def wrapped(*args, **kwargs):
-        if not session.get("auth") or not session.get("csrf") or time.time() - session.get("t", 0) > IDLE_SECS:
+        if not _active():
             return jsonify(error=panel_text("Sessão encerrada. Entre novamente.")), 401
         return f(*args, **kwargs)
     return wrapped
@@ -687,6 +809,7 @@ def _security_headers(resp):
         f"default-src 'none'; script-src 'nonce-{n}'; style-src 'unsafe-inline'; "
         "img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
@@ -732,7 +855,7 @@ I_RESELL  = _svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3-5.5 6
 I_SEARCH  = _svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)
 
 # Aplica el tema antes de pintar (evita parpadeo)
-THEME_INIT = """<script>(function(){var t='console';try{t=localStorage.getItem('gp-theme')||'console';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
+THEME_INIT = """<script>(function(){var t='lumex';try{t=localStorage.getItem('gp-theme-v2')||'lumex';}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>"""
 
 CSS = """
 :root{--radius:14px;--font:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;--head-font:var(--font);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--on-accent:#fff;}
@@ -1103,6 +1226,32 @@ textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px 
   .console-metric{padding:7px 6px}.console-hero{padding:10px}.console-time{max-width:105px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* LumeX Web SSH: tema principal exclusivo do painel Web SSH. */
+:root[data-theme="lumex"]{color-scheme:dark;--bg:#07111d;--surface:#0d1b2b;--surface-2:#0a1624;
+  --border:#183b50;--text:#eaf7ff;--muted:#8da8bb;--accent:#08c9f4;--accent-2:#facc15;
+  --ok:#21d18b;--warn:#f5b942;--danger:#ff536b;--on-accent:#03131c;--radius:16px;
+  --shadow:0 12px 34px rgba(0,0,0,.24),0 0 0 1px rgba(8,201,244,.035)}
+:root[data-theme="lumex"] body{background-image:radial-gradient(900px 460px at 85% -12%,rgba(8,201,244,.13),transparent 62%),radial-gradient(700px 380px at -12% 18%,rgba(250,204,21,.055),transparent 64%)}
+:root[data-theme="lumex"] .topbar{background:rgba(7,17,29,.94);backdrop-filter:blur(18px);border-bottom-color:#15506a}
+:root[data-theme="lumex"] .brand-ic{background:linear-gradient(135deg,#08c9f4,#0876b9);box-shadow:0 0 22px rgba(8,201,244,.25)}
+:root[data-theme="lumex"] .brand-t{color:#f4fbff;letter-spacing:.8px}
+:root[data-theme="lumex"] .brand-t::after{content:" LUMEX";color:#facc15}
+:root[data-theme="lumex"] .section-title{color:#eaf7ff;letter-spacing:.2px}
+:root[data-theme="lumex"] .stat,:root[data-theme="lumex"] .card{border-color:#19445b;background:linear-gradient(145deg,rgba(14,31,48,.98),rgba(9,22,36,.98))}
+:root[data-theme="lumex"] .stat:hover,:root[data-theme="lumex"] .card:hover{border-color:#08c9f4;box-shadow:0 12px 34px rgba(0,0,0,.28),0 0 20px rgba(8,201,244,.09)}
+:root[data-theme="lumex"] .stat-ic{border-radius:14px}
+:root[data-theme="lumex"] .stat-num{color:var(--c);text-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}
+:root[data-theme="lumex"] .btn-primary{background:linear-gradient(135deg,#08c9f4,#0876b9);box-shadow:0 6px 18px rgba(8,201,244,.18)}
+:root[data-theme="lumex"] .nav-item[aria-current="page"]{background:linear-gradient(90deg,rgba(8,201,244,.18),rgba(8,201,244,.045));box-shadow:inset 3px 0 #08c9f4}
+:root[data-theme="lumex"] .drawer{background:linear-gradient(180deg,#0d1b2b,#081421);border-right-color:#15506a}
+:root[data-theme="lumex"] .tag{backdrop-filter:blur(8px)}
+:root[data-theme="lumex"] .meter{height:8px;border:0;background:#142b3c}
+:root[data-theme="lumex"] .footer{background:#081522;border-top-color:#15506a}
+:root[data-theme="lumex"] .sw-lumex{background:linear-gradient(135deg,#08c9f4 0 48%,#facc15 49% 72%,#e52d43 73%)}
+:root[data-theme="lumex"] input:focus,:root[data-theme="lumex"] textarea:focus{box-shadow:0 0 0 3px rgba(8,201,244,.15)}
+:root[data-theme="lumex"] .dd-menu{backdrop-filter:blur(18px)}
+@media(max-width:520px){:root[data-theme="lumex"] .brand-t{letter-spacing:.2px}}
 """
 
 _JS_LABELS = ('Claro', 'Oscuro', 'Papel', 'Tema', 'Mostrar', 'Ocultar', 'Copiado!', 'Não copiou', 'Buscando IP…', 'IP indisponível', 'Sessão encerrada.', 'Não foi possível carregar os serviços. Toque em Atualizar.', 'Status indisponível', 'Excluindo…', 'Não consegui confirmar a exclusão. Confira a conta antes de tentar novamente.', 'Excluir conta', 'Ativo há {0}')
@@ -1114,7 +1263,7 @@ JS = """
       btn=document.getElementById('themeBtn'),
       menu=document.getElementById('themeMenu'),
       label=document.getElementById('themeLabel'),
-      names={console:'Console',light:tr('Claro'),dark:tr('Oscuro'),paper:tr('Papel'),gaming:'Gaming'};
+      names={console:'Console',light:tr('Claro'),dark:tr('Oscuro'),paper:tr('Papel'),gaming:'Gaming',lumex:'LumeX Web SSH'};
   function mark(t){
     menu.querySelectorAll('[data-t]').forEach(function(b){b.setAttribute('aria-checked', b.dataset.t===t);});
     if(label) label.textContent=names[t]||tr('Tema');
@@ -1122,7 +1271,7 @@ JS = """
   function closeMenu(){menu.classList.remove('open');btn.setAttribute('aria-expanded','false');}
   function setTheme(t){
     root.setAttribute('data-theme',t);
-    try{localStorage.setItem('gp-theme',t);}catch(e){}
+    try{localStorage.setItem('gp-theme-v2',t);}catch(e){}
     mark(t);
   }
   mark(root.getAttribute('data-theme'));
@@ -1509,6 +1658,7 @@ TOPBAR = f"""
       <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
       <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
       <button class="dd-item" role="menuitemradio" data-t="gaming"><span class="sw sw-gaming"></span>Gaming</button>
+      <button class="dd-item" role="menuitemradio" data-t="lumex"><span class="sw sw-lumex"></span>LumeX Web SSH</button>
     </div>
   </div>
   </div>
@@ -1562,6 +1712,7 @@ def page(title, body, nav="", minimal=False):
         <button class="dd-item" role="menuitemradio" data-t="dark"><span class="sw sw-dark"></span>Oscuro</button>
         <button class="dd-item" role="menuitemradio" data-t="paper"><span class="sw sw-paper"></span>Papel</button>
         <button class="dd-item" role="menuitemradio" data-t="gaming"><span class="sw sw-gaming"></span>Gaming</button>
+      <button class="dd-item" role="menuitemradio" data-t="lumex"><span class="sw sw-lumex"></span>LumeX Web SSH</button>
       </div>
     </div>
   </div>
@@ -2623,8 +2774,7 @@ def index():
 
     # Datos listos para el cliente (tras crear/editar)
     share_html = ""
-    share_txt = session.pop("share_text", None)
-    share_user = session.pop("share_user", None)
+    share_user, share_txt = _take_share()
     if share_txt:
         share_esc = escape(share_txt)
         share_attr = escape(share_txt, quote=True)
@@ -2917,8 +3067,7 @@ def create_ssh():
         banner_warn = " (aviso en banner)"
 
     audit(f"CREATE_SSH {u} dias={d} limite={l}")
-    session["share_user"] = u
-    session["share_text"] = build_client_text(u, p, f"{d} Días", l, exp_date)
+    _queue_share(u, build_client_text(u, p, f"{d} Días", l, exp_date))
     toast("ok", f"Usuario SSH '{u}' creado con éxito{banner_warn}. Copia los datos abajo.")
     return redirect(url_for('index'))
 
@@ -3249,7 +3398,7 @@ def edit_ssh(user):
             toast("err", f"No se pudo cambiar la contraseña: {out}")
             return redirect(url_for('index'))
         changed.append("contraseña")
-        session["share_pass"] = p  # solo para el texto de datos de esta sesión
+
 
     # Días exactos restantes (desde hoy)
     if d:
@@ -3297,12 +3446,7 @@ def edit_ssh(user):
     else:
         audit(f"EDIT_SSH {user} {', '.join(changed)}")
         toast("ok", f"Usuario '{user}' actualizado: {', '.join(changed)}.")
-        # Guardar texto de cliente en sesión para mostrar/copiar
-        session["share_user"] = user
-        session["share_text"] = build_client_text(
-            user, session.get("share_pass", ""), f"{d} Días", l, exp_date
-        )
-        session.pop("share_pass", None)
+        _queue_share(user, build_client_text(user, p, f"{d} Días", l, exp_date))
 
     return redirect(url_for('index'))
 
@@ -3384,22 +3528,30 @@ def set_panel_language():
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if session.get("auth"):
+    if _active():
         return redirect(url_for('index'))
+    if session.get("auth"):
+        session.clear()
     ip = request.remote_addr or "?"
     msg, kind = "", "err"
     if request.method == "POST":
         if is_locked_out(ip):
             return too_many()
+        token = session.get("csrf")
+        if not token or not hmac.compare_digest(token.encode(), request.form.get("csrf", "").encode()):
+            return redirect(url_for("login", expired=1), code=303)
+        revision = _auth_revision()
         u = (request.form.get("username") or "").strip()
         p = request.form.get("password") or ""
-        if check_auth(u, p):
+        if revision and check_auth(u, p):
+            current = _auth_revision()
+            # A primeira entrada por variável de ambiente pode migrar para arquivo.
+            if current != revision and not (revision == ("env",) and current
+                                            and check_auth(u, p) and current == _auth_revision()):
+                session.clear()
+                return redirect(url_for("login", expired=1), code=303)
             FAILS.pop(ip, None)
-            session.clear()
-            session.permanent = True
-            session["auth"] = True
-            session["t"] = time.time()
-            session["csrf"] = secrets.token_hex(16)
+            _start_session(current)
             audit("LOGIN_OK")
             toast("ok", "Bem-vindo ao painel.")
             return redirect(url_for('index'))
@@ -3416,6 +3568,7 @@ def login():
     body = f"""
         <div class="login-wrap">
             <form class="card login-card" method="POST" action="/login" data-session-form="Entrando…">
+                {csrf_input()}
                 <div class="brand-ic login-ic">{I_SHIELD}</div>
                 <h2>Iniciar sesión</h2>
                 <p class="muted">Panel de administración VPS</p>
@@ -3437,6 +3590,8 @@ def login():
 @requires_auth
 @csrf_protect
 def logout():
+    with _session_lock:
+        _drop_session(session.get("sid"))
     audit("LOGOUT")
     session.clear()
     return redirect(url_for('login', bye=1), code=303)
@@ -3476,9 +3631,12 @@ def change_password():
         toast("err", f"No se pudo guardar la nueva contraseña: {e}")
         return redirect(url_for("index"))
 
+    with _session_lock:
+        for sid in list(_sessions):
+            _drop_session(sid)
+    session.clear()
     audit("CHANGE_PASS_OK")
-    toast("ok", "Contraseña del panel actualizada (guardada con hash).")
-    return redirect(url_for("index"))
+    return redirect(url_for("login", bye=1), code=303)
 
 
 if __name__ == '__main__':

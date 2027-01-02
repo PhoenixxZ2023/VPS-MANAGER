@@ -3,8 +3,8 @@
 vps_wp_fetch() {
     local dest=$1
     curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-time 45 \
-        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/6b556565c819a44df4fe048d264d4f1f1a6d733c/update/panel.py &&
-    printf '%s  %s\n' '23cfd01c1a5400702b0e01d7c110562549328c4d9b49f7fd87997768c6a3f110' "$dest" |
+        -o "$dest" https://raw.githubusercontent.com/PhoenixxZ2023/VPS-MANAGER/260cbcdb385b72015aab7c4ec35b5aded093e88d/update/panel.py &&
+    printf '%s  %s\n' '47daca7ce47f05b604857d668b28b9920c6597553fc1550a6b21dbe4136bff18' "$dest" |
         sha256sum --status -c - &&
     python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' "$dest"
 }
@@ -45,8 +45,8 @@ try:
     d=json.load(open(sys.argv[1],encoding="utf-8"))
     assert isinstance(d["user"],str) and d["user"].strip()
     k,n,s,h=d["hash"].split("$")
-    assert k=="pbkdf2_sha256" and 200_000 <= int(n) <= 2_000_000
-    assert len(base64.b64decode(s,validate=True))>=16 and len(base64.b64decode(h,validate=True))==32
+    assert k=="pbkdf2_sha256" and 100_000 <= int(n) <= 1_000_000
+    assert len(base64.b64decode(s,validate=True))==16 and len(base64.b64decode(h,validate=True))==32
 except (AssertionError, ValueError, TypeError, KeyError, OSError, AttributeError):
     raise SystemExit(1)
 ' "$1"

@@ -18,10 +18,21 @@ assert answers == {expected}
 }
 
 vps_wp_nginx_config() {
-    local mode=$1 host=$2 port=$3 admin=$4 backend=$5 root=$6 cert=$7 key=$8 identity=${9:-}
+    local mode=$1 host=$2 port=$3 admin=$4 backend=$5 root=$6 cert=$7 key=$8 identity=${9:-} validation=${10:-http80}
     local peer_re=${admin//./[.]}
     echo '# VPS-MANAGER: site dedicado do Painel Web SSH'
-    if [[ $mode == acme || $mode == domain ]]; then
+    if [[ $mode == domain && $validation == manual81 ]]; then
+        [[ $port == 443 ]] || return 1
+        cat <<CONF
+server {
+    listen 81;
+    server_name $host;
+    if (\$host != "$host") { return 421; }
+    if (\$request_method !~ ^(GET|HEAD)\$) { return 405; }
+    return 308 https://$host\$request_uri;
+}
+CONF
+    elif [[ $mode == acme || $mode == domain ]]; then
         cat <<CONF
 server {
     listen 80;
@@ -112,6 +123,20 @@ vps_wp_nginx_probes() {
     grep -Eiq '^X-VPS-Manager-Web: painel-ssh[[:space:]]*$' <<<"$headers"
 }
 
+vps_wp_nginx_probe_http81() {
+    local host=$1 headers
+    headers=$(curl --disable --noproxy '*' --proto '=http' --max-time 4 \
+        --connect-to "$host:81:127.0.0.1:81" -D - -o /dev/null "http://$host:81/login") || return 1
+    grep -Eq '^HTTP/1\.[01] 308 ' <<<"$headers" &&
+        sed 's/\r$//' <<<"$headers" | grep -Fxiq "Location: https://$host/login"
+}
+
+vps_wp_nginx_issue_manual() {
+    local host=$1 name=$2
+    certbot certonly --manual --preferred-challenges dns --cert-name "$name" \
+        -d "$host" --agree-tos --keep-until-expiring
+}
+
 vps_wp_nginx_ports_safe() {
     local port sockets
     for port in "$@"; do
@@ -180,10 +205,11 @@ vps_wp_nginx_identity() (
 )
 
 vps_wp_nginx_setup() (
-    local mode=$1 base=/etc/vps-manager/webpanel-nginx conf=/etc/nginx/conf.d
+    local mode=$1 validation=${2:-http80} base=/etc/vps-manager/webpanel-nginx conf=/etc/nginx/conf.d
     local file backend addr host admin='' port answer packages=() cert key dir lock stage marker
     local touched=0 ok=0 had_file=0 created_ip_cert=0 attempt cert_name
     [[ $mode == domain || $mode == ip ]] && (( EUID == 0 )) || return 1
+    [[ $validation == http80 || ( $validation == manual81 && $mode == domain ) ]] || return 1
     umask 077
     vps_wp_local && backend=$(vps_wp_http_port) && vps_wp_http_probe "$backend" ||
         { echo 'Instale e ative primeiro o Painel Web Local na opção 01.'; return 1; }
@@ -201,12 +227,19 @@ vps_wp_nginx_setup() (
         IFS= read -r -p 'Domínio do painel, sem https://: ' host || return 1
         host=${host,,}
         vps_wp_tls_valid_domain "$host" || { echo 'Domínio inválido.'; return 1; }
-        port=$(vps_wp_nginx_domain_port "$backend" "$host" "$conf") || return 1;
+        if [[ $validation == manual81 ]]; then port=443
+        else port=$(vps_wp_nginx_domain_port "$backend" "$host" "$conf") || return 1; fi
         vps_wp_nginx_dns_matches "$host" "$addr" || {
             echo 'O domínio precisa resolver somente para o IPv4 da VPS. Use um A Somente DNS, sem proxy, e confira se não há AAAA incorreto.'
             return 1
         }
-        echo 'A validação Let’s Encrypt exige que a porta 80 externa chegue ao Nginx. O script não abre portas.'
+        if [[ $validation == manual81 ]]; then
+            echo 'HTTP na 81 (só redireciona), HTTPS na 443. Este site não usa a 80.'
+            echo 'Sem token: crie o TXT quando o Certbot pedir. A renovação também será manual.'
+            echo 'Outros sites e certificados não serão alterados.'
+        else
+            echo 'A validação Let’s Encrypt exige que a porta 80 externa chegue ao Nginx. O script não abre portas.'
+        fi
     else
         host=$addr
         IFS= read -r -p 'Porta externa HTTPS por IP [9443]: ' port || return 1
@@ -216,9 +249,14 @@ vps_wp_nginx_setup() (
     fi
 
     command -v ss >/dev/null || { echo 'Comando ss não encontrado.'; return 1; }
-    if [[ $mode == domain ]]; then vps_wp_nginx_ports_safe 80 "$port" || return 1
+    if [[ $validation == manual81 ]]; then vps_wp_nginx_ports_safe 81 443 || return 1
+    elif [[ $mode == domain ]]; then vps_wp_nginx_ports_safe 80 "$port" || return 1
     else vps_wp_nginx_ports_safe "$port" || return 1; fi
     if ! command -v nginx >/dev/null; then
+        if [[ $validation == manual81 ]]; then
+            echo 'O Nginx precisa estar instalado. O pacote padrão pode abrir a porta 80; configure-o antes de usar esta opção.'
+            return 1
+        fi
         # O site padrão do pacote Nginx usa HTTP 80, não HTTPS 443.
         vps_wp_nginx_ports_safe 80 || return 1
         packages+=(nginx)
@@ -277,14 +315,20 @@ vps_wp_nginx_setup() (
     [[ ! -L $dir ]] && install -d -m 0755 "$dir" || return 1
 
     if [[ $mode == domain ]]; then
-        install -d -m 0755 "$dir/acme/.well-known/acme-challenge" || return 1
-        { printf '%s\n' "$marker"; vps_wp_nginx_config acme "$host" "$port" "$admin" "$backend" "$dir/acme" '' ''; } > "$stage/site.conf"
-        touched=1
-        vps_wp_replace "$stage/site.conf" "$file" 0644 && vps_wp_nginx_reload "$file" || return 1
-        cert_name="vps-ssh-$host"
-        certbot certonly --webroot -w "$dir/acme" --cert-name "$cert_name" -d "$host" \
-            --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring \
-            --deploy-hook 'nginx -t -q && systemctl reload nginx.service' || return 1
+        if [[ $validation == manual81 ]]; then
+            # Emissão independente: a configuração anterior fica ativa enquanto o operador publica o TXT.
+            cert_name="vps-ssh-$host-dns"
+            vps_wp_nginx_issue_manual "$host" "$cert_name" || return 1
+        else
+            install -d -m 0755 "$dir/acme/.well-known/acme-challenge" || return 1
+            { printf '%s\n' "$marker"; vps_wp_nginx_config acme "$host" "$port" "$admin" "$backend" "$dir/acme" '' ''; } > "$stage/site.conf"
+            touched=1
+            vps_wp_replace "$stage/site.conf" "$file" 0644 && vps_wp_nginx_reload "$file" || return 1
+            cert_name="vps-ssh-$host"
+            certbot certonly --webroot -w "$dir/acme" --cert-name "$cert_name" -d "$host" \
+                --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring \
+                --deploy-hook 'nginx -t -q && systemctl reload nginx.service' || return 1
+        fi
         cert="/etc/letsencrypt/live/$cert_name/fullchain.pem"
         key="/etc/letsencrypt/live/$cert_name/privkey.pem"
         vps_wp_nginx_identity "$stage" "$dir" "$backend" || return 1
@@ -304,16 +348,22 @@ vps_wp_nginx_setup() (
     fi
     [[ -r $cert && -r $key ]] || return 1
 
-    { printf '%s\n' "$marker"; vps_wp_nginx_config "$mode" "$host" "$port" "$admin" "$backend" "$dir/acme" "$cert" "$key" "$dir/identity.conf"; } > "$stage/site.conf" || return 1
+    { printf '%s\n' "$marker"; vps_wp_nginx_config "$mode" "$host" "$port" "$admin" "$backend" "$dir/acme" "$cert" "$key" "$dir/identity.conf" "$validation"; } > "$stage/site.conf" || return 1
     touched=1
     vps_wp_replace "$stage/site.conf" "$file" 0644 && vps_wp_nginx_reload "$file" || return 1
     for attempt in {1..5}; do
-        if vps_wp_nginx_probes "$mode" "$host" "$port" "$cert" 2>/dev/null; then
+        if vps_wp_nginx_probes "$mode" "$host" "$port" "$cert" 2>/dev/null &&
+           { [[ $validation != manual81 ]] || vps_wp_nginx_probe_http81 "$host" 2>/dev/null; }; then
             ok=1
             if [[ $port == 443 ]]; then printf 'HTTPS verificado na VPS: https://%s\n' "$host"
             else printf 'HTTPS verificado na VPS: https://%s:%s\n' "$host" "$port"; fi
             if [[ $mode == ip ]]; then printf 'Acesso restrito ao seu IP: %s.\n' "$admin"
             else echo 'Acesso de qualquer rede com usuário e senha do painel.'; fi
+            if [[ $validation == manual81 ]]; then
+                echo 'HTTP 81 confirmado. O site do painel não usa a 80.'
+                printf 'Renovação manual: sudo certbot certonly --manual --preferred-challenges dns --cert-name %s -d %s\n' "$cert_name" "$host"
+                echo 'Após renovar, valide e recarregue o Nginx. Confira separadamente os certificados de outros serviços.'
+            fi
             [[ $mode != ip ]] || printf 'Certificado público para confiar no dispositivo: %s (nunca copie a chave).\n' "$cert"
             return 0
         fi
@@ -331,16 +381,17 @@ vps_wp_nginx_menu() {
             vmt_init
             vmt_submenu_open
             vmt_submenu_title 'HTTPS COM NGINX'
-            vmt_group 'TIPO DE ACESSO' 1 'IP COM HTTPS RESTRITO' 2 'DOMÍNIO COM HTTPS (QUALQUER REDE)' 0 'VOLTAR'
+            vmt_group 'TIPO DE ACESSO' 1 'IP COM HTTPS RESTRITO' 2 'DOMÍNIO HTTPS + VALIDAÇÃO HTTP 80' 3 'HTTP 81 / HTTPS 443 (DNS MANUAL)' 0 'VOLTAR'
             vmt_prompt webpanel
         else
-            printf '\nPAINEL WEB SSH / HTTPS COM NGINX\n\n[01] . IP COM HTTPS RESTRITO\n[02] . DOMÍNIO COM HTTPS (QUALQUER REDE)\n[00] . VOLTAR\nEscolha: '
+            printf '\nPAINEL WEB SSH / HTTPS COM NGINX\n\n[01] . IP COM HTTPS RESTRITO\n[02] . DOMÍNIO HTTPS + VALIDAÇÃO HTTP 80\n[03] . HTTP 81 / HTTPS 443 (DNS MANUAL)\n[00] . VOLTAR\nEscolha: '
         fi
         IFS= read -r choice || return 0
         if declare -F vmt_after_box_input >/dev/null; then vmt_after_box_input; fi
         case $choice in
             1|01) vps_wp_nginx_setup ip || : ;;
             2|02) vps_wp_nginx_setup domain || : ;;
+            3|03) vps_wp_nginx_setup domain manual81 || : ;;
             0|00) return 0 ;;
             *) echo 'Opção inválida.' ;;
         esac

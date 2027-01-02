@@ -45,7 +45,8 @@ vmt_masterdns_lumex() (
         tmp=$(mktemp -d) || return 1
         trap 'rm -rf -- "$tmp"' EXIT
         wget -q --timeout=30 --tries=2 -O "$tmp/masterdns.py" "$base/masterdns.py" &&
-        wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch" &&
+        { wget -q --timeout=60 --tries=2 -O "$tmp/server" "https://github.com/PhoenixxZ2023/VPS-MANAGER/releases/download/binarios-v1/masterdns-$arch" ||
+          wget -q --timeout=60 --tries=2 -O "$tmp/server" "$base/bin/masterdns-$arch"; } &&
         printf '%s  %s\n' "$pyhash" "$tmp/masterdns.py" "$sha" "$tmp/server" | sha256sum --status -c - &&
         mkdir -p "$lib" /usr/local/sbin &&
         install -m 755 "$tmp/server" "$lib/.server.$$" &&
@@ -98,28 +99,30 @@ vmt_protocol_choice() {
 }
 
 vmt_protocol_choices() {
-    local i j left split=13 left_width=0 right_width=0 n cell padding head row rest cut
+    local i j left split=14 left_width=0 right_width=0 n cell padding head row rest cut
     local -a labels=(
         "$(vmt_lang 'VOLTAR AO MENU PRINCIPAL' 'VOLVER AL MENÚ PRINCIPAL' 'BACK TO MAIN MENU')" 'CORE MANAGER XRAY2026' 'OPENVPN'
         'HCR (1.0 / 2.0)' 'UDP CUSTOM' 'SLOWDNS / DNSTT' 'BHTTP' 'SSHWS / WEBSOCKET' 'BADVPN'
         'PHP' "$(vmt_lang 'ACELERADOR BBR' 'ACELERADOR BBR' 'BBR ACCELERATOR')"
         'ZIVPN UDP' 'HYSTERIA V1' 'SSL / TLS' 'DROPBEAR' 'WSPROXY' 'TURBO MULTIPROXY'
-        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS'
+        'HAPROXY + XRAY' 'BHTTP V2 NATIVO (BTUN)' 'HCR FORJADO' 'HCR GAMER' 'BTUN COMPLETO (1.0.44)' 'FAST DNS' 'NEW-SLOW (HTTP CUSTOM)' 'MASTERDNS LUMEX' 'LUMEX PORTAS E DNS' 'TÚNEIS DNS (VAYDNS/SOAR)' 'LXPROTO PAYLOAD/SSL/BHTTP'
     )
     local available=$((VMT_COLS-2)) prefix=7
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then available=$((VMT_FRAME_WIDTH-4)); fi
-    # 01–13 à esquerda; 14–25 e, por último, 00 à direita.
+    # 01–14 à esquerda; 15–27 e, por último, 00 à direita.
     for (( i=1; i<=split; i++ )); do
-        left=$i j=$(((i+split)%26))
+        left=$i j=$(((i+split)%28))
         n=${#labels[left]}
         (( left_width >= n )) || left_width=$n
         n=${#labels[j]}
         (( right_width >= n )) || right_width=$n
     done
-    # Conte apenas as colunas visíveis: dois atalhos e três espaços.
-    cell=$(( (available-3)/2 ))
-    (( cell <= 36 )) || cell=36
-    (( cell >= left_width+prefix )) || cell=$((left_width+prefix))
+    # Duas colunas sempre que couberem: coluna esquerda no tamanho do maior
+    # rótulo dela; se a tela for estreita, ela encolhe (rótulo truncado).
+    cell=$((left_width+prefix))
+    if (( cell+2+right_width+prefix > available )); then
+        cell=$((available-2-right_width-prefix))
+    fi
     head=$(vmt_lang 'OPÇÕES DE PROTOCOLOS' 'OPCIONES DE PROTOCOLOS' 'PROTOCOL OPTIONS')
     if (( ${VMT_FRAME_WIDTH:-0} > 0 )); then
         vmt_box_border ┣ ┫
@@ -127,15 +130,16 @@ vmt_protocol_choices() {
     else
         vmt_heading "$head"
     fi
-    if (( cell+right_width+prefix+3 <= available )); then
+    if (( cell >= prefix+10 )); then
         for (( i=1; i<=split; i++ )); do
-            left=$i j=$(((i+split)%26))
-            printf -v padding '%*s' "$((cell-prefix-${#labels[left]}))" ''
-            vmt_protocol_line "$(vmt_protocol_choice "$left" "${labels[left]}")$padding   $(vmt_protocol_choice "$j" "${labels[j]}")"
+            left=$i j=$(((i+split)%28))
+            rest=${labels[left]:0:cell-prefix}
+            printf -v padding '%*s' "$((cell-prefix-${#rest}))" ''
+            vmt_protocol_line "$(vmt_protocol_choice "$left" "$rest")$padding  $(vmt_protocol_choice "$j" "${labels[j]}")"
         done
     else
-        for (( i=1; i<=26; i++ )); do
-            left=$((i%26))
+        for (( i=1; i<=28; i++ )); do
+            left=$((i%28))
             rest=${labels[left]}
             row=$(vmt_protocol_choice "$left" '')
             while (( ${#rest} > available-prefix && available-prefix > 0 )); do
@@ -171,8 +175,7 @@ if [[ $VMT_THEME == ciano ]] && (( VMT_COLS >= 32 )); then
     VMT_FRAME_WIDTH=$((VMT_COLS-1))
     (( VMT_FRAME_WIDTH <= 72 )) || VMT_FRAME_WIDTH=72
     vmt_box_border ┏ ┓
-    vmt_box_line "${VMT_A}VPS-MANAGER  /  $(vmt_theme_name "$VMT_THEME")"
-    vmt_box_line "$VMT_B$VMT_TEXT$title"
+    vmt_box_line "$(vmt_title_bar "$title" "$((VMT_FRAME_WIDTH-4))")"
 else
     vmt_header "$title"
 fi
@@ -216,6 +219,8 @@ case $hopt in
 23) vmt_run_program Slowdns.sh --newslow || : ;;
 25) vmt_router_lumex || read -rp "Falha ao abrir o roteador. Enter para voltar" ;;
 24) vmt_masterdns_lumex || read -rp "Enter para voltar" ;;
+26) vmt_run_program dns-tunnels/menu.sh || read -rp "Falha ao abrir Túneis DNS. Enter para voltar" ;;
+27) vmt_run_program lxproto/menu.sh || read -rp "Falha ao abrir o LXProto. Enter para voltar" ;;
 
 0) break ;;
 *) echo -e "${C_RED}[!] ${T[Opción inválida]:-Opción inválida}.${C_RST}"; sleep 1 ;;
